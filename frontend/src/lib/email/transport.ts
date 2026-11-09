@@ -18,6 +18,19 @@ export type EmailTransport = {
   send(message: EmailMessage): Promise<void>;
 };
 
+export type EmailEvent = {
+  event:
+    | "email_send_attempted"
+    | "email_accepted"
+    | "email_failed"
+    | "email_captured";
+  provider: "ses" | "capture";
+  kind: EmailKind;
+  recipientDomain: string;
+  retryable?: boolean;
+  providerStatus?: number;
+};
+
 export class EmailDeliveryError extends Error {
   readonly code: "EMAIL_CONFIG" | "EMAIL_PROVIDER" | "EMAIL_RETRY_EXHAUSTED";
   readonly retryable: boolean;
@@ -40,12 +53,7 @@ export class EmailDeliveryError extends Error {
   }
 }
 
-export type CaptureLogger = (event: {
-  event: "email_captured";
-  provider: "capture";
-  kind: EmailKind;
-  recipientDomain: string;
-}) => void;
+export type CaptureLogger = (event: EmailEvent) => void;
 
 export function createCaptureTransport(
   logger: CaptureLogger = () => undefined,
@@ -69,6 +77,7 @@ export function createSesTransport(options: {
   region: string;
   from: string;
   configurationSet?: string;
+  logger?: (event: EmailEvent) => void;
 }): EmailTransport {
   if (!options.region || !options.from) {
     throw new EmailDeliveryError("SES email configuration is incomplete", {
@@ -78,6 +87,7 @@ export function createSesTransport(options: {
   }
 
   const client = options.client ?? new SESv2Client({ region: options.region });
+  const logger = options.logger ?? (() => undefined);
 
   return {
     async send(message) {
@@ -98,12 +108,36 @@ export function createSesTransport(options: {
         },
       };
 
+      const recipientDomain = message.to.split("@")[1] ?? "unknown";
+      logger({
+        event: "email_send_attempted",
+        provider: "ses",
+        kind: message.kind,
+        recipientDomain,
+      });
+
       try {
         await client.send(new SendEmailCommand(input));
+        logger({
+          event: "email_accepted",
+          provider: "ses",
+          kind: message.kind,
+          recipientDomain,
+        });
       } catch (cause) {
+        const { retryable, providerStatus } = classifySesError(cause);
+        logger({
+          event: "email_failed",
+          provider: "ses",
+          kind: message.kind,
+          recipientDomain,
+          retryable,
+          ...(providerStatus ? { providerStatus } : {}),
+        });
         throw new EmailDeliveryError("SES rejected the email request", {
           code: "EMAIL_PROVIDER",
-          retryable: true,
+          retryable,
+          providerStatus,
           cause,
         });
       }
@@ -175,7 +209,34 @@ export function createEmailTransport(options: {
     region: options.region,
     from: options.from,
     configurationSet: options.configurationSet,
+    logger: options.logger,
   });
+}
+
+function classifySesError(cause: unknown): {
+  retryable: boolean;
+  providerStatus?: number;
+} {
+  const error = cause as {
+    name?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  const providerStatus = error.$metadata?.httpStatusCode;
+  const retryableNames = new Set([
+    "InternalFailure",
+    "RequestTimeout",
+    "ServiceUnavailableException",
+    "ThrottlingException",
+    "TooManyRequestsException",
+  ]);
+
+  return {
+    retryable:
+      providerStatus === 429 ||
+      (providerStatus !== undefined && providerStatus >= 500) ||
+      (error.name !== undefined && retryableNames.has(error.name)),
+    ...(providerStatus ? { providerStatus } : {}),
+  };
 }
 
 function escapeHtml(value: string): string {

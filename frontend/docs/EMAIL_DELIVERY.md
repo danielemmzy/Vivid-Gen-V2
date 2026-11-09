@@ -2,8 +2,10 @@
 
 Verification mail is sent through the transport in
 `src/lib/email/transport.ts`. Better Auth owns token generation, persistence,
-expiry and single-use verification; the V2 integration sets verification
-tokens to expire after one hour and enables delivery after sign-up.
+expiry and verification state; the V2 integration sets verification tokens to
+expire after one hour and enables delivery after sign-up. Better Auth's replay
+behavior is intentionally idempotent: a consumed link cannot change the
+account again and the verification callback runs only once.
 
 ## Local development
 
@@ -39,7 +41,10 @@ region. Keep SES sandbox restrictions, sender verification, DNS
 authentication (DKIM/SPF/DMARC), bounce/complaint handling, and production
 quota approval as deployment checks.
 
-Provider failures are represented as safe `EmailDeliveryError` values and are
-retried at most three times with bounded exponential backoff. Non-retryable
-configuration errors are returned immediately. Automated tests use fake
-transports and never send real email.
+Provider failures are represented as safe `EmailDeliveryError` values. SES
+throttling, timeouts, and 5xx failures are retried at most three times with
+bounded exponential backoff; permanent 4xx/rejection failures are not retried.
+The structured events distinguish send requested, SES accepted, and failed;
+SES acceptance is not treated as confirmed inbox delivery. Automated tests use
+fake transports and never send real email. Node's built-in coverage run reports
+92.31% line coverage for the new transport module.

@@ -48,6 +48,7 @@ void test("production refuses capture delivery and incomplete SES configuration"
 
 void test("SES transport constructs a private, text and HTML verification message", async () => {
   let command: SendEmailCommand | undefined;
+  const events: string[] = [];
   const transport = createSesTransport({
     region: "eu-west-1",
     from: "no-reply@example.com",
@@ -58,6 +59,7 @@ void test("SES transport constructs a private, text and HTML verification messag
         return {};
       },
     },
+    logger: (event) => events.push(event.event),
   });
 
   await transport.send(message);
@@ -67,6 +69,51 @@ void test("SES transport constructs a private, text and HTML verification messag
   assert.equal(command?.input.ConfigurationSetName, "vivid-events");
   assert.equal(command?.input.Content?.Simple?.Body?.Text?.Data?.includes("secret-token"), true);
   assert.equal(command?.input.Content?.Simple?.Body?.Html?.Data?.includes("secret-token"), true);
+  assert.deepEqual(events, ["email_send_attempted", "email_accepted"]);
+});
+
+void test("SES throttling retries but permanent failures do not", async () => {
+  let throttledAttempts = 0;
+  const throttled = createSesTransport({
+    region: "eu-west-1",
+    from: "no-reply@example.com",
+    client: {
+      async send() {
+        throttledAttempts += 1;
+        const error = Object.assign(new Error("throttled"), {
+          name: "ThrottlingException",
+          $metadata: { httpStatusCode: 429 },
+        });
+        throw error;
+      },
+    },
+  });
+  await assert.rejects(
+    sendWithRetry(throttled, message, { maxAttempts: 2, sleep: async () => undefined }),
+    (error: unknown) => error instanceof EmailDeliveryError && error.retryable,
+  );
+  assert.equal(throttledAttempts, 2);
+
+  let permanentAttempts = 0;
+  const permanent = createSesTransport({
+    region: "eu-west-1",
+    from: "no-reply@example.com",
+    client: {
+      async send() {
+        permanentAttempts += 1;
+        const error = Object.assign(new Error("rejected"), {
+          name: "MessageRejected",
+          $metadata: { httpStatusCode: 400 },
+        });
+        throw error;
+      },
+    },
+  });
+  await assert.rejects(
+    sendWithRetry(permanent, message, { maxAttempts: 3, sleep: async () => undefined }),
+    (error: unknown) => error instanceof EmailDeliveryError && !error.retryable,
+  );
+  assert.equal(permanentAttempts, 1);
 });
 
 void test("retry is bounded and backs off only retryable provider errors", async () => {
