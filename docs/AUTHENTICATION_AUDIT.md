@@ -105,6 +105,12 @@ origins and secure-cookie policy deliberately, then verify HTTPS behavior.
 - The frontend build was rerun with a long-running session and completed with
   exit code 0. The build output confirms 46 generated pages and the dynamic
   Better Auth route; no auth-specific build error occurred.
+- Ticket #5 added deterministic Better Auth journey coverage in
+  `frontend/src/lib/email/auth-security.test.ts`, included in the consolidated
+  `npm run test:email` command. It covers invalid/duplicate registration,
+  sign-in/session/sign-out lifecycle, malformed cookies, trusted callback
+  origins, verification-link origin, and delivery-failure behavior without
+  sending real email. The full auth/email suite passes 23 tests.
 
 ## Scope and migration decision
 
