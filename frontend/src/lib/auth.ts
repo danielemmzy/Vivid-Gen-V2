@@ -14,6 +14,7 @@ import { backendFetch } from "~/lib/backend";
 import { env } from "~/env";
 import {
   createEmailTransport,
+  passwordResetEmail,
   sendWithRetry,
   verificationEmail,
 } from "~/lib/email/transport";
@@ -40,6 +41,16 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      const content = passwordResetEmail(user.name, url);
+      await sendWithRetry(emailTransport, {
+        kind: "password-reset",
+        to: user.email,
+        ...content,
+      });
+    },
   },
 
   emailVerification: {
@@ -62,6 +73,17 @@ export const auth = betterAuth({
         window: 60,
         max: 3,
       },
+      "/request-password-reset": {
+        window: 60,
+        max: 3,
+      },
+    },
+  },
+
+  logger: {
+    level: "error",
+    log: (level, message) => {
+      console.error(JSON.stringify({ event: "auth_error", level, message }));
     },
   },
 

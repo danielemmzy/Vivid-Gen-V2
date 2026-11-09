@@ -7,6 +7,11 @@ expire after one hour and enables delivery after sign-up. Better Auth's replay
 behavior is intentionally idempotent: a consumed link cannot change the
 account again and the verification callback runs only once.
 
+Password-reset mail uses the same transport and safe logging rules. Better
+Auth stores reset tokens in the existing `verification` table, expires them
+after one hour, deletes them after a successful reset, and revokes existing
+sessions when the password changes.
+
 ## Local development
 
 Use:

@@ -4,7 +4,7 @@ import {
   type SendEmailCommandInput,
 } from "@aws-sdk/client-sesv2";
 
-export type EmailKind = "verification";
+export type EmailKind = "verification" | "password-reset";
 
 export type EmailMessage = {
   kind: EmailKind;
@@ -256,5 +256,15 @@ export function verificationEmail(userName: string, url: string): Omit<EmailMess
     subject: "Verify your Vivid Gen email",
     text: `Hi ${userName || "there"},\n\nVerify your Vivid Gen email within one hour:\n${url}\n\nIf you did not create this account, you can ignore this email.`,
     html: `<p>Hi ${safeName},</p><p>Verify your Vivid Gen email within one hour:</p><p><a href="${safeUrl}">Verify email</a></p><p>If you did not create this account, you can ignore this email.</p>`,
+  };
+}
+
+export function passwordResetEmail(userName: string, url: string): Omit<EmailMessage, "kind" | "to"> {
+  const safeName = escapeHtml(userName || "there");
+  const safeUrl = escapeHtml(url);
+  return {
+    subject: "Reset your Vivid Gen password",
+    text: `Hi ${userName || "there"},\n\nReset your Vivid Gen password within one hour:\n${url}\n\nIf you did not request this, you can ignore this email.`,
+    html: `<p>Hi ${safeName},</p><p>Reset your Vivid Gen password within one hour:</p><p><a href="${safeUrl}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
   };
 }

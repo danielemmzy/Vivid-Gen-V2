@@ -7,6 +7,7 @@ import {
   createEmailTransport,
   createSesTransport,
   EmailDeliveryError,
+  passwordResetEmail,
   sendWithRetry,
   verificationEmail,
   type EmailMessage,
@@ -168,4 +169,11 @@ void test("verification email escapes HTML while retaining the plain link", () =
   assert.equal(content.html.includes("&lt;creator&gt;"), true);
   assert.equal(content.html.includes("&quot;x&quot;"), true);
   assert.equal(content.text.includes('token="x"'), true);
+});
+
+void test("password reset email uses the secure reset destination", () => {
+  const content = passwordResetEmail("Creator", "https://vivid.test/auth/reset-password?token=secret");
+  assert.equal(content.subject, "Reset your Vivid Gen password");
+  assert.equal(content.text.includes("https://vivid.test/auth/reset-password?token=secret"), true);
+  assert.equal(content.html.includes("Reset password"), true);
 });
