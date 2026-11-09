@@ -12,10 +12,24 @@ import {
 import { db } from "~/server/db";
 import { backendFetch } from "~/lib/backend";
 import { env } from "~/env";
+import {
+  createEmailTransport,
+  sendWithRetry,
+  verificationEmail,
+} from "~/lib/email/transport";
 
 const polarClient = new Polar({
   accessToken: env.POLAR_ACCESS_TOKEN,
   server: env.POLAR_SERVER,
+});
+
+const emailTransport = createEmailTransport({
+  environment: env.NODE_ENV,
+  provider: env.EMAIL_PROVIDER,
+  region: env.SES_REGION,
+  from: env.SES_FROM_EMAIL,
+  configurationSet: env.SES_CONFIGURATION_SET,
+  logger: (event) => console.info(JSON.stringify(event)),
 });
 
 export const auth = betterAuth({
@@ -26,6 +40,29 @@ export const auth = betterAuth({
 
   emailAndPassword: {
     enabled: true,
+  },
+
+  emailVerification: {
+    sendOnSignUp: true,
+    expiresIn: 60 * 60,
+    sendVerificationEmail: async ({ user, url }) => {
+      const content = verificationEmail(user.name, url);
+      await sendWithRetry(emailTransport, {
+        kind: "verification",
+        to: user.email,
+        ...content,
+      });
+    },
+  },
+
+  rateLimit: {
+    enabled: true,
+    customRules: {
+      "/send-verification-email": {
+        window: 60,
+        max: 3,
+      },
+    },
   },
 
   plugins: [

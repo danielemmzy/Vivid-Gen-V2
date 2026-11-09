@@ -15,6 +15,10 @@ export const env = createEnv({
     POLAR_SERVER: z.enum(["sandbox", "production"]).default("sandbox"),
     POLAR_WEBHOOK_SECRET: z.string(),
     BETTER_AUTH_SECRET: z.string().min(32),
+    EMAIL_PROVIDER: z.enum(["capture", "ses"]).default("capture"),
+    SES_REGION: z.string().min(1).optional(),
+    SES_FROM_EMAIL: z.string().email().optional(),
+    SES_CONFIGURATION_SET: z.string().min(1).optional(),
   },
 
   /**
@@ -45,6 +49,10 @@ export const env = createEnv({
     NEXT_PUBLIC_LARGE_CREDIT_ID: process.env.NEXT_PUBLIC_LARGE_CREDIT_ID,
     POLAR_WEBHOOK_SECRET: process.env.POLAR_WEBHOOK_SECRET,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
+    EMAIL_PROVIDER: process.env.EMAIL_PROVIDER,
+    SES_REGION: process.env.SES_REGION,
+    SES_FROM_EMAIL: process.env.SES_FROM_EMAIL,
+    SES_CONFIGURATION_SET: process.env.SES_CONFIGURATION_SET,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
