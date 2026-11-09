@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import GenerationType
-from app.dependencies import current_user_id, db_session, require_generations_enabled
+from app.dependencies import current_user_id, db_session, require_generations_enabled, require_verified_email
 from app.schemas.generation import (
     AudioReplaceRequest,
     AvatarRequest,
@@ -22,7 +22,7 @@ from app.schemas.generation import (
 )
 from app.services.generation.service import GenerationService
 
-router = APIRouter(prefix="/generations", tags=["generations"])
+router = APIRouter(prefix="/generations", tags=["generations"], dependencies=[Depends(require_verified_email)])
 
 
 @router.post("/text-to-image", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])

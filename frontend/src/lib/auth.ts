@@ -24,6 +24,21 @@ const polarClient = new Polar({
   server: env.POLAR_SERVER,
 });
 
+const betterAuthUrl = env.BETTER_AUTH_URL ?? "http://localhost:3001";
+const trustedOrigins = (env.BETTER_AUTH_TRUSTED_ORIGINS ?? betterAuthUrl)
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+if (env.NODE_ENV === "production") {
+  if (!env.BETTER_AUTH_URL || !env.BETTER_AUTH_TRUSTED_ORIGINS) {
+    throw new Error("BETTER_AUTH_URL and BETTER_AUTH_TRUSTED_ORIGINS are required in production");
+  }
+  if (trustedOrigins.some((origin) => origin === "*" || !origin.startsWith("https://"))) {
+    throw new Error("Production Better Auth trusted origins must be explicit HTTPS origins");
+  }
+}
+
 const emailTransport = createEmailTransport({
   environment: env.NODE_ENV,
   provider: env.EMAIL_PROVIDER,
@@ -35,6 +50,11 @@ const emailTransport = createEmailTransport({
 
 export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
+  baseURL: betterAuthUrl,
+  trustedOrigins,
+  advanced: {
+    useSecureCookies: env.NODE_ENV === "production",
+  },
   database: prismaAdapter(db, {
     provider: "postgresql",
   }),

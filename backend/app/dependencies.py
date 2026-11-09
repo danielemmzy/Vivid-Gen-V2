@@ -10,6 +10,7 @@ making `db_session` declare `current_user_id` as its own dependency
 guarantees the ordering AND means routers that already separately depend
 on `current_user_id` get the cached result, not a second HMAC check."""
 from fastapi import Depends, HTTPException, Request
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.context.request import set_user_id, set_user_role
@@ -67,6 +68,23 @@ async def db_session(_principal: InternalPrincipal = Depends(current_principal))
     runs on this session — see core/database.py."""
     async for session in get_db():
         yield session
+
+
+async def require_verified_email(
+    principal: InternalPrincipal = Depends(current_principal),
+    session: AsyncSession = Depends(db_session),
+) -> InternalPrincipal:
+    """Require the authoritative Better Auth record to be verified."""
+    result = await session.execute(
+        text('SELECT "emailVerified" FROM auth."user" WHERE id = :user_id'),
+        {"user_id": principal.user_id},
+    )
+    if result.scalar_one_or_none() is not True:
+        raise ForbiddenError(
+            "Email verification is required for this operation",
+            details={"code": "EMAIL_VERIFICATION_REQUIRED"},
+        )
+    return principal
 
 
 async def system_db_session() -> AsyncSession:

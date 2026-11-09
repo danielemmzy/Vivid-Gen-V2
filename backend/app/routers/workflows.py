@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import GenerationType, ProjectStatus
-from app.dependencies import current_user_id, db_session
+from app.dependencies import current_user_id, db_session, require_verified_email
 from app.orchestration import executor
 from app.orchestration.planner import create_production_plan
 from app.services.generation.service import GenerationService
@@ -26,7 +26,7 @@ from app.workflows import ads, dubbing, podcast, presentation, product_video, ur
 from app.workflows.repurpose import RepurposeRequest, repurpose_as_shorts
 from app.workflows.shorts import ShortsRequest, generate_shorts
 
-router = APIRouter(prefix="/workflows", tags=["workflows"])
+router = APIRouter(prefix="/workflows", tags=["workflows"], dependencies=[Depends(require_verified_email)])
 
 
 async def _plan_and_store(session: AsyncSession, user_id: str, title: str, plan_inputs: dict) -> dict:

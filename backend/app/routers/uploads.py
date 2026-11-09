@@ -15,10 +15,10 @@ from pydantic import BaseModel, Field
 
 from app.core.config import settings
 from app.core.exceptions import UnsupportedUploadTypeError
-from app.dependencies import current_user_id
+from app.dependencies import current_user_id, require_verified_email
 from app.services.storage.s3 import presign_upload
 
-router = APIRouter(prefix="/uploads", tags=["uploads"])
+router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(require_verified_email)])
 
 # Maps an allowed content_type to the extension we'll force the S3 key to
 # use, regardless of what the client sent as file_name — this also closes

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProductionStatus, ProductionTaskStatus, ProductionTaskType, ProjectStatus
 from app.core.exceptions import InvalidGenerationParamsError, PlanValidationError, ProductionNotFoundError
-from app.dependencies import current_user_id, db_session
+from app.dependencies import current_user_id, db_session, require_verified_email
 from app.models.production import Production
 from app.models.production_task_dependency import ProductionTaskDependency
 from app.models.production_task import ProductionTask
@@ -29,7 +29,7 @@ from app.orchestration.scheduler import cancel_production, start_production
 from app.services.movie.service import MovieService
 from app.services.production.budget_service import ProductionBudgetService
 
-router = APIRouter(tags=["productions"])
+router = APIRouter(tags=["productions"], dependencies=[Depends(require_verified_email)])
 
 
 async def _get_owned_production_or_404(session: AsyncSession, production_id: str, user_id: str) -> Production:

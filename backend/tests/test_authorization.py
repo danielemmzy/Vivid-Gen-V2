@@ -6,7 +6,8 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.config import settings
-from app.core.security import require_internal_user
+from app.core.security import InternalPrincipal, require_internal_user
+from app.dependencies import require_verified_email
 
 
 def _sign(uid: str, ts: str, role: str) -> str:
@@ -62,3 +63,39 @@ def test_unknown_role_rejected():
     with pytest.raises(HTTPException) as exc_info:
         require_internal_user("user_1", ts, "superuser", sig)
     assert exc_info.value.status_code == 401
+
+
+class _ScalarResult:
+    def __init__(self, value):
+        self.value = value
+
+    def scalar_one_or_none(self):
+        return self.value
+
+
+class _Session:
+    def __init__(self, verified):
+        self.verified = verified
+        self.query = None
+
+    async def execute(self, query, params):
+        self.query = (str(query), params)
+        return _ScalarResult(self.verified)
+
+
+@pytest.mark.asyncio
+async def test_verified_email_is_read_from_authoritative_auth_record():
+    principal = InternalPrincipal("user_1", "user")
+    session = _Session(True)
+    result = await require_verified_email(principal, session)  # type: ignore[arg-type]
+    assert result is principal
+    assert 'auth."user"' in session.query[0]
+    assert session.query[1] == {"user_id": "user_1"}
+
+
+@pytest.mark.asyncio
+async def test_unverified_email_is_rejected_with_stable_error():
+    with pytest.raises(Exception) as exc_info:
+        await require_verified_email(InternalPrincipal("user_1", "user"), _Session(False))  # type: ignore[arg-type]
+    assert getattr(exc_info.value, "code") == "FORBIDDEN"
+    assert "EMAIL_VERIFICATION_REQUIRED" in str(getattr(exc_info.value, "details"))

@@ -21,6 +21,9 @@ import {
 } from "~/components/ui/breadcrumb";
 import BreadcrumbClient from "~/components/sidebar/breadcrumb-client";
 import { ThemeToggle } from "~/components/theme-toggle";
+import { auth } from "~/lib/auth";
+import { headers } from "next/headers";
+import Link from "next/link";
 
 // Signature typefaces — see VIVID_GEN_FRONTEND_PROGRESS.md and
 // styles/globals.css for why these three and not Inter/Geist/Roboto.
@@ -45,9 +48,11 @@ export const metadata: Metadata = {
   icons: [{ rel: "icon", url: "/favicon.ico" }],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const session = await auth.api.getSession({ headers: await headers() });
+
   return (
     <html
       lang="en"
@@ -78,7 +83,22 @@ export default function RootLayout({
                   </div>
                   <ThemeToggle />
                 </header>
-                <main className="flex-1 overflow-y-auto">{children}</main>
+                <main className="flex-1 overflow-y-auto">
+                  {session && !session.user.emailVerified ? (
+                    <div className="border-b border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+                      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
+                        <span>Verify your email to start new generations and upload media.</span>
+                        <Link
+                          href="/auth/email-verification"
+                          className="font-medium text-amber-200 underline decoration-amber-200/60 underline-offset-4 hover:text-white"
+                        >
+                          Open verification
+                        </Link>
+                      </div>
+                    </div>
+                  ) : null}
+                  {children}
+                </main>
               </SidebarInset>
             </SidebarProvider>
           </Providers>

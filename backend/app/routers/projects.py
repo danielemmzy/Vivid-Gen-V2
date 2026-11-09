@@ -27,7 +27,7 @@ from typing import Any, Literal
 
 from app.core.constants import ProjectStatus, ProductionStatus, ProductionTaskStatus, ProductionTaskType
 from app.core.exceptions import PlanValidationError, ProjectNotFoundError
-from app.dependencies import current_user_id, db_session
+from app.dependencies import current_user_id, db_session, require_verified_email
 from app.models.production import Production
 from app.models.project import Project
 from app.orchestration import dag, executor, scheduler
@@ -39,7 +39,7 @@ from app.services.movie.service import MovieService
 from app.services.production.budget_service import ProductionBudgetService
 from app.services.storage.s3 import presign_download
 
-router = APIRouter(prefix="/projects", tags=["projects"])
+router = APIRouter(prefix="/projects", tags=["projects"], dependencies=[Depends(require_verified_email)])
 
 
 class CreateProjectRequest(BaseModel):
