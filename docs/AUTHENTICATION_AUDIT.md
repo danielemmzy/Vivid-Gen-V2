@@ -1,6 +1,9 @@
 # Better Auth configuration and security audit
 
-**Ticket:** GitHub #1 — Better Auth configuration and security audit\r\n**Scope:** Audit only. No application or database changes were made for this ticket.\r\n**Checkout:** `Vivid-Gen-V2`\r\n**Audit date:** 2026-11-09
+**Ticket:** GitHub #1 — Better Auth configuration and security audit
+**Scope:** Audit only. No application or database changes were made for this ticket.
+**Checkout:** `Vivid-Gen-V2`
+**Audit date:** 2026-11-09
 
 ## Conclusion
 
@@ -75,9 +78,9 @@ origins and secure-cookie policy deliberately, then verify HTTPS behavior.
 - `frontend`: `npm run lint` — **passed with existing warnings** (three
   `no-img-element` warnings and two `react-hooks/exhaustive-deps` warnings in
   unrelated existing components/hooks).
-- `frontend`: `npm run build` — started but did not complete within the local
-  verification window and was stopped. No build error was emitted before it
-  was stopped.
+- `frontend`: `npm run build` — **passed** (exit code 0). Next.js compiled in
+  96 seconds, lint/type validation completed with the existing warnings listed
+  above, all 46 static pages were generated, and route optimization completed.
 - `backend`: `.venv\\Scripts\\python.exe -m pytest -q --tb=short` — **37
   passed, 4 skipped, 1 failed**. The failure is
   `tests/test_privilege_escalation_http.py::test_correctly_signed_admin_role_is_allowed_through_the_auth_layer`;
@@ -88,6 +91,20 @@ origins and secure-cookie policy deliberately, then verify HTTPS behavior.
   listening during the audit. `npx prisma migrate status` could not validate
   the database because the shell did not have `DATABASE_URL` loaded; no
   migration command was run and no database was changed.
+
+## Verification review (2026-11-09)
+
+- The existing `backend/docker-compose.yml` defines the expected V2 services,
+  named volumes, and health checks. `docker info` failed before Compose could
+  be used: the Docker Desktop Linux engine named pipe was absent, so the daemon
+  was not running. No container, volume, or database action was attempted.
+- Because the database/Redis services were unavailable, the previous backend
+  failure remains classified as infrastructure-only. No new backend result can
+  be claimed until Docker Desktop is available and the same test command is
+  rerun.
+- The frontend build was rerun with a long-running session and completed with
+  exit code 0. The build output confirms 46 generated pages and the dynamic
+  Better Auth route; no auth-specific build error occurred.
 
 ## Scope and migration decision
 
