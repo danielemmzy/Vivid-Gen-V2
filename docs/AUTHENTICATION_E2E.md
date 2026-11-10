@@ -55,3 +55,24 @@ quota/sandbox state, bounce handling, and real delivery remain external gates.
   the verified sender.
 - SES sandbox restrictions remain in force: only verified identities may
   receive mail. Production access was not requested or bypassed.
+
+## Dedicated sender verification (2026-11-10)
+
+- Frontend server configuration now includes `EMAIL_PROVIDER=ses`,
+  `SES_REGION=us-east-1`, and the existing verified sender. The frontend AWS
+  identity resolves to IAM user `vivid-gen-ses-sender` in account
+  `653865282177`; no key material is recorded here.
+- `sesv2 get-email-identity` reported the configured sender as verified for
+  sending.
+- One controlled message to `njokudanny234@gmail.com` was accepted by SES in
+  `us-east-1`. Provider message ID:
+  `010001a1c41ebded-9a16912c-1ad5-4052-a11c-2bfd02a2725a-000000`.
+- The same sandbox recipient already had an account, so a new signup returned
+  the expected duplicate-account response (`422`). A verification resend then
+  returned `200`, and the server log recorded `email_accepted` for the
+  verification message. A password-reset request returned `200`, and the log
+  recorded `email_accepted` for the reset message.
+- Inbox receipt and clicking either link were not observable in this runtime;
+  therefore verification completion, password change, old-password rejection,
+  and token replay were not claimed as live browser results. The deterministic
+  local suite covers those behaviors.
