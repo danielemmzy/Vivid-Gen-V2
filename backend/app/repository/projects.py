@@ -1,5 +1,6 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.models.project import Character, Project, Shot
 
@@ -12,8 +13,30 @@ class ProjectRepository:
         stmt = select(Project).where(Project.id == project_id, Project.user_id == user_id)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def list_for_user(self, user_id: str, *, limit: int = 50) -> list[Project]:
-        stmt = select(Project).where(Project.user_id == user_id).order_by(Project.created_at.desc()).limit(limit)
+    async def list_for_user(self, user_id: str, *, limit: int = 50, offset: int = 0) -> list[Project]:
+        stmt = (
+            select(Project).options(
+                load_only(
+                    Project.id,
+                    Project.title,
+                    Project.description,
+                    Project.status,
+                    Project.aspect_ratio,
+                    Project.resolution,
+                    Project.output_s3_key,
+                    Project.error_message,
+                    Project.metadata_json,
+                    Project.current_production_id,
+                    Project.rendered_revision,
+                    Project.rendered_render_job_id,
+                    Project.created_at,
+                )
+            )
+            .where(Project.user_id == user_id)
+            .order_by(Project.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_for_user(self, user_id: str) -> int:
@@ -50,7 +73,8 @@ class ProjectRepository:
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_characters(self, project_id: str) -> int:
-        return len(await self.list_characters(project_id))
+        stmt = select(func.count(Character.id)).where(Character.project_id == project_id)
+        return int((await self.session.execute(stmt)).scalar_one())
 
     def add_character(self, character: Character) -> None:
         self.session.add(character)

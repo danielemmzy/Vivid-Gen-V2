@@ -4,6 +4,7 @@ layer exists to enforce, so swapping storage engines later only touches
 this file."""
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.models.generation import Generation
 
