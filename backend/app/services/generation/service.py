@@ -79,6 +79,25 @@ class GenerationService:
         self.generations = GenerationRepository(session)
         self.credits = CreditService(session)
 
+    @staticmethod
+    def _approved_snapshot(row: Generation) -> dict:
+        metadata = row.metadata_json or {}
+        return metadata.get("approval_snapshot") or {}
+
+    @classmethod
+    def assert_credit_approval(cls, row: Generation, required_credits: int, *, approval_version: str | None = None) -> None:
+        """Reject any integer reservation increase without renewed approval."""
+        snapshot = cls._approved_snapshot(row)
+        approved = int(snapshot.get("approved_credits", row.credits_reserved))
+        version = snapshot.get("version")
+        if approval_version is not None and version is not None and approval_version != version:
+            raise InvalidGenerationParamsError("The generation approval is stale; request a new quote")
+        if int(required_credits) > approved:
+            raise InvalidGenerationParamsError(
+                "The requested credit reservation exceeds the approved amount; renewed approval is required",
+                details={"approved_credits": approved, "required_credits": int(required_credits)},
+            )
+
     async def get_owned(self, generation_id: str, user_id: str) -> GenerationResponse:
         row = await self.generations.get_owned(generation_id, user_id)
         if not row:
@@ -86,9 +105,18 @@ class GenerationService:
             raise GenerationNotFoundError("Generation not found", details={"generation_id": generation_id})
         return to_response(row)
 
-    async def list_for_user(self, user_id: str, *, limit: int = 50, offset: int = 0) -> list[GenerationResponse]:
-        rows = await self.generations.list_for_user(user_id, limit=limit, offset=offset)
-        return [to_response(r) for r in rows]
+    async def list_for_user(
+        self, user_id: str, *, limit: int = 50, offset: int = 0
+    ) -> tuple[list[GenerationResponse], bool]:
+        """One newest-first page plus an exact `has_more` flag.
+
+        The repository is asked for one extra row instead of a second COUNT
+        query: that keeps the page a single index scan while still telling the
+        client whether an older page exists.
+        """
+        rows = await self.generations.list_for_user(user_id, limit=limit + 1, offset=offset)
+        has_more = len(rows) > limit
+        return [to_response(r) for r in rows[:limit]], has_more
 
     async def rename(self, generation_id: str, user_id: str, title: str) -> GenerationResponse:
         row = await self.generations.rename(generation_id, user_id, title)
@@ -108,13 +136,17 @@ class GenerationService:
         `attempted_model_ids` (unchanged, still the authoritative
         retry-loop counters — see module docstring's design note). One
         row per submission try, including fallback resubmissions."""
-        from sqlalchemy import select
-        count = (
-            await self.session.execute(select(GenerationAttempt).where(GenerationAttempt.generation_id == generation_id))
-        ).scalars().all()
+        from sqlalchemy import func, select
+        latest_number = (
+            await self.session.execute(
+                select(func.coalesce(func.max(GenerationAttempt.attempt_number), 0)).where(
+                    GenerationAttempt.generation_id == generation_id
+                )
+            )
+        ).scalar_one()
         attempt = GenerationAttempt(
             id="gattempt_" + uuid4().hex, generation_id=generation_id, production_id=production_id,
-            production_task_id=production_task_id, user_id=user_id, attempt_number=len(count) + 1,
+            production_task_id=production_task_id, user_id=user_id, attempt_number=int(latest_number) + 1,
             provider=provider, model_id=model_id, status=status, estimated_cost_usd=estimated_cost_usd,
             actual_cost_usd=actual_cost_usd, failure_type=failure_type, error=error[:2000] if error else None,
         )
@@ -158,6 +190,19 @@ class GenerationService:
         if moderation.verdict == ModerationVerdict.BLOCK:
             raise ContentModerationError("This request was rejected by content moderation", details={"reasons": moderation.reasons})
 
+        # Credit-first: the plan decides which models are available, never the
+        # monthly seconds allowance. Read it once for this request.
+        from app.services.entitlements import (
+            EntitlementDenied,
+            capability_has_premium_models,
+            enforce_generation_entitlement,
+            get_user_entitlement,
+            has_premium_model_access,
+            require_model_access,
+        )
+        entitlement = await get_user_entitlement(self.session, user_id)
+        entitled_premium = has_premium_model_access(entitlement)
+
         if model_id:
             model = get_model(model_id)
             if not model.get("enabled", True):
@@ -170,6 +215,7 @@ class GenerationService:
                     f"Model {model_id} does not support {generation_type}",
                     details={"model_id": model_id, "requested_type": generation_type},
                 )
+            await require_model_access(self.session, user_id, model)
             effective_provider = "fake" if settings.generation_provider == "fake" else model.get("provider", settings.generation_provider)
             if not provider_is_configured(effective_provider):
                 raise InvalidGenerationParamsError(
@@ -180,8 +226,14 @@ class GenerationService:
             model = await select_with_fallback(self.session, RoutingRequest(
                 capability=generation_type, quality_mode=quality_mode,
                 duration_seconds=duration_seconds,
+                entitled_premium=entitled_premium,
             ), max_attempts=1)
             if not model:
+                if not entitled_premium and capability_has_premium_models(generation_type):
+                    raise EntitlementDenied(
+                        f"{generation_type.replace('_', ' ')} on a premium model is included with the Creator and Studio plans.",
+                        details={"plan_key": entitlement["plan_key"], "generation_type": generation_type, "required_plan": "creator", "upgrade_required": True},
+                    )
                 raise InvalidGenerationParamsError(
                     f"No configured model is available for {generation_type} at quality '{quality_mode}'",
                     details={"generation_type": generation_type, "quality_mode": quality_mode},
@@ -230,8 +282,10 @@ class GenerationService:
             duration_seconds = verified_duration
 
         if generation_type in (GenerationType.TEXT_TO_VIDEO, GenerationType.IMAGE_TO_VIDEO, GenerationType.VIDEO_TRANSLATION, GenerationType.AUDIO_REPLACE):
-            from app.services.entitlements import enforce_generation_entitlement
-            await enforce_generation_entitlement(self.session, user_id, duration_seconds)
+            await enforce_generation_entitlement(
+                self.session, user_id, duration_seconds, model=model,
+                enforce_plan_concurrency=production_id is None,
+            )
 
         active_count = await self.generations.count_active_for_user(user_id)
         if active_count >= settings.max_concurrent_generations_per_user:
@@ -266,6 +320,10 @@ class GenerationService:
             moderation_verdict=moderation.verdict,
         )
         self.generations.add(row)
+        # The reservation ledger row carries a generation_id foreign key. The
+        # ORM does not know that dependency, so without this flush SQLAlchemy
+        # may insert the credit transaction first and fail the FK constraint.
+        await self.session.flush()
         await self.credits.reserve(user_id, generation_id, credits, f"Reserved for {model['name']} ({generation_type})")
         try:
             await self.session.commit()  # transaction A ends here — no open transaction during the provider call below
@@ -306,6 +364,39 @@ class GenerationService:
                 "modal_cost_rate_version": settings.modal_cost_rate_version if model.get("provider") == "modal" else None,
                 "reservation_duration_seconds": pricing_duration_seconds,
             },
+            "settings_snapshot": {
+                "generation_type": generation_type,
+                "prompt": prompt,
+                "input_s3_key": input_s3_key,
+                "secondary_input_s3_key": secondary_input_s3_key,
+                "duration_seconds": duration_seconds,
+                "resolution": resolution,
+                "aspect_ratio": aspect_ratio,
+                "num_images": num_images,
+                "target_language": target_language,
+                "quality_mode": quality_mode,
+            },
+            "model_snapshot": {
+                "id": model.get("id"),
+                "provider": model.get("provider"),
+                "provider_model_id": model.get("provider_model_id"),
+                "endpoint_version": model.get("endpoint_version"),
+            },
+            "approval_snapshot": {
+                "version": uuid4().hex,
+                "approved_credits": credits,
+                "approved_provider_cost_usd": float(provider_cost_estimate_usd),
+                "pricing_snapshot": {
+                    "provider": model.get("provider"),
+                    "provider_model_id": model.get("provider_model_id"),
+                    "estimated_provider_cost_usd": float(provider_cost_estimate_usd),
+                    "estimated_reservation_cost_usd": float(reservation_cost_usd),
+                    "reservation_safety_margin": reservation_safety_margin,
+                    "cost_strategy": model.get("cost_strategy", "catalog_unit_price"),
+                    "cost_estimate_basis": model.get("cost_estimate_basis", "catalog price snapshot"),
+                    "reservation_duration_seconds": pricing_duration_seconds,
+                },
+            },
         }
         await self.session.commit()
         try:
@@ -332,21 +423,24 @@ class GenerationService:
         row = await self.generations.get_for_update(generation_id)
         if not row or row.status != GenerationStatus.QUEUED or row.provider_request_id:
             return
-        model = get_model(row.model_id)
+        if ((row.metadata_json or {}).get("cancellation") or {}).get("status") in {"requested", "unknown"}:
+            # A cancellation request must not race the worker into a new
+            # billable submission while the provider outcome is unresolved.
+            return
+        snapshot = row.metadata_json or {}
+        model = {**get_model(row.model_id), **(snapshot.get("model_snapshot") or {})}
+        model["id"] = row.model_id
         generation_type = row.type
-        duration_seconds = int(row.duration_seconds) if row.duration_seconds is not None else None
-        resolution = row.resolution
-        aspect_ratio = row.aspect_ratio
-        num_images = int((row.metadata_json or {}).get("num_images", 1))
-        target_language = (row.metadata_json or {}).get("target_language")
+        settings_snapshot = snapshot.get("settings_snapshot") or {}
+        duration_seconds = settings_snapshot.get("duration_seconds", row.duration_seconds)
+        duration_seconds = int(duration_seconds) if duration_seconds is not None else None
+        resolution = settings_snapshot.get("resolution", row.resolution)
+        aspect_ratio = settings_snapshot.get("aspect_ratio", row.aspect_ratio)
+        num_images = int(settings_snapshot.get("num_images", snapshot.get("num_images", 1)))
+        target_language = settings_snapshot.get("target_language", snapshot.get("target_language"))
         pricing_duration_seconds = duration_seconds
         if pricing_duration_seconds is None:
             pricing_duration_seconds = ((row.metadata_json or {}).get("pricing_snapshot") or {}).get("reservation_duration_seconds")
-
-        # Preserve the original quality preference for provider retries.
-        # This method runs in the queue worker, so quality_mode must be
-        # restored from the generation's saved metadata.
-        quality_mode = (row.metadata_json or {}).get("quality_mode", "medium")
 
         prompt = row.prompt
         input_s3_key = row.input_s3_key
@@ -355,17 +449,13 @@ class GenerationService:
         user_id = row.user_id
         await self.session.commit()
 
-        # Previously any exception here immediately refunded and raised —
-        # model_router.select_with_fallback existed but nothing ever
-        # called it. Now a TRANSIENT failure (per provider_errors.py)
-        # retries against the next capability-matching model before
-        # giving up; a PERMANENT failure still fails on the first attempt,
-        # since retrying it would only waste the provider call.
+        # Retries are deliberately pinned to the approved model snapshot.
+        # A replacement model requires a new customer quote and approval;
+        # workers must never make that decision implicitly.
         attempted_model_ids = [row.model_id]
         current_model = model
         submission: ProviderSubmission | None = None
         last_error_message = ""
-        require_movie_shot_support = row.shot_id is not None
 
         production_task_id = None
         if row.shot_id:
@@ -404,10 +494,15 @@ class GenerationService:
                     model_id=current_model["id"], attempt=attempt + 1, error_class=error_class, error=last_error_message,
                 )
                 if error_class != ProviderErrorClass.TRANSIENT or is_last_attempt:
-                    await self._fail_and_refund(
-                        generation_id, user_id, credits, "PROVIDER_SUBMIT_FAILED", last_error_message,
-                        retry_count=attempt + 1, attempted_model_ids=attempted_model_ids,
-                    )
+                    if error_class == ProviderErrorClass.TRANSIENT:
+                        await self._mark_submission_unknown(
+                            generation_id, attempt + 1, attempted_model_ids, last_error_message,
+                        )
+                    else:
+                        await self._fail_and_refund(
+                            generation_id, user_id, credits, "PROVIDER_SUBMIT_FAILED", last_error_message,
+                            retry_count=attempt + 1, attempted_model_ids=attempted_model_ids,
+                        )
                     # gap-closure (0006): attach the generation_id to the
                     # exception itself so a caller like
                     # MovieService._submit_generation_for can still link
@@ -415,55 +510,9 @@ class GenerationService:
                     # traceability, even though the call failed.
                     exc.generation_id = generation_id
                     raise
-                # select_with_fallback never raises (it internally catches
-                # NoRoutableModelError and returns whatever chain it has,
-                # possibly empty) — check for an empty chain, not a raise.
-                chain = await select_with_fallback(self.session, RoutingRequest(
-                    capability=generation_type, quality_mode=quality_mode,
-                    exclude_model_ids=tuple(attempted_model_ids),
-                    require_movie_shot_support=require_movie_shot_support,
-                    duration_seconds=duration_seconds,
-                ))
-                if not chain:
-                    await self._fail_and_refund(
-                        generation_id, user_id, credits, "PROVIDER_SUBMIT_FAILED", last_error_message,
-                        retry_count=attempt + 1, attempted_model_ids=attempted_model_ids,
-                    )
-                    exc.generation_id = generation_id
-                    raise
-                candidate = None
-                candidate_cost = None
-                candidate_credits = None
-                for potential in chain:
-                    from app.services.generation.capabilities import fallback_preserves_framing
-                    if not fallback_preserves_framing(
-                        current_model, potential, generation_type=generation_type, aspect_ratio=aspect_ratio,
-                    ):
-                        continue
-                    try:
-                        _model_specific_validation(
-                            potential["id"], generation_type, duration_seconds, resolution, aspect_ratio,
-                            has_image_input=bool(input_s3_key) and generation_type in (GenerationType.IMAGE_TO_IMAGE, GenerationType.IMAGE_TO_VIDEO, GenerationType.AVATAR),
-                            has_audio_input=bool(secondary_input_s3_key) and generation_type in (GenerationType.AVATAR, GenerationType.AUDIO_REPLACE),
-                        )
-                    except InvalidGenerationParamsError:
-                        continue
-                    potential_cost, potential_credits = pricing.estimate_reservation(
-                        potential, duration_seconds=pricing_duration_seconds, num_images=num_images, safety_margin=1.0
-                    )
-                    if potential_credits <= credits:
-                        candidate, candidate_cost, candidate_credits = potential, potential_cost, potential_credits
-                        break
-                if candidate is None:
-                    await self._fail_and_refund(
-                        generation_id, user_id, credits, "PROVIDER_SUBMIT_FAILED",
-                        "No fallback model supports the requested capabilities within the reserved credit budget",
-                        retry_count=attempt + 1, attempted_model_ids=attempted_model_ids,
-                    )
-                    exc.generation_id = generation_id
-                    raise
-                current_model = candidate
-                attempted_model_ids.append(current_model["id"])
+                # Keep current_model and all approved settings unchanged for
+                # the bounded retry. If it also fails, the normal refund path
+                # records the failure without silently changing cost/quality.
 
         assert submission is not None  # loop only exits via `break` (success) or `raise` (exhausted)
 
@@ -472,23 +521,8 @@ class GenerationService:
         row = await self.generations.get_for_update(generation_id)
         if not row or row.status != GenerationStatus.QUEUED:
             return
-        if current_model["id"] != row.model_id:
-            selected_cost, _selected_credits = pricing.estimate_reservation(
-                current_model, duration_seconds=pricing_duration_seconds, num_images=num_images,
-            )
-            row.estimated_provider_cost_usd = Decimal(str(selected_cost))
-            row.metadata_json = {
-                **(row.metadata_json or {}),
-                "capabilities_snapshot": current_model.get("capabilities"),
-                "pricing_snapshot": {
-                    "provider": current_model.get("provider"),
-                    "provider_model_id": current_model.get("provider_model_id"),
-                    "estimated_provider_cost_usd": float(selected_cost),
-                    "cost_strategy": current_model.get("cost_strategy", "catalog_unit_price"),
-                    "cost_estimate_basis": current_model.get("cost_estimate_basis", "catalog price snapshot"),
-                },
-            }
-        row.model_id = current_model["id"]
+        # Never rewrite the approved model or pricing snapshot after a retry.
+        # The row was created with the customer-approved catalog entry.
         row.provider_request_id = submission.provider_request_id
         row.status = GenerationStatus.PROCESSING
         row.started_at = datetime.now(timezone.utc)
@@ -514,6 +548,12 @@ class GenerationService:
         (webhook handler) owns the transaction and commits afterward —
         this method only mutates `row` and calls CreditService, matching
         every other method's caller-commits convention in this file."""
+        if GenerationStatus(row.status).is_terminal:
+            # Duplicate/late provider callback for a generation that already
+            # completed, failed, was refunded or was cancelled. Refunding or
+            # re-dispatching here would double-charge or double-refund.
+            logger.info("generation_provider_error_ignored_terminal", generation_id=row.id, status=row.status)
+            return
         error_class = classify_error(error_message, status_code=status_code)
         # Close the current attempt with whatever cost telemetry the provider
         # supplied before a fallback is queued or credits are refunded. This
@@ -556,44 +596,12 @@ class GenerationService:
             for key in ("runtime_seconds", "gpu_seconds", "model_load_seconds", "inference_seconds", "provider_runtime_cost_estimate_usd", "provider_cost_source", "modal_cost_rate_version"):
                 row.metadata_json.pop(key, None)
         attempted = list(row.attempted_model_ids or [row.model_id])
+        cancellation_requested = ((row.metadata_json or {}).get("cancellation") or {}).get("status") in {"requested", "unknown"}
         can_retry = (
             error_class == ProviderErrorClass.TRANSIENT
             and row.retry_count < settings.max_generation_retry_attempts - 1
+            and not cancellation_requested
         )
-
-        next_model = None
-        fallback_cost = None
-        if can_retry:
-            chain = await select_with_fallback(self.session, RoutingRequest(
-                capability=row.type, exclude_model_ids=tuple(attempted), require_movie_shot_support=bool(row.shot_id),
-                duration_seconds=float(row.duration_seconds) if row.duration_seconds is not None else None,
-            ))
-            reservation_duration = row.duration_seconds
-            if reservation_duration is None:
-                reservation_duration = ((row.metadata_json or {}).get("pricing_snapshot") or {}).get("reservation_duration_seconds")
-            for potential in chain:
-                from app.services.generation.capabilities import fallback_preserves_framing
-                if not fallback_preserves_framing(
-                    get_model(row.model_id), potential, generation_type=row.type, aspect_ratio=row.aspect_ratio,
-                ):
-                    continue
-                try:
-                    _model_specific_validation(
-                        potential["id"], row.type,
-                        float(row.duration_seconds) if row.duration_seconds is not None else None,
-                        row.resolution, row.aspect_ratio,
-                        has_image_input=bool(row.input_s3_key) and row.type in (GenerationType.IMAGE_TO_IMAGE, GenerationType.IMAGE_TO_VIDEO, GenerationType.AVATAR),
-                        has_audio_input=bool(row.secondary_input_s3_key) and row.type in (GenerationType.AVATAR, GenerationType.AUDIO_REPLACE),
-                    )
-                except InvalidGenerationParamsError:
-                    continue
-                potential_cost, potential_credits = pricing.estimate_reservation(
-                    potential, duration_seconds=float(reservation_duration) if reservation_duration is not None else None,
-                    num_images=1,
-                )
-                if potential_credits <= int(row.credits_reserved):
-                    next_model, fallback_cost = potential, potential_cost
-                    break
 
         production_task_id = None
         if row.shot_id:
@@ -601,79 +609,136 @@ class GenerationService:
             task = await dag.get_task_for_shot(self.session, row.shot_id)
             production_task_id = task.id if task else None
 
-        if next_model:
+        if can_retry:
+            # Retry only the exact model/version/settings already approved.
+            # Choosing an alternative requires a fresh quote and approval.
+            pinned_model = {**get_model(row.model_id), **((row.metadata_json or {}).get("model_snapshot") or {})}
+            pinned_model["id"] = row.model_id
+            retry_settings = (row.metadata_json or {}).get("settings_snapshot") or {}
             try:
                 submission = await self._submit_to_provider(
-                    model=next_model, generation_type=row.type, prompt=row.prompt,
+                    model=pinned_model, generation_type=row.type, prompt=row.prompt,
                     input_s3_key=row.input_s3_key, secondary_input_s3_key=row.secondary_input_s3_key,
-                    duration_seconds=float(row.duration_seconds) if row.duration_seconds is not None else None,
-                    resolution=row.resolution, aspect_ratio=row.aspect_ratio, num_images=1, target_language=None,
+                    duration_seconds=float(retry_settings.get("duration_seconds", row.duration_seconds)) if retry_settings.get("duration_seconds", row.duration_seconds) is not None else None,
+                    resolution=retry_settings.get("resolution", row.resolution),
+                    aspect_ratio=retry_settings.get("aspect_ratio", row.aspect_ratio),
+                    num_images=int(retry_settings.get("num_images", 1)),
+                    target_language=retry_settings.get("target_language"),
                 )
             except Exception as exc:  # noqa: BLE001 - the fallback attempt itself failed; fall through to refund
-                logger.warning("generation_fallback_resubmit_failed", generation_id=row.id, model_id=next_model["id"], error=str(exc))
+                logger.warning("generation_pinned_resubmit_failed", generation_id=row.id, model_id=pinned_model["id"], error=str(exc))
                 await self._record_attempt(
                     generation_id=row.id, production_id=row.production_id, production_task_id=production_task_id,
-                    user_id=row.user_id, provider=next_model.get("provider"), model_id=next_model["id"],
+                    user_id=row.user_id, provider=pinned_model.get("provider"), model_id=pinned_model["id"],
                     status=GenerationAttemptStatus.FAILED, failure_type=ProviderErrorClass.TRANSIENT, error=str(exc),
                 )
+                await self._mark_provider_outcome_unknown(row, str(exc))
+                return
             else:
-                row.model_id = next_model["id"]
                 row.provider_request_id = submission.provider_request_id
                 row.retry_count += 1
-                row.attempted_model_ids = [*attempted, next_model["id"]]
+                row.attempted_model_ids = attempted
                 row.status = GenerationStatus.PROCESSING
                 row.error_code = None
                 row.error_message = None
                 await self._record_attempt(
                     generation_id=row.id, production_id=row.production_id, production_task_id=production_task_id,
-                    user_id=row.user_id, provider=next_model.get("provider"), model_id=next_model["id"],
+                    user_id=row.user_id, provider=pinned_model.get("provider"), model_id=pinned_model["id"],
                     status=GenerationAttemptStatus.SUCCEEDED,
-                    estimated_cost_usd=float(fallback_cost or 0),
+                    estimated_cost_usd=float(row.estimated_provider_cost_usd or 0),
                 )
-                row.estimated_provider_cost_usd = Decimal(str(fallback_cost or 0))
-                row.metadata_json = {
-                    **(row.metadata_json or {}),
-                    "capabilities_snapshot": next_model.get("capabilities"),
-                    "pricing_snapshot": {
-                        "provider": next_model.get("provider"),
-                        "provider_model_id": next_model.get("provider_model_id"),
-                        "estimated_provider_cost_usd": float(fallback_cost or 0),
-                        "cost_strategy": next_model.get("cost_strategy", "catalog_unit_price"),
-                        "cost_estimate_basis": next_model.get("cost_estimate_basis", "catalog price snapshot"),
-                    },
-                }
                 logger.warning(
-                    "generation_fallback_resubmitted", generation_id=row.id,
-                    model_id=next_model["id"], retry_count=row.retry_count,
+                    "generation_pinned_resubmitted", generation_id=row.id,
+                    model_id=pinned_model["id"], retry_count=row.retry_count,
                 )
                 return
 
         # No transient retry available (permanent error, retries exhausted,
-        # or the fallback submission itself raised) — refund, same
+        # or the pinned retry itself raised) — refund, same
         # end-state as the pre-audit code, but now the reason is recorded.
-        await self.credits.refund(row.user_id, row.id, row.credits_reserved, f"Refund: provider error ({error_class})")
+        refund_amount = max(0, int(row.credits_reserved) - int(row.credits_charged or 0))
+        await self.credits.refund(row.user_id, row.id, refund_amount, f"Refund: provider error ({error_class})")
         row.status = GenerationStatus.REFUNDED
         row.error_code = "FAL_GENERATION_FAILED" if not can_retry and error_class == ProviderErrorClass.PERMANENT else "FAL_GENERATION_FAILED_RETRIES_EXHAUSTED"
         row.error_message = error_message[:2000]
         row.failed_at = datetime.now(timezone.utc)
         if row.production_id:
             from app.services.production.budget_service import ProductionBudgetService
-            await ProductionBudgetService(self.session).record_refund(row.production_id, generation_id=row.id, amount=row.credits_reserved)
+            await ProductionBudgetService(self.session).record_refund(row.production_id, generation_id=row.id, amount=refund_amount)
         dispatch(GenerationSubmissionFailed.now(
-            generation_id=row.id, user_id=row.user_id, error_code=row.error_code, credits_refunded=row.credits_reserved,
+            generation_id=row.id, user_id=row.user_id, error_code=row.error_code, credits_refunded=refund_amount,
         ))
         logger.warning("generation_failed_after_retries", generation_id=row.id, error_class=error_class, retry_count=row.retry_count)
 
+    async def _mark_submission_unknown(self, generation_id: str, retry_count: int, attempted_model_ids: list[str], error: str) -> None:
+        await self.session.rollback()
+        row = await self.generations.get_for_update(generation_id)
+        if not row or GenerationStatus(row.status).is_terminal:
+            return
+        row.status = GenerationStatus.PROCESSING
+        row.error_code = "PROVIDER_OUTCOME_UNKNOWN"
+        row.error_message = error[:2000]
+        row.retry_count = retry_count
+        row.attempted_model_ids = attempted_model_ids
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "reconciliation": {
+                "status": "required",
+                "reason": "submission_response_unknown",
+                "attempt_id": f"{row.id}:attempt:{retry_count}",
+                "last_error": error[:2000],
+            },
+        }
+        await self.session.commit()
+
+    async def _mark_provider_outcome_unknown(self, row: Generation, error: str) -> None:
+        row.status = GenerationStatus.PROCESSING
+        row.error_code = "PROVIDER_OUTCOME_UNKNOWN"
+        row.error_message = error[:2000]
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "reconciliation": {
+                "status": "required",
+                "reason": "retry_submission_response_unknown",
+                "attempt_id": f"{row.id}:retry:{int(row.retry_count) + 1}",
+                "last_error": error[:2000],
+            },
+        }
+
+    async def confirm_provider_cancellation(self, generation_id: str, *, reason: str = "Provider confirmed cancellation") -> None:
+        """Settle a cancellation only after an explicit provider outcome.
+
+        A user request, timeout, or unknown network result is not evidence that
+        provider work stopped. This method is intentionally only called by a
+        cancellation-confirmed webhook and is idempotent on terminal rows.
+        """
+        row = await self.generations.get_for_update(generation_id)
+        if not row or GenerationStatus(row.status).is_terminal:
+            return
+        refund_amount = max(0, int(row.credits_reserved) - int(row.credits_charged or 0))
+        await self.credits.refund(row.user_id, row.id, refund_amount, reason)
+        row.status = GenerationStatus.CANCELLED
+        row.error_code = "CANCELLED_BY_PROVIDER"
+        row.error_message = reason[:2000]
+        row.failed_at = datetime.now(timezone.utc)
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "cancellation": {
+                **((row.metadata_json or {}).get("cancellation") or {}),
+                "status": "confirmed",
+                "confirmed_at": datetime.now(timezone.utc).isoformat(),
+                "reason": reason,
+            },
+        }
+        await self.session.commit()
+
     async def cancel(self, generation_id: str, user_id: str) -> GenerationResponse:
-        """gap-closure: there was previously no way to cancel a generation
-        anywhere in the API — ProjectStatus.CANCELLED existed as a legal
-        state-machine transition but nothing ever produced it. Only
-        cancellable while still in a refundable, non-terminal state; we
-        don't attempt to cancel the request on the provider's side (no
-        provider in this codebase exposes a cancel API), we just stop
-        waiting on it and refund — a late webhook for an already-cancelled
-        generation is a no-op (see webhooks/fal.py's terminal-state check,
-        which now includes CANCELLED)."""
+        """Record a cancellation request without guessing provider outcome.
+
+        No provider adapter currently exposes a verified cancellation API, so
+        credits remain reserved until a provider-confirmed cancellation or a
+        normal terminal callback reaches the established settlement path.
+        """
         from app.core.exceptions import GenerationNotFoundError
 
         row = await self.generations.get_for_update(generation_id)
@@ -684,25 +749,18 @@ class GenerationService:
                 "This generation has already finished and can no longer be cancelled",
                 details={"generation_id": generation_id, "status": row.status},
             )
-        await self.credits.refund(user_id, generation_id, row.credits_reserved - row.credits_charged, "Cancelled by user")
-        row.status = GenerationStatus.CANCELLED
-        row.error_code = "CANCELLED_BY_USER"
-        row.failed_at = datetime.now(timezone.utc)
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "cancellation": {
+                **((row.metadata_json or {}).get("cancellation") or {}),
+                "status": "requested",
+                "requested_at": datetime.now(timezone.utc).isoformat(),
+                "requested_by": user_id,
+            },
+        }
+        row.error_code = "CANCELLATION_REQUESTED"
         await self.session.commit()
-        if row.production_id:
-            from app.services.production.budget_service import ProductionBudgetService
-            await ProductionBudgetService(self.session).record_refund(row.production_id, generation_id=row.id, amount=row.credits_reserved - row.credits_charged)
-        if row.shot_id:
-            from app.core.constants import ProductionTaskStatus
-            from app.orchestration import dag, scheduler
-            task = await dag.get_task_for_shot(self.session, row.shot_id)
-            if task and not ProductionTaskStatus(task.status).is_terminal:
-                task.status = ProductionTaskStatus.FAILED
-                task.error = "Generation cancelled by user"
-                task.completed_at = datetime.now(timezone.utc)
-                await self.session.commit()
-                await scheduler.on_task_completed(self.session, task.id, success=False, error=task.error)
-        logger.info("generation_cancelled", generation_id=generation_id, user_id=user_id)
+        logger.info("generation_cancellation_requested", generation_id=generation_id, user_id=user_id)
         return to_response(row)
 
     async def _submit_to_provider(
@@ -726,7 +784,7 @@ class GenerationService:
             input_url=presign_download(input_s3_key) if input_s3_key else None,
             secondary_input_url=presign_download(secondary_input_s3_key) if secondary_input_s3_key else None,
             duration_seconds=duration_seconds, resolution=resolution, aspect_ratio=aspect_ratio,
-            num_images=num_images, target_language=target_language,
+            num_images=num_images, target_language=target_language, model_override=model,
         )
         image_url = presign_download(input_s3_key) if input_s3_key else None
         audio_url = presign_download(secondary_input_s3_key) if secondary_input_s3_key else None
@@ -753,7 +811,7 @@ class GenerationService:
     ) -> None:
         await self.session.rollback()
         row = await self.generations.get_for_update(generation_id)
-        if not row or row.status == GenerationStatus.COMPLETED:
+        if not row or GenerationStatus(row.status).is_terminal:
             return
         await self.credits.refund(user_id, generation_id, credits, f"Refund: {error_code}")
         row.status = GenerationStatus.REFUNDED
