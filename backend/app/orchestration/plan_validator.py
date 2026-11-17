@@ -18,17 +18,73 @@ validates what's actually knowable and enforceable from the plan +
 this user's own rows: referenced characters/brand kits exist, and the
 plan's promised duration isn't mostly going to be silently dropped.
 """
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-
+from app.models.asset import Asset
+from app.models.product import Product
 from app.orchestration.executor import is_scene_executable
 from app.orchestration.production_plan import ProductionPlan
-from app.models.product import Product
-from app.models.asset import Asset
 from app.repository.brand_kits import BrandKitRepository
 from app.repository.projects import ProjectRepository
 from app.services.entitlements import get_user_entitlement
+
+
+async def _load_owned_product_references(
+    session: AsyncSession,
+    *,
+    user_id: str,
+    project_id: str,
+    product_ids: set[str],
+) -> tuple[dict[str, Product], dict[str, Asset]]:
+    """Load plan product references in bounded queries.
+
+    Plan validation is a read-only editor boundary, but the old implementation
+    issued one product query and one asset query for every reference.  Keep the
+    project and user predicates in both projections so missing, deleted, and
+    cross-tenant rows remain indistinguishable from other invalid references.
+    """
+    if not product_ids:
+        return {}, {}
+
+    products = list(
+        (
+            await session.execute(
+                select(Product).where(
+                    Product.id.in_(product_ids),
+                    Product.project_id == project_id,
+                    Product.user_id == user_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    product_by_id = {product.id: product for product in products}
+    asset_ids = {
+        asset_id
+        for product in products
+        for asset_id in (product.reference_asset_ids or [])
+        if asset_id
+    }
+    if not asset_ids:
+        return product_by_id, {}
+
+    assets = list(
+        (
+            await session.execute(
+                select(Asset).where(
+                    Asset.id.in_(asset_ids),
+                    Asset.project_id == project_id,
+                    Asset.user_id == user_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return product_by_id, {asset.id: asset for asset in assets}
 
 async def validate_plan(session: AsyncSession, user_id: str, project_id: str, plan: ProductionPlan) -> list[str]:
     """Returns a list of human-readable validation errors — empty means
@@ -58,16 +114,22 @@ async def validate_plan(session: AsyncSession, user_id: str, project_id: str, pl
             if not character_by_id[cid].reference_s3_keys:
                 errors.append(f"Character '{cid}' has no reference image; add one or remove the character reference from the scene.")
 
-    for product_id in sorted({s.product_id for s in plan.scenes if s.product_id}):
-        product = await session.get(Product, product_id)
-        if not product or product.project_id != project_id:
+    product_ids = {s.product_id for s in plan.scenes if s.product_id}
+    products_by_id, assets_by_id = await _load_owned_product_references(
+        session,
+        user_id=user_id,
+        project_id=project_id,
+        product_ids=product_ids,
+    )
+    for product_id in sorted(product_ids):
+        product = products_by_id.get(product_id)
+        if product is None:
             errors.append(f"Scene references product_id '{product_id}', which does not exist on this project.")
         elif not product.reference_asset_ids:
             errors.append(f"Product '{product_id}' has no reference image asset.")
         else:
             for asset_id in product.reference_asset_ids:
-                asset = await session.get(Asset, asset_id)
-                if not asset or asset.project_id != project_id:
+                if asset_id not in assets_by_id:
                     errors.append(f"Product '{product_id}' references missing or out-of-project asset '{asset_id}'.")
 
     if plan.branding.enabled and plan.branding.brand_kit_id:
@@ -107,18 +169,13 @@ async def validate_plan(session: AsyncSession, user_id: str, project_id: str, pl
         if ambience_provider == "fal" and not settings.fal_key:
             errors.append("Ambience generation is enabled but FAL_KEY is not configured on the backend.")
 
-    allowed_reference_prefixes = (
-        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/url-reference/",
-        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/ppt-reference/",
-        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/media-reference/",
-    )
+    owned_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/"
     for scene in plan.scenes:
         key = scene.reference_image_s3_key
-        if key and (not key.startswith(allowed_reference_prefixes) or ".." in key.split("/")):
+        if key and not _is_owned_upload_key(key, owned_prefix):
             errors.append(f"Scene {scene.scene_number} reference image must be imported into this user's Vivid-Gen media storage.")
         asset_key = scene.source_asset_s3_key
-        allowed_asset_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/"
-        if asset_key and (not asset_key.startswith(allowed_asset_prefix) or ".." in asset_key.split("/")):
+        if asset_key and not _is_owned_upload_key(asset_key, owned_prefix):
             errors.append(f"Scene {scene.scene_number} source asset must be an upload owned by this user.")
 
     scene_numbers = [s.scene_number for s in plan.scenes]
@@ -181,3 +238,16 @@ async def validate_plan(session: AsyncSession, user_id: str, project_id: str, pl
             errors.append(f"Scene {scene.scene_number} has a stock_video source but no selected/imported clip URL.")
 
     return errors
+
+
+def _is_owned_upload_key(key: str, owned_prefix: str) -> bool:
+    """Ownership, not purpose, is the security boundary for imported media.
+
+    `POST /uploads/presign` accepts any `purpose` slug and writes under
+    `uploads/{user_id}/{purpose}/...`, so a purpose allowlist here rejected
+    legitimate keys and silently blocked approval — e.g. the
+    `imageToVideoSource` upload the image-to-video workflow tells the Director
+    to attach to every scene. What matters is that the key stays inside this
+    user's own prefix and cannot escape it.
+    """
+    return key.startswith(owned_prefix) and ".." not in key.split("/")
