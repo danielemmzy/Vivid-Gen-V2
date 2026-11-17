@@ -32,6 +32,7 @@ Algorithm (matches the round-3 brief's spec almost verbatim):
 """
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProductionStatus, ProductionTaskStatus, ProductionTaskType
@@ -65,14 +66,35 @@ async def evaluate_and_unlock(session: AsyncSession, task_id: str) -> bool:
     time, `on_task_completed` below) decide separately whether enqueueing
     is appropriate yet (it isn't, at build time, before the production
     has actually started)."""
-    task = await session.get(ProductionTask, task_id)
-    if not task or task.status != ProductionTaskStatus.BLOCKED:
-        return False
-    upstream = await dag.get_upstream_tasks(session, task_id)
-    if all(ProductionTaskStatus(u.status).is_satisfied for u in upstream):
-        task.status = ProductionTaskStatus.READY
-        return True
-    return False
+    return bool(await evaluate_and_unlock_many(session, [task_id]))
+
+
+async def evaluate_and_unlock_many(session: AsyncSession, task_ids: list[str]) -> list[ProductionTask]:
+    """Batch form of `evaluate_and_unlock` for the tasks one completion
+    affects: readiness needs only each candidate's upstream *statuses*, so this
+    issues one grouped aggregate for the whole candidate set instead of one
+    row-set query per candidate. Returns the tasks that became READY, in the
+    order given."""
+    if not task_ids:
+        return []
+
+    candidates: list[ProductionTask] = []
+    for task_id in task_ids:
+        task = await session.get(ProductionTask, task_id)
+        if task and task.status == ProductionTaskStatus.BLOCKED:
+            candidates.append(task)
+    if not candidates:
+        return []
+
+    pending_upstream = await dag.count_unsatisfied_upstream(session, [task.id for task in candidates])
+    newly_ready: list[ProductionTask] = []
+    for task in candidates:
+        # A task with no upstream rows is absent from the aggregate, which means
+        # zero unsatisfied dependencies — the same answer `all([])` gives.
+        if pending_upstream.get(task.id, 0) == 0:
+            task.status = ProductionTaskStatus.READY
+            newly_ready.append(task)
+    return newly_ready
 
 
 async def enqueue_task(session: AsyncSession, task: ProductionTask) -> None:
@@ -139,15 +161,20 @@ async def on_task_completed(
         await session.commit()
 
     if task.status == ProductionTaskStatus.FAILED:
-        await _fail_downstream(session, task_id, reason=f"upstream task {task_id} failed")
+        await _fail_downstream(
+            session,
+            task_id,
+            production_id=task.production_id,
+            reason=f"upstream task {task_id} failed",
+        )
         await _maybe_finalize_production(session, task.production_id, failed=True, error=task.error)
         return
 
     downstream = await dag.get_downstream_tasks(session, task_id)
-    newly_ready: list[ProductionTask] = []
-    for d in downstream:
-        if await evaluate_and_unlock(session, d.id):
-            newly_ready.append(d)
+    newly_ready = await evaluate_and_unlock_many(
+        session,
+        [d.id for d in downstream if d.status == ProductionTaskStatus.BLOCKED],
+    )
     await session.commit()
 
     for d in newly_ready:
@@ -158,12 +185,14 @@ async def on_task_completed(
     # otherwise a late successful clip could be charged after its estimate
     # had already been released. A user may still resume while status is RUNNING.
     if task.type != ProductionTaskType.RENDER and task.production_id:
-        production_tasks = await dag.list_tasks_for_production(session, task.production_id)
-        failed_tasks = [t for t in production_tasks if t.status == ProductionTaskStatus.FAILED]
-        if failed_tasks:
+        # Only "did anything fail?" and, on failure, the first error are needed
+        # here. This used to reload every task row of the production (including
+        # output_json) on every single completion.
+        failed_task = await dag.get_first_failed_task(session, task.production_id)
+        if failed_task:
             await _maybe_finalize_production(
                 session, task.production_id, failed=True,
-                error=failed_tasks[0].error or f"Task {failed_tasks[0].id} failed",
+                error=failed_task.error or f"Task {failed_task.id} failed",
             )
 
     if task.type == ProductionTaskType.RENDER:
@@ -175,28 +204,54 @@ async def on_task_completed(
         await _maybe_finalize_production(session, task.production_id, failed=False)
 
 
-async def _fail_downstream(session: AsyncSession, task_id: str, *, reason: str) -> None:
+async def _fail_downstream(
+    session: AsyncSession, task_id: str, *, production_id: str | None, reason: str,
+) -> None:
     """Transitively fails every downstream task of `task_id` that isn't
     already terminal — spec step 12: "If task permanently fails: fail
     dependent tasks." A BFS over the downstream edges, not just direct
     children, so a failure three levels up the graph still correctly
     fails everything that (transitively) needed it, rather than leaving
     a task BLOCKED forever because its direct parent was already
-    terminal by the time propagation reached it."""
-    queue = list(await dag.get_downstream_tasks(session, task_id))
-    visited: set[str] = set()
+    terminal by the time propagation reached it.
+
+    The walk runs in memory over this production's edges (one query) plus an
+    id/status projection (one query). It previously issued one downstream query
+    per visited node, which on a mostly-serial scene chain was one round trip
+    per remaining task."""
+    if not production_id:
+        return
+    children = await dag.list_downstream_edges_for_production(session, production_id)
+    statuses = await dag.get_task_statuses(session, production_id)
+
+    queue = list(children.get(task_id, []))
+    visited: list[str] = []
+    seen: set[str] = set()
     while queue:
-        current = queue.pop(0)
-        if current.id in visited or ProductionTaskStatus(current.status).is_terminal:
+        current_id = queue.pop(0)
+        if current_id in seen:
             continue
-        visited.add(current.id)
-        current.status = ProductionTaskStatus.FAILED
-        current.error = reason
-        current.completed_at = datetime.now(timezone.utc)
-        queue.extend(await dag.get_downstream_tasks(session, current.id))
+        seen.add(current_id)
+        status = statuses.get(current_id)
+        if status is None or ProductionTaskStatus(status).is_terminal:
+            # Already terminal: nothing to fail, and (as before) do not
+            # propagate through it — its own dependents may legitimately run.
+            continue
+        visited.append(current_id)
+        queue.extend(children.get(current_id, []))
+
+    if not visited:
+        return
+    rows = (
+        await session.execute(select(ProductionTask).where(ProductionTask.id.in_(visited)))
+    ).scalars().all()
+    completed_at = datetime.now(timezone.utc)
+    for row in rows:
+        row.status = ProductionTaskStatus.FAILED
+        row.error = reason
+        row.completed_at = completed_at
     await session.commit()
-    if visited:
-        logger.warning("failure_propagated", task_id=task_id, failed_downstream_count=len(visited))
+    logger.warning("failure_propagated", task_id=task_id, failed_downstream_count=len(visited))
 
 
 async def _maybe_finalize_production(session: AsyncSession, production_id: str | None, *, failed: bool, error: str | None = None) -> None:
@@ -205,17 +260,16 @@ async def _maybe_finalize_production(session: AsyncSession, production_id: str |
     production = await session.get(Production, production_id)
     if not production or ProductionStatus(production.status).is_terminal:
         return
-    production_tasks = await dag.list_tasks_for_production(session, production_id)
-    nonterminal_tasks = [t for t in production_tasks if not ProductionTaskStatus(t.status).is_terminal]
-    if nonterminal_tasks:
+    pending_tasks = await dag.count_nonterminal_tasks(session, production_id)
+    if pending_tasks:
         logger.info(
             "production_finalization_deferred", production_id=production_id,
-            pending_tasks=len(nonterminal_tasks), failure_pending=failed,
+            pending_tasks=pending_tasks, failure_pending=failed,
         )
         return
     # If any task failed, the production cannot complete successfully even if
     # the caller reached this helper from a successful independent clip.
-    failed_tasks = [t for t in production_tasks if t.status == ProductionTaskStatus.FAILED]
+    failed_tasks = await dag.list_failed_tasks(session, production_id)
     if failed_tasks:
         failed = True
         error = error or failed_tasks[0].error or f"Task {failed_tasks[0].id} failed"
@@ -224,8 +278,16 @@ async def _maybe_finalize_production(session: AsyncSession, production_id: str |
     production.completed_at = datetime.now(timezone.utc)
     if failed:
         production.error = error
+        # Plan 4.4: a failed RENDER must not change the project's user-visible
+        # status. jobs/production.py::run_render_task already restored it to
+        # `ready` (a previous master is still playable) or `failed` (first
+        # render, nothing to play). Only a failure earlier in the DAG -- a
+        # scene/voice/music/branding task -- fails the project here.
+        non_render_failures = [
+            task for task in failed_tasks if task.type != ProductionTaskType.RENDER
+        ]
         project = await session.get(Project, production.project_id)
-        if project:
+        if project and non_render_failures:
             project.status = "failed"
             project.error_message = (error or "Production task failed")[:2000]
     await session.commit()

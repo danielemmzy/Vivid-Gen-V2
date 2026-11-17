@@ -33,7 +33,7 @@ can run alongside the scenes. RENDER is the one true join point.
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProductionTaskStatus, ProductionTaskType
@@ -44,6 +44,15 @@ from app.models.project import Shot
 from app.models.production_task_dependency import ProductionTaskDependency
 
 logger = get_logger(__name__)
+
+# Status sets derived from the enum (not hand-written literals) so a new status
+# can never silently fall on the wrong side of these queries.
+_TERMINAL_STATUSES: tuple[str, ...] = tuple(
+    status.value for status in ProductionTaskStatus if status.is_terminal
+)
+_SATISFIED_STATUSES: tuple[str, ...] = tuple(
+    status.value for status in ProductionTaskStatus if status.is_satisfied
+)
 
 
 @dataclass
@@ -177,11 +186,10 @@ async def materialize_dag(
     # (e.g. every SCENE task ended up SKIPPED/COMPLETED immediately) must
     # become READY now, not stay BLOCKED forever waiting for a completion
     # event that already happened before this task existed.
-    from app.orchestration.scheduler import evaluate_and_unlock  # local import: scheduler imports dag for enqueue helpers
+    from app.orchestration.scheduler import evaluate_and_unlock_many  # local import: scheduler imports dag for enqueue helpers
 
-    for row in rows.values():
-        if row.status == ProductionTaskStatus.BLOCKED:
-            await evaluate_and_unlock(session, row.id)
+    blocked_ids = [row.id for row in rows.values() if row.status == ProductionTaskStatus.BLOCKED]
+    await evaluate_and_unlock_many(session, blocked_ids)
 
     logger.info("dag_materialized", production_id=production_id, tasks=len(rows), edges=len(spec.edges))
     return rows
@@ -229,6 +237,127 @@ async def list_dependencies_for_production(session: AsyncSession, production_id:
         await session.execute(select(ProductionTaskDependency).where(ProductionTaskDependency.production_id == production_id))
     ).scalars().all()
     return list(rows)
+
+
+async def count_unsatisfied_upstream(session: AsyncSession, task_ids: list[str]) -> dict[str, int]:
+    """How many of each task's upstream tasks are not COMPLETED/SKIPPED yet.
+
+    This is the only information readiness actually needs. It replaces loading
+    the upstream `ProductionTask` rows themselves: the render task's upstream
+    set is every scene in the production, and those rows carry `output_json`
+    (clip/audio references), so a full load moved O(scenes) of JSON per
+    completion event. One grouped aggregate returns one row per task instead,
+    and accepts every downstream task of a completion in a single statement
+    rather than one statement per downstream task.
+
+    A task with no upstream dependency rows is absent from the result; callers
+    treat `dict.get(id, 0) == 0` as ready, which matches `all([]) is True`.
+    """
+    if not task_ids:
+        return {}
+    rows = await session.execute(
+        select(
+            ProductionTaskDependency.downstream_task_id,
+            func.count().filter(ProductionTask.status.notin_(_SATISFIED_STATUSES)),
+        )
+        .join(ProductionTask, ProductionTask.id == ProductionTaskDependency.upstream_task_id)
+        .where(ProductionTaskDependency.downstream_task_id.in_(task_ids))
+        .group_by(ProductionTaskDependency.downstream_task_id)
+    )
+    return {downstream_id: int(pending) for downstream_id, pending in rows}
+
+
+async def list_downstream_edges_for_production(session: AsyncSession, production_id: str) -> dict[str, list[str]]:
+    """`upstream_task_id -> [downstream_task_id, ...]` for one production.
+
+    Two projected columns per edge, not full `ProductionTaskDependency` rows:
+    the failure walk only needs adjacency."""
+    rows = await session.execute(
+        select(
+            ProductionTaskDependency.upstream_task_id,
+            ProductionTaskDependency.downstream_task_id,
+        ).where(ProductionTaskDependency.production_id == production_id)
+    )
+    children: dict[str, list[str]] = {}
+    for upstream_id, downstream_id in rows:
+        children.setdefault(upstream_id, []).append(downstream_id)
+    return children
+
+
+async def count_nonterminal_tasks(session: AsyncSession, production_id: str) -> int:
+    """Scalar replacement for `len([t for t in list_tasks_for_production(...)
+    if not t.status.is_terminal])` — finalization only needs the count."""
+    return int(
+        (
+            await session.execute(
+                select(func.count())
+                .select_from(ProductionTask)
+                .where(
+                    ProductionTask.production_id == production_id,
+                    ProductionTask.status.notin_(_TERMINAL_STATUSES),
+                )
+            )
+        ).scalar_one()
+    )
+
+
+def _production_task_order():
+    """The ordering `list_tasks_for_production` uses. Failed-task lookups keep
+    it so "the first failed task" (whose error the user sees) does not change
+    depending on which helper produced the row."""
+    return (
+        ProductionTask.scene_number.asc().nulls_last(),
+        Shot.order_index.asc().nulls_last(),
+        ProductionTask.created_at.asc(),
+    )
+
+
+async def list_failed_tasks(session: AsyncSession, production_id: str):
+    """Projection of the production's failed tasks: id/type/error only.
+
+    Callers use this to decide "did anything fail?" and to build the user-facing
+    error; none of them need the failed tasks' `output_json`.
+    """
+    return (
+        await session.execute(
+            select(ProductionTask.id, ProductionTask.type, ProductionTask.error)
+            .outerjoin(Shot, ProductionTask.shot_id == Shot.id)
+            .where(
+                ProductionTask.production_id == production_id,
+                ProductionTask.status == ProductionTaskStatus.FAILED,
+            )
+            .order_by(*_production_task_order())
+        )
+    ).all()
+
+
+async def get_first_failed_task(session: AsyncSession, production_id: str):
+    """First failed task as `(id, type, error)`, or None.
+
+    `limit(1)` keeps a completion event from materializing every task row just
+    to answer "is the production failed?".
+    """
+    return (
+        await session.execute(
+            select(ProductionTask.id, ProductionTask.type, ProductionTask.error)
+            .outerjoin(Shot, ProductionTask.shot_id == Shot.id)
+            .where(
+                ProductionTask.production_id == production_id,
+                ProductionTask.status == ProductionTaskStatus.FAILED,
+            )
+            .order_by(*_production_task_order())
+            .limit(1)
+        )
+    ).first()
+
+
+async def get_task_statuses(session: AsyncSession, production_id: str) -> dict[str, str]:
+    """id -> status for a production's tasks, for in-memory graph walks that
+    must stop at terminal nodes without loading full task rows."""
+    rows = await session.execute(
+        select(ProductionTask.id, ProductionTask.status).where(ProductionTask.production_id == production_id)
+    )
+    return {task_id: status for task_id, status in rows}
 
 
 async def get_task_for_shot(session: AsyncSession, shot_id: str) -> ProductionTask | None:
