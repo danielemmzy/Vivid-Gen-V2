@@ -1,0 +1,42 @@
+{
+  "schema_version": "1",
+  "source": "docs/performance/N_PLUS_ONE_AUDIT.md",
+  "records": [
+    {
+      "ticket": "T01",
+      "identifier": "project-list handler",
+      "fixture": {"size": "small", "shape": "5 parents", "dataset": "isolated-local"},
+      "repetition_count": 1,
+      "warm_state": "warm",
+      "metrics": {
+        "database": {"status": "measured", "statements": 1, "rows": 5},
+        "redis": {"status": "not applicable", "reason": "handler-level query fixture"},
+        "provider": {"status": "not applicable", "reason": "read path"},
+        "storage_ffmpeg": {"status": "not applicable", "reason": "read path"},
+        "frontend": {"status": "not measured", "reason": "backend integration fixture"}
+      },
+      "procedure": "pytest -q tests/integration/test_query_counts.py -k project_list",
+      "revision": {"kind": "uncommitted_worktree", "value": "codex/performance-integration"},
+      "variance": "SQL statement and row counts are deterministic; wall-clock time is not collected.",
+      "limitations": ["Local Postgres runs as superuser; this is not hosted evidence."]
+    },
+    {
+      "ticket": "T01",
+      "identifier": "project-list handler",
+      "fixture": {"size": "large", "shape": "25 parents", "dataset": "isolated-local"},
+      "repetition_count": 1,
+      "warm_state": "warm",
+      "metrics": {
+        "database": {"status": "measured", "statements": 1, "rows": 25},
+        "redis": {"status": "not applicable", "reason": "handler-level query fixture"},
+        "provider": {"status": "not applicable", "reason": "read path"},
+        "storage_ffmpeg": {"status": "not applicable", "reason": "read path"},
+        "frontend": {"status": "not measured", "reason": "backend integration fixture"}
+      },
+      "procedure": "pytest -q tests/integration/test_query_counts.py -k project_list",
+      "revision": {"kind": "uncommitted_worktree", "value": "codex/performance-integration"},
+      "variance": "SQL statement count is invariant; row transfer scales with returned collection size.",
+      "limitations": ["Local Postgres runs as superuser; this is not hosted evidence."]
+    }
+  ]
+}
