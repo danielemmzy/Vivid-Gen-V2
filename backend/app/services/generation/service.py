@@ -108,17 +108,13 @@ class GenerationService:
         `attempted_model_ids` (unchanged, still the authoritative
         retry-loop counters — see module docstring's design note). One
         row per submission try, including fallback resubmissions."""
-        from sqlalchemy import func, select
+        from sqlalchemy import select
         count = (
-            await self.session.execute(
-                select(func.count(GenerationAttempt.id)).where(
-                    GenerationAttempt.generation_id == generation_id
-                )
-            )
-        ).scalar_one()
+            await self.session.execute(select(GenerationAttempt).where(GenerationAttempt.generation_id == generation_id))
+        ).scalars().all()
         attempt = GenerationAttempt(
             id="gattempt_" + uuid4().hex, generation_id=generation_id, production_id=production_id,
-            production_task_id=production_task_id, user_id=user_id, attempt_number=count + 1,
+            production_task_id=production_task_id, user_id=user_id, attempt_number=len(count) + 1,
             provider=provider, model_id=model_id, status=status, estimated_cost_usd=estimated_cost_usd,
             actual_cost_usd=actual_cost_usd, failure_type=failure_type, error=error[:2000] if error else None,
         )

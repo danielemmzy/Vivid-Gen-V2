@@ -36,19 +36,16 @@ def _month_start(now: datetime | None = None) -> datetime:
 
 
 async def get_user_entitlement(session: AsyncSession, user_id: str) -> dict:
-    record = (await session.execute(
-        select(UserEntitlement.plan_key, UserEntitlement.overrides, UserEntitlement.updated_at)
-        .where(UserEntitlement.user_id == user_id)
-    )).first()
-    plan_key = record[0] if record and record[0] in PLAN_CATALOG else "free"
+    record = await session.get(UserEntitlement, user_id)
+    plan_key = record.plan_key if record and record.plan_key in PLAN_CATALOG else "free"
     plan = dict(PLAN_CATALOG[plan_key])
-    if record and record[1]:
+    if record and record.overrides:
         # Only allow documented numeric limit overrides; never accept feature lists from user requests.
         for key in ("monthly_video_seconds", "max_concurrent_generations", "max_project_duration_seconds"):
-            value = record[1].get(key)
+            value = record.overrides.get(key)
             if isinstance(value, int) and value >= 0:
                 plan[key] = value
-    return {"plan_key": plan_key, **plan, "updated_at": record[2].isoformat() if record and record[2] else None}
+    return {"plan_key": plan_key, **plan, "updated_at": record.updated_at.isoformat() if record else None}
 
 
 async def get_monthly_usage(session: AsyncSession, user_id: str, *, exclude_project_id: str | None = None) -> dict:
@@ -62,16 +59,12 @@ async def get_monthly_usage(session: AsyncSession, user_id: str, *, exclude_proj
                or_(and_(Generation.status == "completed", or_(Generation.completed_at >= start, Generation.created_at >= start)),
                    and_(Generation.status.in_(("queued", "reserving_credits", "processing", "postprocessing")))))
     )).first()
-    project_stmt = select(
-        func.coalesce(func.sum(Project.output_duration_seconds), 0),
-        func.count(Project.id),
-    ).where(Project.user_id == user_id, Project.completed_at >= start,
-            Project.output_duration_seconds.is_not(None))
+    project_stmt = select(Project).where(Project.user_id == user_id, Project.completed_at >= start,
+                                         Project.output_duration_seconds.is_not(None))
     if exclude_project_id:
         project_stmt = project_stmt.where(Project.id != exclude_project_id)
-    project_totals = (await session.execute(project_stmt)).first()
-    completed_project_seconds = int(float(project_totals[0] or 0))
-    completed_project_count = int(project_totals[1] or 0)
+    completed_projects = (await session.execute(project_stmt)).scalars().all()
+    completed_project_seconds = sum(int(float(project.output_duration_seconds or 0)) for project in completed_projects)
 
     active_plan_stmt = select(ProductionPlanRecord).join(Production, Production.id == ProductionPlanRecord.production_id).where(
         Production.user_id == user_id,
@@ -79,9 +72,8 @@ async def get_monthly_usage(session: AsyncSession, user_id: str, *, exclude_proj
     )
     if exclude_project_id:
         active_plan_stmt = active_plan_stmt.where(Production.project_id != exclude_project_id)
-    active_plan_stmt = active_plan_stmt.with_only_columns(ProductionPlanRecord.plan_json)
     active_plans = (await session.execute(active_plan_stmt)).scalars().all()
-    reserved_project_seconds = sum(int((plan_json or {}).get("duration_seconds", 0) or 0) for plan_json in active_plans)
+    reserved_project_seconds = sum(int((record.plan_json or {}).get("duration_seconds", 0) or 0) for record in active_plans)
     active = (await session.execute(
         select(func.count(Generation.id)).where(
             Generation.user_id == user_id,
@@ -90,7 +82,7 @@ async def get_monthly_usage(session: AsyncSession, user_id: str, *, exclude_proj
     )).scalar_one()
     used = int(float(standalone[0] or 0)) + completed_project_seconds + reserved_project_seconds
     return {"period_start": start.isoformat(), "video_seconds_used": used,
-            "generations_counted": int(standalone[1] or 0) + completed_project_count,
+            "generations_counted": int(standalone[1] or 0) + len(completed_projects),
             "active_generations": int(active), "reserved_project_seconds": reserved_project_seconds}
 
 
