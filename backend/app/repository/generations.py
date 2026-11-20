@@ -74,10 +74,20 @@ class GenerationRepository:
 
     async def list_stuck(self, cutoff) -> list[Generation]:
         """Generations that have been non-terminal for longer than `cutoff`
-        — the reconciliation scheduler's input query. See scheduler/tasks.py."""
-        stmt = select(Generation).where(
-            Generation.status.in_(("queued", "processing", "postprocessing")),
-            Generation.created_at < cutoff,
+        — the reconciliation scheduler's input query. See scheduler/tasks.py.
+
+        Bounded so a post-incident backlog is worked off over successive
+        sweeps instead of loading thousands of rows (and making one provider
+        call each) in a single pass.
+        """
+        stmt = (
+            select(Generation)
+            .where(
+                Generation.status.in_(("queued", "processing", "postprocessing")),
+                Generation.created_at < cutoff,
+            )
+            .order_by(Generation.created_at)
+            .limit(200)
         )
         return list((await self.session.execute(stmt)).scalars().all())
 

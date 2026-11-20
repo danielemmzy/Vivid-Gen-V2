@@ -31,3 +31,6 @@ media_import_total = Counter("vivid_media_import_total", "Imported stock media a
 source_extraction_total = Counter("vivid_source_extraction_total", "URL/PPTX source extraction outcomes", ["source_type", "outcome"])
 entitlement_block_total = Counter("vivid_entitlement_block_total", "Requests blocked by plan entitlements", ["plan", "reason"])
 credit_purchase_total = Counter("vivid_credit_purchase_total", "Polar credit-pack purchase webhook grants", ["outcome"])
+
+queue_enqueue_attempt_total = Counter("vivid_queue_enqueue_attempt_total", "Job hand-offs attempted to the worker queue", ["job"])
+queue_enqueue_duplicate_total = Counter("vivid_queue_enqueue_duplicate_total", "Repeated hand-offs of the same job and entity inside the duplicate window", ["job"])
