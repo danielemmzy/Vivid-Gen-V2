@@ -42,9 +42,10 @@ async def test_project_count_queries_aggregate_without_hydrating_rows():
     result = await ProjectRepository(session).count_for_user("owner")
 
     assert result == 7
-    sql = _sql(session.statement)
-    assert "count(project.id)" in sql
-    assert "SELECT project.id" not in sql
+    select_clause = _sql(session.statement).split("FROM")[0]
+    assert "count(" in select_clause and "project.id" in select_clause
+    # A single aggregate column means no project rows are hydrated.
+    assert "," not in select_clause
 
 
 @pytest.mark.asyncio
@@ -54,9 +55,21 @@ async def test_character_count_queries_aggregate_without_hydrating_rows():
     result = await ProjectRepository(session).count_characters("project-1")
 
     assert result == 4
-    sql = _sql(session.statement)
-    assert "count(character.id)" in sql
-    assert "SELECT character.id" not in sql
+    select_clause = _sql(session.statement).split("FROM")[0]
+    assert "count(" in select_clause and "character.id" in select_clause
+    assert "," not in select_clause
+
+
+@pytest.mark.asyncio
+async def test_active_generation_count_aggregates_without_hydrating_rows():
+    session = _Session(value=2)
+
+    result = await GenerationRepository(session).count_active_for_user("owner")
+
+    assert result == 2
+    select_clause = _sql(session.statement).split("FROM")[0]
+    assert "count(" in select_clause and "generation.id" in select_clause
+    assert "," not in select_clause
 
 
 @pytest.mark.asyncio
@@ -80,8 +93,9 @@ async def test_project_list_selects_only_fields_serialized_by_list_response():
     await ProjectRepository(session).list_for_user("owner", limit=3, offset=6)
 
     sql = _sql(session.statement)
-    assert "project.user_id" not in sql
-    assert "project.output_duration_seconds" not in sql
-    assert "project.completed_at" not in sql
-    assert "project.id" in sql
-    assert "project.metadata_json" in sql
+    select_clause = sql.split("FROM")[0]
+    assert "project.user_id" not in select_clause
+    assert "project.output_duration_seconds" not in select_clause
+    assert "project.completed_at" not in select_clause
+    assert "project.id" in select_clause
+    assert "project.metadata_json" in select_clause

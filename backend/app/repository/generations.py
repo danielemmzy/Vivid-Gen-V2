@@ -2,7 +2,7 @@
 `sqlalchemy.select` directly for Generation rows — that's the boundary this
 layer exists to enforce, so swapping storage engines later only touches
 this file."""
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -42,7 +42,29 @@ class GenerationRepository:
 
     async def list_for_user(self, user_id: str, *, limit: int = 50, offset: int = 0) -> list[Generation]:
         stmt = (
-            select(Generation)
+            select(Generation).options(
+                load_only(
+                    Generation.id,
+                    Generation.status,
+                    Generation.type,
+                    Generation.model_id,
+                    Generation.duration_seconds,
+                    Generation.resolution,
+                    Generation.aspect_ratio,
+                    Generation.title,
+                    Generation.credits_reserved,
+                    Generation.credits_charged,
+                    Generation.estimated_provider_cost_usd,
+                    Generation.actual_provider_cost_usd,
+                    Generation.actual_cost_source,
+                    Generation.retry_count,
+                    Generation.output_s3_key,
+                    Generation.thumbnail_s3_key,
+                    Generation.error_code,
+                    Generation.error_message,
+                    Generation.created_at,
+                )
+            )
             .where(Generation.user_id == user_id)
             .order_by(Generation.created_at.desc())
             .limit(limit)
@@ -60,11 +82,13 @@ class GenerationRepository:
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_active_for_user(self, user_id: str) -> int:
-        stmt = select(Generation).where(
+        # COUNT instead of hydrating every active Generation row (a wide table
+        # with prompt/metadata) just to call len(). Runs on every submission.
+        stmt = select(func.count(Generation.id)).where(
             Generation.user_id == user_id,
             Generation.status.in_(("queued", "reserving_credits", "processing", "postprocessing")),
         )
-        return len((await self.session.execute(stmt)).scalars().all())
+        return int((await self.session.execute(stmt)).scalar_one())
 
     def add(self, generation: Generation) -> None:
         self.session.add(generation)

@@ -40,8 +40,8 @@ class ProjectRepository:
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_for_user(self, user_id: str) -> int:
-        stmt = select(Project).where(Project.user_id == user_id)
-        return len((await self.session.execute(stmt)).scalars().all())
+        stmt = select(func.count(Project.id)).where(Project.user_id == user_id)
+        return int((await self.session.execute(stmt)).scalar_one())
 
     def add(self, project: Project) -> None:
         self.session.add(project)
