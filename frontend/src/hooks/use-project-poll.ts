@@ -51,7 +51,7 @@ export function useProjectPoll(
     if (
       !shouldPollProject(
         project.status,
-        project.shots.map((shot) => shot.status),
+        project.shots,
       )
     ) {
       return;
