@@ -1,26 +1,25 @@
 """Leader election for the standalone scheduler (T11A).
 
 `app/scheduler/leader.py` has shipped since the initial architecture commit but
-had no tests. These pin its current semantics:
+had no tests. These pin its semantics:
 
 * the first instance to `SET NX` the lock becomes leader and keeps renewing;
-* a second instance gets `False` and must never start the sweep;
+* a second instance gets `False` and never starts the sweep;
 * renewal only extends the lock while it still holds *its own* token;
 * an expired lock can be acquired by a new instance;
 * a lock replaced by another instance stops renewal.
 
-The last two tests cover the gap this investigation found: losing the lock
-stops `_renew()`, but nothing tells `run_scheduler_loop` to step down, so a
-demoted leader keeps sweeping until the process restarts. One test documents
-today's behaviour; the `xfail(strict=True)` test states the invariant the fix
-should satisfy.
+They also pin the lifecycle fix: losing the lock now sets a signal the sweep
+loop watches, so a demoted scheduler stops sweeping, returns to acquisition,
+and resumes sweeping if it takes the lock back. Shutdown stays a separate
+condition and never reports leadership loss.
 """
 from __future__ import annotations
 
 import asyncio
+import time
+import types
 from types import SimpleNamespace
-
-import pytest
 
 from app.scheduler import leader
 from app.scheduler import scheduler as scheduler_module
@@ -62,6 +61,22 @@ class FakeRedis:
 def _install(monkeypatch, client: FakeRedis) -> None:
     monkeypatch.setattr(
         leader, "redis", SimpleNamespace(from_url=lambda *args, **kwargs: client)
+    )
+
+
+def _patch_sweep(monkeypatch, on_sweep) -> None:
+    async def noop() -> int:
+        return 0
+
+    monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", on_sweep)
+    # `raising=False`: the cleanup helpers are unrelated to leadership and may
+    # be absent when this file is run against a version without them.
+    monkeypatch.setattr(scheduler_module, "purge_old_webhook_events", noop, raising=False)
+    monkeypatch.setattr(scheduler_module, "purge_old_previews", noop, raising=False)
+    monkeypatch.setattr(
+        scheduler_module,
+        "settings",
+        SimpleNamespace(reconciliation_interval_seconds=0.005),
     )
 
 
@@ -172,6 +187,41 @@ async def test_lock_replaced_by_another_instance_stops_renewal(monkeypatch):
     assert client.gets == gets_after_loss
 
 
+async def test_leadership_lost_event_is_set_when_renewal_loses_the_lock(monkeypatch):
+    client = FakeRedis()
+    _install(monkeypatch, client)
+    monkeypatch.setattr(leader, "_RENEW_INTERVAL_SECONDS", 0.005)
+    stop_event = asyncio.Event()
+    leadership_lost = asyncio.Event()
+
+    def steal_after_first_renewal(fake: FakeRedis) -> None:
+        if fake.gets == 2:
+            fake.store[fake.lock_key] = "other-leader"
+
+    client.before_get = steal_after_first_renewal
+
+    try:
+        assert await leader.run_as_leader_or_wait(stop_event, leadership_lost) is True
+        await asyncio.sleep(0.1)
+        assert leadership_lost.is_set()
+    finally:
+        await _drain(monkeypatch, stop_event)
+
+
+async def test_shutdown_does_not_report_leadership_loss(monkeypatch):
+    client = FakeRedis()
+    _install(monkeypatch, client)
+    monkeypatch.setattr(leader, "_RENEW_INTERVAL_SECONDS", 0.005)
+    stop_event = asyncio.Event()
+    leadership_lost = asyncio.Event()
+
+    assert await leader.run_as_leader_or_wait(stop_event, leadership_lost) is True
+    stop_event.set()
+    await _drain(monkeypatch, stop_event)
+
+    assert not leadership_lost.is_set()
+
+
 async def _run_demotion_scenario(monkeypatch) -> dict:
     """Acquire leadership, run the real sweep loop, then let the lock be stolen.
 
@@ -186,17 +236,7 @@ async def _run_demotion_scenario(monkeypatch) -> dict:
     async def fake_sweep() -> None:
         sweeps["count"] += 1
 
-    async def noop() -> int:
-        return 0
-
-    monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
-    monkeypatch.setattr(scheduler_module, "purge_old_webhook_events", noop)
-    monkeypatch.setattr(scheduler_module, "purge_old_previews", noop)
-    monkeypatch.setattr(
-        scheduler_module,
-        "settings",
-        SimpleNamespace(reconciliation_interval_seconds=0.005),
-    )
+    _patch_sweep(monkeypatch, fake_sweep)
 
     def steal_after_first_renewal(fake: FakeRedis) -> None:
         if fake.gets == 2:
@@ -208,39 +248,93 @@ async def _run_demotion_scenario(monkeypatch) -> dict:
     client.before_get = steal_after_first_renewal
 
     stop_event = asyncio.Event()
-    assert await leader.run_as_leader_or_wait(stop_event) is True
-    loop_task = asyncio.create_task(scheduler_module.run_scheduler_loop(stop_event))
+    leadership_lost = asyncio.Event()
+    assert await leader.run_as_leader_or_wait(stop_event, leadership_lost) is True
+    loop_task = asyncio.create_task(
+        scheduler_module.run_scheduler_loop(stop_event, leadership_lost)
+    )
 
     await asyncio.sleep(0.3)
     sweeps["after_loss_sweeps"] = sweeps["count"]
     sweeps["gets_total"] = client.gets
+    assert loop_task.done(), "the loop must stop once leadership is lost"
     await _drain(monkeypatch, stop_event, loop_task)
     return sweeps
 
 
-async def test_demoted_scheduler_keeps_sweeping_today(monkeypatch):
-    """Documents the current gap, not a desired invariant.
-
-    `_renew()` returns after logging `scheduler_lock_lost`, but the sweep loop
-    only watches `stop_event`, which nothing sets on lock loss.
-    """
+async def test_lock_loss_stops_the_demoted_sweep(monkeypatch):
     sweeps = await _run_demotion_scenario(monkeypatch)
 
     assert sweeps["at_loss"] is not None, "the scenario must actually lose the lock"
-    assert sweeps["after_loss_sweeps"] > sweeps["at_loss"], (
-        "T11A gap: the demoted leader kept sweeping after losing the lock — "
-        "documented here so the fix can flip this assertion"
+    # At most the sweep already in flight when the loss was observed.
+    assert sweeps["at_loss"] <= sweeps["after_loss_sweeps"] <= sweeps["at_loss"] + 1
+
+
+async def test_demoted_scheduler_reacquires_and_resumes_sweeping(monkeypatch):
+    """The process served by run.py: demoted, standby, then leader again."""
+    from app.scheduler import run as run_module
+
+    client = FakeRedis()
+    _install(monkeypatch, client)
+    monkeypatch.setattr(leader, "_RENEW_INTERVAL_SECONDS", 0.005)
+
+    sweeps = {"count": 0, "at_loss": None}
+
+    async def fake_sweep() -> None:
+        sweeps["count"] += 1
+
+    _patch_sweep(monkeypatch, fake_sweep)
+
+    acquisitions: list[str] = []
+    standby_attempts = {"count": 0}
+    original_set = FakeRedis.set
+
+    async def set_tracking(self, key, value, nx=False, ex=None):
+        # The thief holds the lock for one acquisition attempt, then its lock
+        # lapses and this process can take over again.
+        if nx and self.store.get(key) == "thief":
+            standby_attempts["count"] += 1
+            if standby_attempts["count"] == 1:
+                return None
+            self.store.pop(key)
+        acquired = await original_set(self, key, value, nx=nx, ex=ex)
+        if acquired:
+            acquisitions.append(value)
+        return acquired
+
+    monkeypatch.setattr(client, "set", types.MethodType(set_tracking, client))
+
+    def steal_after_first_renewal(fake: FakeRedis) -> None:
+        if fake.gets == 2 and sweeps["at_loss"] is None:
+            sweeps["at_loss"] = sweeps["count"]
+            fake.store[fake.lock_key] = "thief"
+
+    client.before_get = steal_after_first_renewal
+
+    stop_event = asyncio.Event()
+    serve_task = asyncio.create_task(
+        run_module.serve(stop_event, standby_delay_seconds=0.005)
     )
 
+    try:
+        deadline = time.perf_counter() + 5
+        while len(acquisitions) < 2 and time.perf_counter() < deadline:
+            await asyncio.sleep(0.01)
+        assert len(acquisitions) == 2, "the process must take the lock back"
+        sweeps_at_reacquire = sweeps["count"]
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="T11A gap: losing the leader lock does not stop run_scheduler_loop yet",
-)
-async def test_lock_loss_should_stop_the_demoted_sweep(monkeypatch):
-    sweeps = await _run_demotion_scenario(monkeypatch)
+        await asyncio.sleep(0.06)
+        sweeps_after_resume = sweeps["count"]
+    finally:
+        stop_event.set()
+        await asyncio.wait_for(serve_task, timeout=2)
 
     assert sweeps["at_loss"] is not None
-    # Desired invariant once lock loss is signalled to the loop: no further
-    # sweep after the demotion is observed (at most the one already in flight).
-    assert sweeps["after_loss_sweeps"] <= sweeps["at_loss"] + 1
+    assert acquisitions[0] != acquisitions[1], "reacquisition needs a fresh token"
+    assert standby_attempts["count"] == 2, "a held lock must send the process to standby"
+    # No sweeping between the demotion and the takeover.
+    assert sweeps_at_reacquire <= sweeps["at_loss"] + 1
+    # Sweeping resumes under the new leadership.
+    assert sweeps_after_resume > sweeps_at_reacquire
+    # Shutdown ends the process instead of looping for another lock.
+    assert serve_task.done()

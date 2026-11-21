@@ -24,11 +24,20 @@ _LOCK_TTL_SECONDS = 30
 _RENEW_INTERVAL_SECONDS = 10
 
 
-async def run_as_leader_or_wait(stop_event: asyncio.Event) -> bool:
+async def run_as_leader_or_wait(
+    stop_event: asyncio.Event,
+    leadership_lost: asyncio.Event | None = None,
+) -> bool:
     """Attempts to acquire leadership. Returns True if this process should
     run the scheduler loop (and keeps renewing the lock in the background
     for as long as it holds it), False if another process already holds
-    it and this one should just wait/retry."""
+    it and this one should just wait/retry.
+
+    If `leadership_lost` is provided, it is set exactly once when renewal
+    finds the lock owned by someone else, so the scheduler loop can stop
+    sweeping instead of running alongside the new leader. Shutdown through
+    `stop_event` never sets it: the two conditions stay distinguishable.
+    """
     client = redis.from_url(settings.redis_url, decode_responses=True)
     token = uuid.uuid4().hex
     acquired = await client.set(_LOCK_KEY, token, nx=True, ex=_LOCK_TTL_SECONDS)
@@ -43,6 +52,8 @@ async def run_as_leader_or_wait(stop_event: asyncio.Event) -> bool:
                 await client.expire(_LOCK_KEY, _LOCK_TTL_SECONDS)
             else:
                 logger.error("scheduler_lock_lost", token=token)
+                if leadership_lost is not None:
+                    leadership_lost.set()
                 return
 
     asyncio.create_task(_renew())

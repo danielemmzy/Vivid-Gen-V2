@@ -13,9 +13,37 @@ from app.scheduler.tasks import sweep_stuck_generations
 logger = get_logger(__name__)
 
 
-async def run_scheduler_loop(stop_event: asyncio.Event) -> None:
+async def _wait_for_next_iteration(
+    stop_event: asyncio.Event,
+    leadership_lost: asyncio.Event | None,
+    timeout: float,
+) -> None:
+    """Sleep until the interval elapses, or until either event is set.
+
+    Both events are awaited so a shutdown stays prompt and a lost lock is
+    noticed without waiting for the full reconciliation interval. No Redis
+    request is made here; the renewal task owns lock liveness.
+    """
+    waiters = [asyncio.create_task(stop_event.wait())]
+    if leadership_lost is not None:
+        waiters.append(asyncio.create_task(leadership_lost.wait()))
+    try:
+        await asyncio.wait(waiters, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for waiter in waiters:
+            waiter.cancel()
+        await asyncio.gather(*waiters, return_exceptions=True)
+
+
+async def run_scheduler_loop(
+    stop_event: asyncio.Event,
+    leadership_lost: asyncio.Event | None = None,
+) -> None:
     cleanup_counter = 0
     while not stop_event.is_set():
+        if leadership_lost is not None and leadership_lost.is_set():
+            logger.warning("scheduler_sweep_stopped", reason="leadership_lost")
+            return
         try:
             await sweep_stuck_generations()
             cleanup_counter += 1
@@ -25,7 +53,6 @@ async def run_scheduler_loop(stop_event: asyncio.Event) -> None:
                     logger.info("webhook_events_purged", count=purged)
         except Exception as exc:  # noqa: BLE001 - the scheduler loop must never die
             logger.error("scheduler_iteration_failed", error=str(exc))
-        try:
-            await asyncio.wait_for(stop_event.wait(), timeout=settings.reconciliation_interval_seconds)
-        except asyncio.TimeoutError:
-            pass
+        await _wait_for_next_iteration(
+            stop_event, leadership_lost, settings.reconciliation_interval_seconds
+        )
