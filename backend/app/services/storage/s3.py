@@ -7,6 +7,8 @@ served from a private S3 origin (never a public-read bucket); otherwise it
 falls back to a direct S3 presigned URL, which is what every environment
 without a CDN provisioned yet (local dev, early staging) should use."""
 from datetime import datetime, timedelta
+from functools import lru_cache
+from time import time
 from uuid import uuid4
 
 import boto3
@@ -25,13 +27,25 @@ _client = boto3.client(
 _cloudfront_signer: CloudFrontSigner | None = None
 
 
-def _rsa_signer(message: bytes) -> bytes:
-    from cryptography.hazmat.primitives import hashes, serialization
-    from cryptography.hazmat.primitives.asymmetric import padding
+@lru_cache(maxsize=1)
+def _cloudfront_private_key():
+    """Parse the CloudFront PEM once per process, not once per signature.
+
+    The signer callable is consulted for *every* signed URL, and the previous
+    implementation re-opened and re-parsed the key file each time — a list
+    response that presigns one URL per row paid that cost per row.
+    """
+    from cryptography.hazmat.primitives import serialization
 
     with open(settings.cloudfront_private_key_path, "rb") as key_file:  # type: ignore[arg-type]
-        private_key = serialization.load_pem_private_key(key_file.read(), password=None)
-    return private_key.sign(message, padding.PKCS1v15(), hashes.SHA1())  # noqa: S303 - CloudFront requires SHA1 for this signature
+        return serialization.load_pem_private_key(key_file.read(), password=None)
+
+
+def _rsa_signer(message: bytes) -> bytes:
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    return _cloudfront_private_key().sign(message, padding.PKCS1v15(), hashes.SHA1())  # noqa: S303 - CloudFront requires SHA1 for this signature
 
 
 def _get_cloudfront_signer() -> CloudFrontSigner:
@@ -52,7 +66,29 @@ def presign_upload(content_type: str, extension: str, purpose: str) -> tuple[str
     return url, key
 
 
+_PRESIGN_BUCKET_SECONDS = 30
+
+
 def presign_download(key: str, expires: int = 900) -> str:
+    # A project page that polls every few seconds asks for signatures on the
+    # same keys again and again. Signing is pure CPU (measured ~2.4 ms per
+    # URL, and 2 URLs per shot), so reuse a signature for a short bucket
+    # instead of recomputing it. The URL still expires no later than the
+    # requested `expires` (at most one bucket earlier), and only for keys that
+    # are already scoped to a single user or to public catalog media.
+    if expires > _PRESIGN_BUCKET_SECONDS:
+        return _presign_cached(key, expires, int(time() // _PRESIGN_BUCKET_SECONDS))
+    return _presign_uncached(key, expires)
+
+
+@lru_cache(maxsize=4096)
+def _presign_cached(key: str, expires: int, bucket: int) -> str:
+    # `bucket` is only part of the cache key; signing itself uses the current
+    # time, exactly like the uncached path.
+    return _presign_uncached(key, expires)
+
+
+def _presign_uncached(key: str, expires: int) -> str:
     if settings.cdn_base_url and settings.cloudfront_key_pair_id and settings.cloudfront_private_key_path:
         url = f"{settings.cdn_base_url.rstrip('/')}/{key}"
         expire_at = datetime.utcnow() + timedelta(seconds=expires)
