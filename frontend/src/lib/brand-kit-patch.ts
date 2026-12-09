@@ -9,11 +9,17 @@ export interface BrandKitPatchInput {
 export function normalizeBrandKitPatch(
   input: BrandKitPatchInput,
 ): BrandKitPatchInput {
+  const nullableTrimmed = (value: string | null) => {
+    const trimmed = value?.trim();
+    if (!trimmed) return null;
+    return trimmed;
+  };
+
   return {
     name: input.name.trim(),
-    primary_color: input.primary_color?.trim() || null,
-    secondary_color: input.secondary_color?.trim() || null,
-    font_family: input.font_family?.trim() || null,
-    cta_text: input.cta_text?.trim() || null,
+    primary_color: nullableTrimmed(input.primary_color),
+    secondary_color: nullableTrimmed(input.secondary_color),
+    font_family: nullableTrimmed(input.font_family),
+    cta_text: nullableTrimmed(input.cta_text),
   };
 }

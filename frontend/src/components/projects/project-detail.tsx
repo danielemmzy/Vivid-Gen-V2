@@ -6,10 +6,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
-  beginIdempotentAction,
-  completeIdempotentAction,
-} from "~/lib/idempotency-key";
-import {
   addShot,
   cancelProject,
   createCharacter,

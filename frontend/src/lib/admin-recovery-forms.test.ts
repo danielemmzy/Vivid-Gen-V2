@@ -6,12 +6,12 @@ import {
   validateEvidenceForm,
 } from "./admin-recovery-forms.ts";
 
-test("review actions require a concrete backend-valid next step", () => {
+void test("review actions require a concrete backend-valid next step", () => {
   assert.match(validateAdminAction("check") ?? "", /8 characters/);
   assert.equal(validateAdminAction("Reconcile provider request ID"), null);
 });
 
-test("evidence fields follow the backend lengths", () => {
+void test("evidence fields follow the backend lengths", () => {
   assert.match(validateEvidenceForm("", "note") ?? "", /type/);
   assert.match(validateEvidenceForm("provider_check", " ") ?? "", /note/);
   assert.equal(
@@ -20,7 +20,7 @@ test("evidence fields follow the backend lengths", () => {
   );
 });
 
-test("credit correction forms require a settled transaction, signed integer, and reason", () => {
+void test("credit correction forms require a settled transaction, signed integer, and reason", () => {
   assert.match(
     validateCreditCorrectionForm("tx_1", "0", "Long enough reason here") ?? "",
     /non-zero/,

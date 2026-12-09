@@ -23,8 +23,7 @@ type ActionResult =
 
 function rethrowNextRedirect(error: unknown): void {
   if (
-    typeof error === "object" &&
-    error !== null &&
+    error instanceof Error &&
     "digest" in error &&
     typeof error.digest === "string" &&
     error.digest.startsWith("NEXT_REDIRECT;")

@@ -216,7 +216,7 @@ export function AdminReviewQueue({
         </p>
       ) : null}
 
-      {cases && cases.length === 0 ? (
+      {cases?.length === 0 ? (
         <section className="rounded-lg border border-dashed p-10 text-center">
           <h2 className="font-medium">
             No {status.replaceAll("_", " ")} cases

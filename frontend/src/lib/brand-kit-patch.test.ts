@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeBrandKitPatch } from "./brand-kit-patch.ts";
 
-test("brand kit patch trims supported fields and clears optional text fields", () => {
+void test("brand kit patch trims supported fields and clears optional text fields", () => {
   assert.deepEqual(
     normalizeBrandKitPatch({
       name: "  Summer  ",

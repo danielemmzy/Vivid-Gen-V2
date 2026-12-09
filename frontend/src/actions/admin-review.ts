@@ -111,7 +111,7 @@ export async function resolveAdminReviewCase(
       body: JSON.stringify({
         decision: input.decision,
         reason: input.reason.trim(),
-        provider_request_id: input.provider_request_id?.trim() || null,
+        provider_request_id: trimmedOrNull(input.provider_request_id),
       }),
     },
     role,
@@ -122,6 +122,12 @@ async function requireAdmin() {
   const identity = await requireStaff();
   if (identity.role !== "admin") throw new Error("Admin access is required.");
   return identity;
+}
+
+function trimmedOrNull(value?: string): string | null {
+  const trimmed = value?.trim();
+  if (trimmed === undefined || trimmed.length === 0) return null;
+  return trimmed;
 }
 
 async function requireStaff(): Promise<{ userId: string; role: AdminRole }> {

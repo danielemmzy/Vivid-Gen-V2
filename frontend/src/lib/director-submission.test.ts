@@ -18,7 +18,7 @@ const planInput = {
   style: "cinematic",
 };
 
-test("planning retry reuses the saved project and does not create a duplicate", async () => {
+void test("planning retry reuses the saved project and does not create a duplicate", async () => {
   let projectCreates = 0;
   const startedProjectIds: string[] = [];
   const createProjectKeys: string[] = [];
@@ -59,7 +59,7 @@ test("planning retry reuses the saved project and does not create a duplicate", 
   assert.deepEqual(startedProjectIds, ["project-1", "project-1"]);
 });
 
-test("uncertain project creation does not start planning or pretend it succeeded", async () => {
+void test("uncertain project creation does not start planning or pretend it succeeded", async () => {
   let planningStarts = 0;
   const result = await submitDirectorPlan({
     projectInput,
@@ -83,7 +83,7 @@ test("uncertain project creation does not start planning or pretend it succeeded
   }
 });
 
-test("retry after an uncertain project response reuses the same create key", async () => {
+void test("retry after an uncertain project response reuses the same create key", async () => {
   const keys: string[] = [];
   let attempts = 0;
   const create = async (_input: typeof projectInput, key: string) => {
@@ -115,7 +115,7 @@ test("retry after an uncertain project response reuses the same create key", asy
   assert.deepEqual(keys, ["same-create-key", "same-create-key"]);
 });
 
-test("authentication redirects escape project creation error handling", async () => {
+void test("authentication redirects escape project creation error handling", async () => {
   const redirect = Object.assign(new Error("Redirecting"), {
     digest: "NEXT_REDIRECT;push;/auth/sign-in;307;",
   });
