@@ -30,12 +30,24 @@ const trustedOrigins = (env.BETTER_AUTH_TRUSTED_ORIGINS ?? betterAuthUrl)
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// Local production runs (`next start` on http://localhost) still need a
+// working cookie and trusted origin. Real deployments are HTTPS and remain
+// strict: a non-HTTPS, non-loopback origin is rejected, and secure cookies are
+// enabled whenever the configured base URL is HTTPS.
+const isLocalHttpOrigin = (origin: string) =>
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+const secureCookies = betterAuthUrl.startsWith("https://");
+
 if (env.NODE_ENV === "production") {
   if (!env.BETTER_AUTH_URL || !env.BETTER_AUTH_TRUSTED_ORIGINS) {
     throw new Error("BETTER_AUTH_URL and BETTER_AUTH_TRUSTED_ORIGINS are required in production");
   }
-  if (trustedOrigins.some((origin) => origin === "*" || !origin.startsWith("https://"))) {
-    throw new Error("Production Better Auth trusted origins must be explicit HTTPS origins");
+  if (
+    trustedOrigins.some(
+      (origin) => origin === "*" || (!origin.startsWith("https://") && !isLocalHttpOrigin(origin)),
+    )
+  ) {
+    throw new Error("Production Better Auth trusted origins must be explicit HTTPS origins (loopback HTTP is allowed for local testing)");
   }
 }
 
@@ -53,7 +65,7 @@ export const auth = betterAuth({
   baseURL: betterAuthUrl,
   trustedOrigins,
   advanced: {
-    useSecureCookies: env.NODE_ENV === "production",
+    useSecureCookies: secureCookies,
   },
   database: prismaAdapter(db, {
     provider: "postgresql",

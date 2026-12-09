@@ -37,11 +37,13 @@ def _row(model, *, excluded: set[str] | None = None) -> dict:
 @router.get("/entitlements")
 async def entitlements(user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
     return {"current": await get_user_entitlement(session, user_id), "catalog": PLAN_CATALOG,
-            "note": "Plan tier changes are assigned through the billing/admin entitlement workflow; buying a credit pack only adds credits."}
+            "note": "Credits pay for generation. Plan tier unlocks premium models and advanced features and sets concurrency; plan changes come from the billing/admin entitlement workflow, and buying a credit pack only adds credits."}
 
 
 @router.get("/usage")
 async def usage(user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
+    """Usage report for display/support. These monthly seconds are analytics
+    only — they never block a generation; credits are the spend gate."""
     entitlement = await get_user_entitlement(session, user_id)
     report = await get_monthly_usage(session, user_id)
     balance = await CreditService(session).balance(user_id)
@@ -50,7 +52,9 @@ async def usage(user_id: str = Depends(current_user_id), session: AsyncSession =
                    "remaining_video_seconds": max(0, entitlement["monthly_video_seconds"] - report["video_seconds_used"]),
                    "max_concurrent_generations": entitlement["max_concurrent_generations"],
                    "max_project_duration_seconds": entitlement["max_project_duration_seconds"],
-                   "credits_balance": balance, "credit_usd_value": settings.credit_usd_value})
+                   "credits_balance": balance, "credit_usd_value": settings.credit_usd_value,
+                   "analytics_only": True,
+                   "note": "Video seconds are reported for analytics and never block generation; credits are what pay for work."})
     return report
 
 

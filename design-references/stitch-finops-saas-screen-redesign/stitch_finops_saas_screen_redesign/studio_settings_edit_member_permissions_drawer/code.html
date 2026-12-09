@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full relative">
+<!-- BACKGROUND MAIN VIEW: Team & Access Management (dimmed / inert behind drawer) -->
+<div class="w-full flex flex-col gap-space-lg select-none opacity-40 blur-[2px] pointer-events-none transition-all duration-300">
+<!-- Breadcrumb & Page Subheader -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md pt-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-sm font-label-mono text-label-mono text-outline">
+<span>STUDIO SETTINGS</span>
+<span>/</span>
+<span class="text-on-surface">TEAM &amp; ACCESS CONTROL</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface font-semibold tracking-tight">Studio Members &amp; Governance</h1>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="px-space-md py-space-xs rounded bg-surface-container-high text-on-surface font-body-sm flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-primary">group</span>
+<span>12 Studio Seats Active</span>
+</div>
+<button class="h-9 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px]">person_add</span>
+<span>Invite Collaborator</span>
+</button>
+</div>
+</div>
+<!-- Analytics Bento Strip -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-space-md">
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Allocated Monthly Pool</span>
+<div class="flex items-baseline justify-between">
+<span class="font-display-hero text-headline-lg text-on-surface font-bold">42,000</span>
+<span class="font-label-mono text-label-mono text-tertiary">84% Used</span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">Cycle resets in 12 days</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Authorized Directors</span>
+<div class="flex items-baseline justify-between">
+<span class="font-display-hero text-headline-lg text-on-surface font-bold">3</span>
+<span class="font-label-mono text-label-mono text-outline">Tier 1</span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">Full LoRA + Checkpoint write</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Active 4K Render Tasks</span>
+<div class="flex items-baseline justify-between">
+<span class="font-display-hero text-headline-lg text-on-surface font-bold">7</span>
+<span class="font-label-mono text-label-mono text-primary-fixed-dim">Engine Hot</span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">SDXL Turbo + ComfyNode-04</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Security Status</span>
+<div class="flex items-baseline justify-between">
+<span class="font-display-hero text-headline-lg text-tertiary font-bold">100%</span>
+<span class="font-label-mono text-label-mono text-tertiary">Enforced</span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">Hardware 2FA / SSO Active</span>
+</div>
+</div>
+<!-- Mocked Collaborators Table Behind -->
+<div class="w-full bg-surface-container-low rounded-lg p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between pb-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="font-label-mono text-label-mono uppercase text-outline">Member Directory</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-highest font-label-mono text-label-mono text-on-surface-variant">12 Total</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-outline">filter_list</span>
+<span class="font-label-mono text-label-mono text-outline">FILTER: ALL TIERS</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Row 1: Elena Rostova (Highlighted Target) -->
+<div class="p-space-md rounded bg-surface-container flex items-center justify-between">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-full bg-surface-container-highest overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Close up cinematic portrait of Elena Rostova, professional female AI art director in her 30s with focused expression, studio rim lighting, cyberpunk aesthetic, dark graphite background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCRjInhhQOm8pZklXEISCT19aXl51k3CGJG0a5JtwPMqMDouZnrvqkBxUqUXQii5zkLZd0l94F9aIV3MTK0mUG7Wc38E21DVebXR3286fGxRIo6ggtwaWKch7t__LgXZoHkwROdwnpA39S2SYEAy2peAIthNud77H-GB3CKdkV3NYeeyXB65u5BR3OgpVsqzUCca61wLE845zMKvdVaqjoYiKLakMoP3SpWfQ-ifrA"/>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-medium">Elena Rostova</span>
+<span class="font-body-sm text-body-sm text-outline">elena.r@vividgen.studio</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xl">
+<span class="px-space-sm py-space-xs rounded bg-surface-container-highest font-label-mono text-label-mono text-primary uppercase">Lead AI Director</span>
+<div class="flex flex-col text-right">
+<span class="font-label-mono text-label-mono text-on-surface">4,120 / 6,000 cr</span>
+<span class="font-body-sm text-body-sm text-outline">68% Quota Used</span>
+</div>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="p-space-md rounded bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-full bg-surface-container-high overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Portrait of male technical animator, sleek glasses, volumetric dark rim lighting, charcoal dark studio background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuCgkDrGsQcLxBXQcqTGTaok-K_nsJyzJm0h1ZOmc5G09ZMdoTPh2TTq1wxz0qaOoeLiHZKKfpoFEIRIiF-Apjz-NmAgWkuqsYSHOIL-oHq-ayZIAtfg1GeetUvpETdRrpZMmHTkuO_XQROdj-yw3R8rijbt2oH3s0NH6y_FWwebAm9ISaRftLlsT77imwwr178fvpU3o6Fz8picgB0XkPEETVf5QHPXgd7Pfwdxg"/>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-headline-sm text-on-surface font-medium">Marcus Vance</span>
+<span class="font-body-sm text-body-sm text-outline">m.vance@vividgen.studio</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xl">
+<span class="px-space-sm py-space-xs rounded bg-surface-container-high font-label-mono text-label-mono text-outline uppercase">Senior Prompt Engineer</span>
+<div class="flex flex-col text-right">
+<span class="font-label-mono text-label-mono text-on-surface">2,890 / 4,000 cr</span>
+<span class="font-body-sm text-body-sm text-outline">72% Quota Used</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- SLIDE-OVER DRAWER BACKDROP -->
+<div class="fixed inset-0 top-16 left-64 bg-surface-container-lowest/70 backdrop-blur-md z-40 transition-opacity duration-300" id="drawer-backdrop"></div>
+<!-- EDIT MEMBER & PERMISSIONS DRAWER CONTAINER -->
+<div class="fixed top-16 right-0 bottom-0 w-[560px] max-w-full bg-surface-container-lowest z-50 flex flex-col justify-between shadow-2xl overflow-hidden transition-transform duration-300" id="drawer-sheet">
+<!-- DRAWER SCROLLABLE BODY -->
+<div class="flex-1 overflow-y-auto px-space-lg py-space-md flex flex-col gap-space-lg">
+<!-- Top Meta & Dismiss -->
+<div class="flex items-center justify-between pb-space-sm bg-surface-container-lowest sticky top-0 z-10">
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono tracking-wider text-outline">
+<span class="material-symbols-outlined text-[14px] text-primary">shield_person</span>
+<span>ACCESS GOVERNANCE // MEMBER CONFIG</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<span class="px-space-sm py-0.5 rounded bg-tertiary-container/20 text-tertiary font-label-mono text-label-mono uppercase flex items-center gap-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span>Active Member</span>
+</span>
+<button class="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface flex items-center justify-center transition-colors" id="close-drawer-btn">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</div>
+<!-- Identity Profile Card -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-sm">
+<div class="flex items-start gap-space-md">
+<div class="relative w-14 h-14 rounded-full overflow-hidden flex-shrink-0 bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Ultra high detail portrait of Elena Rostova, lead AI film director, dramatic side key lighting, cinematic dark ambient background, wearing sleek black studio apparel" src="https://lh3.googleusercontent.com/aida-public/AB6AXuB3hti57FK5jzDKR8XjVu4SinUNals6OXnvMo1-NpAJT-5OY-VAWZfVbqBNL3dBqX8AjRWa3F5XfIig9JG26XxA66CDLPZp-zFk9Oc8JZ-I-0wLaIlrAlh3U84q64Tiwds8YwJ2h-N3j8Wy579qel3k14ewK9t2zYO2tlc5HjX-qK76FyAuUb1uq5wJd5smFau3vGX7ccon2629V-eHf5rLYk_Fge83oS8Et_uQcAE"/>
+<span class="absolute bottom-0 right-0 w-3.5 h-3.5 rounded-full bg-tertiary"></span>
+</div>
+<div class="flex flex-col flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-semibold truncate">Elena Rostova</h2>
+<span class="font-label-mono text-label-mono text-primary font-medium">TIER 1</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant truncate">elena.r@vividgen.studio</span>
+<span class="font-label-mono text-label-mono text-outline pt-space-xs">Member since Nov 14, 2026</span>
+</div>
+</div>
+<div class="mt-space-xs p-space-xs px-space-sm rounded bg-surface-container-high/80 flex items-center gap-space-xs text-outline font-label-mono text-label-mono">
+<span class="material-symbols-outlined text-[14px] text-tertiary">wifi_tethering</span>
+<span class="truncate">Active 14m ago from IP 192.168.1.42 (San Francisco, CA)</span>
+</div>
+</div>
+<!-- SECTION 1: ROLE & PERMISSION TIER ASSIGNMENT -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono uppercase text-outline tracking-wider">01. Studio Role &amp; Tier Assignment</span>
+<span class="font-label-mono text-label-mono text-primary cursor-pointer hover:underline">Change Role</span>
+</div>
+<!-- Selected Role Card -->
+<div class="p-space-md rounded-lg bg-surface-container flex flex-col gap-space-xs relative overflow-hidden">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-primary">movie_filter</span>
+<span class="font-headline-sm text-headline-sm text-on-surface font-medium">Lead AI Director (Tier 1)</span>
+</div>
+<span class="px-space-sm py-0.5 rounded bg-surface-container-highest font-label-mono text-label-mono text-on-surface">DEFAULT ASSIGNED</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant leading-relaxed">
+            Full generative studio rights. Authorized to deploy SDXL Turbo, Midjourney pipelines, and custom character checkpoints directly to cloud render nodes.
+          </p>
+</div>
+<!-- Granular Permissions Switches -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Granular Overrides</span>
+<!-- Permission Item 1 -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col pr-space-md">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Execute 4K/8K Upscaling &amp; Master Renders</span>
+<span class="font-label-mono text-label-mono text-outline">Consumes GPU clusters at 1.8x multiplier</span>
+</div>
+<button aria-checked="true" class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end transition-colors cursor-pointer" role="switch">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest"></div>
+</button>
+</div>
+<!-- Permission Item 2 -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col pr-space-md">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Train Character &amp; Style LoRAs</span>
+<span class="font-label-mono text-label-mono text-outline">Enables model fine-tuning with 25+ photo sets</span>
+</div>
+<button aria-checked="true" class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end transition-colors cursor-pointer" role="switch">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest"></div>
+</button>
+</div>
+<!-- Permission Item 3 -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col pr-space-md">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Approve Storyboard Cuts to Final Project</span>
+<span class="font-label-mono text-label-mono text-outline">Direct publish permission to production pipeline</span>
+</div>
+<button aria-checked="true" class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end transition-colors cursor-pointer" role="switch">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest"></div>
+</button>
+</div>
+<!-- Permission Item 4 -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center justify-between">
+<div class="flex flex-col pr-space-md">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Direct S3 Storage &amp; Keyframe Outpainting</span>
+<span class="font-label-mono text-label-mono text-outline">Direct raw asset download and high-res asset push</span>
+</div>
+<button aria-checked="true" class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end transition-colors cursor-pointer" role="switch">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest"></div>
+</button>
+</div>
+<!-- Permission Item 5 (OFF) -->
+<div class="p-space-sm rounded bg-surface-container-low flex items-center justify-between opacity-80">
+<div class="flex flex-col pr-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Financial &amp; Billing Top-Ups</span>
+<span class="px-space-xs py-0.2 rounded bg-surface-container-highest font-label-mono text-label-mono text-outline">RESTRICTED</span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">Requires Studio Owner or Admin clearance</span>
+</div>
+<button aria-checked="false" class="w-10 h-5 rounded-full bg-surface-container-highest p-0.5 flex items-center justify-start transition-colors cursor-pointer" role="switch">
+<div class="w-4 h-4 rounded-full bg-outline"></div>
+</button>
+</div>
+</div>
+</div>
+<!-- SECTION 2: COMPUTE QUOTA & MONTHLY CREDIT CAP -->
+<div class="flex flex-col gap-space-sm">
+<span class="font-label-mono text-label-mono uppercase text-outline tracking-wider">02. Compute Quota &amp; Credit Allocation</span>
+<div class="p-space-md rounded-lg bg-surface-container flex flex-col gap-space-md">
+<!-- Monthly Spend Cap Input & Quick-Select Chips -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<label class="font-body-sm text-body-sm text-on-surface font-medium">Monthly Credit Cap</label>
+<span class="font-label-mono text-label-mono text-outline">1 TOKEN = 1 TURBO PASS</span>
+</div>
+<div class="relative flex items-center">
+<input class="w-full h-10 px-space-md pr-16 bg-surface-container-lowest rounded font-headline-sm text-headline-sm text-on-surface font-semibold focus:outline-none focus:ring-1 focus:ring-primary-container" type="text" value="6,000"/>
+<span class="absolute right-3 font-label-mono text-label-mono text-outline uppercase">CR / MO</span>
+</div>
+<!-- Quick-select chips -->
+<div class="grid grid-cols-4 gap-space-xs pt-space-xs">
+<button class="py-space-xs px-space-sm rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label-mono text-label-mono transition-colors">
+                2,500 cr
+              </button>
+<button class="py-space-xs px-space-sm rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label-mono text-label-mono transition-colors">
+                4,000 cr
+              </button>
+<button class="py-space-xs px-space-sm rounded bg-surface-container-highest text-primary font-label-mono text-label-mono font-bold">
+                6,000 cr
+              </button>
+<button class="py-space-xs px-space-sm rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-label-mono text-label-mono transition-colors">
+                Uncapped
+              </button>
+</div>
+</div>
+<!-- Usage Progress Bar -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<div class="flex items-center justify-between font-label-mono text-label-mono">
+<span class="text-on-surface font-medium">4,120 / 6,000 cr used</span>
+<span class="text-tertiary">68% CONSUMED</span>
+</div>
+<div class="w-full h-2 rounded bg-surface-container-lowest overflow-hidden">
+<div class="h-full bg-primary-container rounded" style="width: 68%;"></div>
+</div>
+<div class="flex items-center justify-between font-label-mono text-label-mono text-outline pt-0.5">
+<span>Estimated runway: ~1,880 cr</span>
+<span>12 days left in cycle</span>
+</div>
+</div>
+<!-- Enforcement Policy Radios -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<span class="font-label-mono text-label-mono uppercase text-outline">Enforcement Protocol</span>
+<div class="flex flex-col gap-space-xs">
+<label class="p-space-sm rounded bg-surface-container-low flex items-center gap-space-md cursor-pointer hover:bg-surface-container-high/60 transition-colors">
+<input checked="" class="w-4 h-4 accent-primary cursor-pointer" name="quota-policy" type="radio"/>
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Enforce Hard Cap</span>
+<span class="font-label-mono text-label-mono text-outline">Halt GPU execution immediately at 100% threshold</span>
+</div>
+</label>
+<label class="p-space-sm rounded bg-surface-container-low flex items-center gap-space-md cursor-pointer hover:bg-surface-container-high/60 transition-colors">
+<input class="w-4 h-4 accent-primary cursor-pointer" name="quota-policy" type="radio"/>
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Soft Cap with Admin Escalation</span>
+<span class="font-label-mono text-label-mono text-outline">Allow overflow buffer up to 10% and ping workspace owner</span>
+</div>
+</label>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 3: SECURITY & SESSION ISOLATION -->
+<div class="flex flex-col gap-space-sm pb-space-lg">
+<span class="font-label-mono text-label-mono uppercase text-outline tracking-wider">03. Security &amp; Tenant Partitioning</span>
+<div class="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-tertiary">lock</span>
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Two-Factor Authentication</span>
+<span class="font-label-mono text-label-mono text-outline">TOTP Authenticator App (Active &amp; Verified)</span>
+</div>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-tertiary-container/20 text-tertiary font-label-mono text-label-mono uppercase">ENFORCED</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">database</span>
+<div class="flex flex-col">
+<span class="font-body-sm text-body-sm font-medium text-on-surface">Dedicated RLS Partition</span>
+<span class="font-label-mono text-label-mono text-outline">usr-elena-ro-vault (Encrypted AES-256)</span>
+</div>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high font-label-mono text-label-mono text-outline">ISOLATED</span>
+</div>
+<div class="pt-space-xs flex items-center justify-between">
+<span class="font-body-sm text-body-sm text-outline">Active studio sessions: 2 devices</span>
+<button class="font-label-mono text-label-mono text-primary-fixed hover:text-primary transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">logout</span>
+<span>Revoke Active Sessions</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- STICKY DRAWER FOOTER / ACTION BAR -->
+<div class="p-space-md bg-surface-container-lowest flex items-center justify-between flex-shrink-0 z-20">
+<button class="px-space-sm py-space-xs rounded font-label-mono text-label-mono uppercase text-error hover:text-error-container hover:bg-error-container/10 transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">block</span>
+<span>Suspend Member</span>
+</button>
+<div class="flex items-center gap-space-sm">
+<button class="h-9 px-space-md rounded bg-surface-container-high text-on-surface hover:bg-surface-container-highest font-headline-sm text-body-sm font-medium transition-colors" id="discard-btn">
+          Discard
+        </button>
+<button class="h-9 px-space-lg rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.35)]" id="save-btn">
+<span class="material-symbols-outlined text-[16px]">check</span>
+<span>Save Permissions</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple micro-interaction for drawer dismiss and toggle feedback
+  const closeBtn = document.getElementById('close-drawer-btn');
+  const discardBtn = document.getElementById('discard-btn');
+  const saveBtn = document.getElementById('save-btn');
+  const drawerSheet = document.getElementById('drawer-sheet');
+  const backdrop = document.getElementById('drawer-backdrop');
+
+  function closeDrawer() {
+    if (drawerSheet && backdrop) {
+      drawerSheet.style.transform = 'translateX(100%)';
+      backdrop.style.opacity = '0';
+      backdrop.style.pointerEvents = 'none';
+      setTimeout(() => {
+        backdrop.style.display = 'none';
+      }, 300);
+    }
+  }
+
+  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+  if (discardBtn) discardBtn.addEventListener('click', closeDrawer);
+  if (backdrop) backdrop.addEventListener('click', closeDrawer);
+
+  if (saveBtn) {
+    saveBtn.addEventListener('click', () => {
+      saveBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">sync</span><span>Saving...</span>';
+      setTimeout(() => {
+        saveBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">done_all</span><span>Saved</span>';
+        setTimeout(closeDrawer, 400);
+      }, 600);
+    });
+  }
+
+  // Interactive toggle switches
+  document.querySelectorAll('button[role="switch"]').forEach((toggle) => {
+    toggle.addEventListener('click', () => {
+      const isChecked = toggle.getAttribute('aria-checked') === 'true';
+      const newState = !isChecked;
+      toggle.setAttribute('aria-checked', String(newState));
+      
+      const thumb = toggle.querySelector('div');
+      if (newState) {
+        toggle.classList.remove('bg-surface-container-highest', 'justify-start');
+        toggle.classList.add('bg-primary-container', 'justify-end');
+        if (thumb) {
+          thumb.classList.remove('bg-outline');
+          thumb.classList.add('bg-surface-container-lowest');
+        }
+      } else {
+        toggle.classList.remove('bg-primary-container', 'justify-end');
+        toggle.classList.add('bg-surface-container-highest', 'justify-start');
+        if (thumb) {
+          thumb.classList.remove('bg-surface-container-lowest');
+          thumb.classList.add('bg-outline');
+        }
+      }
+    });
+  });
+</script></main></div></body></html>

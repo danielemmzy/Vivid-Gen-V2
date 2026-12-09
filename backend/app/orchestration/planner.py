@@ -19,16 +19,42 @@ description/specs, or actual article text for a URL workflow) rather than
 letting the model fill gaps with invented specifics. This module doesn't
 fetch those facts itself — see workflows/ for that.
 """
+import copy
 import json
 
-from openai import AsyncOpenAI
+from openai import APITimeoutError, AsyncOpenAI, RateLimitError
 from pydantic import ValidationError
 
 from app.core.config import settings
 from app.core.exceptions import VividGenError
+from app.core.logging import get_logger
+from app.orchestration.plan_normalizer import normalize_plan_for_render
 from app.orchestration.production_plan import ProductionPlan
 
+logger = get_logger(__name__)
+
 _PLAN_TOOL_SCHEMA = ProductionPlan.model_json_schema()
+
+# The only scene type the render path can execute without information the
+# model cannot know (a stock URL or an uploaded asset key). Offering the other
+# types in the tool schema only lets a model produce a plan that
+# plan_validator.py must reject — see plan_normalizer.py.
+DIRECTOR_VISUAL_TYPES = ("generated_video",)
+
+
+def director_tool_schema() -> dict:
+    """The `submit_production_plan` parameters, with scene types narrowed."""
+    schema = copy.deepcopy(_PLAN_TOOL_SCHEMA)
+    visual_type = (
+        schema.get("$defs", {}).get("ScenePlan", {}).get("properties", {}).get("visual_type")
+    )
+    if isinstance(visual_type, dict):
+        visual_type["enum"] = list(DIRECTOR_VISUAL_TYPES)
+        visual_type.pop("default", None)
+    return schema
+
+
+_DIRECTOR_TOOL_SCHEMA = director_tool_schema()
 
 _SYSTEM_PROMPT = """You are the AI Director for Vivid Gen, a video production platform.
 
@@ -49,6 +75,11 @@ Rules you must follow:
 - Each scene's visual_prompt must be self-contained and concrete enough to
   hand directly to a video generation model — describe the shot, not the
   marketing idea behind it.
+- Every scene is a moving shot: always set visual_type to "generated_video".
+  When a scene should depict a saved character or an uploaded reference image,
+  keep visual_type "generated_video" and set character_id / keep the reference;
+  that is what turns it into image-to-video. Never set a still-image, text or
+  stock scene type — those cannot be assembled into the finished video.
 - Only enable voiceover/music/ambience/captions/branding if the user asked for them
   or they're clearly implied by the project_type (e.g. an "advertisement"
   almost always wants a CTA scene and usually wants voiceover+captions).
@@ -82,7 +113,21 @@ def get_llm_client() -> AsyncOpenAI:
         raise PlannerError(
             "AI Director is not configured", details={"missing": "OPENAI_API_KEY"}
         )
-    return AsyncOpenAI(api_key=settings.openai_api_key)
+    # A bounded timeout matters here because the Director is a single blocking
+    # request on the storyboard screen: a queued/throttled provider must fail
+    # with an actionable error instead of hanging the user's session.
+    #
+    # SDK-level retries only apply when there is a single model to try: with a
+    # fallback chain, one retry per model multiplies the worst-case wait, so the
+    # chain itself is the retry strategy and the total stays bounded at
+    # chain_length * director_timeout_seconds.
+    max_retries = settings.director_max_retries if len(director_model_chain()) == 1 else 0
+    return AsyncOpenAI(
+        api_key=settings.openai_api_key,
+        base_url=settings.openai_base_url or None,
+        timeout=settings.director_timeout_seconds,
+        max_retries=max_retries,
+    )
 
 
 async def create_production_plan(
@@ -119,9 +164,54 @@ async def create_production_plan(
     )
 
     client = get_llm_client()
+    models = director_model_chain()
+    if not models:
+        # Both settings empty: a configuration error, not a model failure, so
+        # it must not be retried or attributed to a provider.
+        raise PlannerError("AI Director is not configured", details={"missing": "DIRECTOR_MODEL"})
+    for index, model in enumerate(models):
+        try:
+            return await _request_plan(client, model, user_message)
+        except (PlannerError, InvalidPlanError) as exc:
+            next_model = models[index + 1] if index + 1 < len(models) else None
+            if next_model is None or not _can_fall_back(exc):
+                raise
+            # Free tiers queue and throttle, so a second free model often
+            # answers immediately where the first sat in a queue. Only
+            # model-level failures get here; a bad API key does not.
+            logger.warning(
+                "director_model_fallback",
+                failed_model=model,
+                next_model=next_model,
+                code=exc.code,
+                error=exc.message,
+            )
+    raise PlannerError("AI Director is not configured", details={"missing": "DIRECTOR_MODEL"})
+
+
+def director_model_chain() -> list[str]:
+    """Primary model first, then configured fallbacks, deduped in order."""
+    chain: list[str] = []
+    for candidate in [settings.director_model, *settings.director_fallback_models]:
+        model = (candidate or "").strip()
+        if model and model not in chain:
+            chain.append(model)
+    return chain
+
+
+def _can_fall_back(exc: VividGenError) -> bool:
+    # A missing OPENAI_API_KEY fails identically for every model, so trying the
+    # next one would only add latency to an unavoidable error.
+    return not (isinstance(exc, PlannerError) and exc.details.get("missing"))
+
+
+async def _request_plan(client: AsyncOpenAI, model: str, user_message: str) -> ProductionPlan:
+    """One Director attempt against one model. Raises PlannerError for
+    transport/API problems and InvalidPlanError for unusable output; the
+    caller decides whether another model should be tried."""
     try:
         response = await client.chat.completions.create(
-            model=settings.director_model,
+            model=model,
             max_tokens=settings.director_max_tokens,
             messages=[
                 {"role": "system", "content": _SYSTEM_PROMPT},
@@ -132,7 +222,7 @@ async def create_production_plan(
                 "function": {
                     "name": "submit_production_plan",
                     "description": "Submit the finished ProductionPlan.",
-                    "parameters": _PLAN_TOOL_SCHEMA,
+                    "parameters": _DIRECTOR_TOOL_SCHEMA,
                 },
             }],
             tool_choice={
@@ -141,8 +231,36 @@ async def create_production_plan(
             },
             parallel_tool_calls=False,
         )
+    except APITimeoutError as exc:
+        raise PlannerError(
+            "AI Director timed out",
+            details={
+                "cause": str(exc),
+                "timeout_seconds": settings.director_timeout_seconds,
+                "model": model,
+                "hint": "A slow or queued DIRECTOR_MODEL is the usual cause; use a lower-latency model.",
+            },
+        ) from exc
+    except RateLimitError as exc:
+        # Observed in practice: free OpenRouter models return 429 both for a
+        # short per-minute throttle and for the account-wide daily free quota
+        # ("Rate limit exceeded: free-models-per-day"). The bare "AI Director
+        # request failed" sent users into a retry loop that could not succeed
+        # until the daily reset, so say what is actually happening. Still a
+        # PlannerError, so the next configured model is still tried: a
+        # different provider has its own quota.
+        raise PlannerError(
+            "The free AI Director models are rate-limited right now. Try again shortly; if it keeps failing, the provider's daily free limit is probably used up.",
+            details={
+                "cause": str(exc),
+                "model": model,
+                "hint": "Free-tier 429; the fallback chain was already attempted.",
+            },
+        ) from exc
     except Exception as exc:  # network/API errors from the OpenAI SDK
-        raise PlannerError("AI Director request failed", details={"cause": str(exc)}) from exc
+        raise PlannerError(
+            "AI Director request failed", details={"cause": str(exc), "model": model}
+        ) from exc
 
     message = response.choices[0].message if response.choices else None
     tool_call = next(
@@ -154,10 +272,15 @@ async def create_production_plan(
 
     try:
         plan_data = json.loads(tool_call.function.arguments)
-        return ProductionPlan.model_validate(plan_data)
+        plan = ProductionPlan.model_validate(plan_data)
     except (ValidationError, json.JSONDecodeError) as exc:
         errors = json.loads(exc.json()) if isinstance(exc, ValidationError) else {"message": str(exc)}
         raise InvalidPlanError("AI Director returned an invalid plan", details={"errors": errors}) from exc
+
+    # Boundary repair: the model's plan must be renderable before it is stored,
+    # otherwise the storyboard screen has nothing to approve. See
+    # plan_normalizer.py for exactly what is narrowed and why.
+    return normalize_plan_for_render(plan)
 
 
 def _build_user_message(

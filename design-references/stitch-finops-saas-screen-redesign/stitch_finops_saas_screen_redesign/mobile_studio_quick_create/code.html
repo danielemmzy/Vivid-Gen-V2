@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Space+Mono:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#131315;}body{overscroll-behavior-y:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-container": "#ad0224", "on-surface": "#e5e1e4", "surface-container-high": "#2a2a2c", "on-tertiary-fixed-variant": "#005233", "secondary": "#ffb3b1", "on-primary": "#67001b", "on-secondary": "#680011", "on-secondary-container": "#ffb8b5", "on-primary-container": "#5b0017", "primary": "#ffb2b7", "surface-container-low": "#1b1b1d", "background": "#131315", "surface-container": "#201f21", "primary-fixed-dim": "#ffb2b7", "surface-bright": "#39393b", "on-secondary-fixed-variant": "#92001c", "inverse-on-surface": "#303032", "on-primary-fixed": "#40000d", "on-error-container": "#ffdad6", "surface-variant": "#353437", "surface-container-lowest": "#0e0e10", "outline": "#aa888a", "on-background": "#e5e1e4", "tertiary-container": "#1fa46d", "surface-dim": "#131315", "on-surface-variant": "#e3bdbf", "surface-container-highest": "#353437", "secondary-fixed": "#ffdad8", "on-tertiary-fixed": "#002112", "on-secondary-fixed": "#410007", "secondary-fixed-dim": "#ffb3b1", "on-error": "#690005", "surface": "#131315", "error": "#ffb4ab", "tertiary-fixed": "#82f9ba", "on-primary-fixed-variant": "#92002a", "tertiary": "#64dca0", "inverse-surface": "#e5e1e4", "primary-container": "#ff516a", "on-tertiary": "#003822", "primary-fixed": "#ffdadb", "outline-variant": "#5b4041", "surface-tint": "#ffb2b7", "on-tertiary-container": "#00311d", "tertiary-fixed-dim": "#64dca0", "error-container": "#93000a", "inverse-primary": "#bc0b3b" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-sm": "0.5rem", "margin-desktop": "2rem", "space-xs": "0.25rem", "margin": "1rem", "space-lg": "1.25rem", "gutter": "1rem", "space-md": "0.75rem", "space-xl": "2rem", "gutter-desktop": "1.5rem" }, "fontFamily": { "headline-lg-mobile": ["Geist"], "headline-sm": ["Geist"], "display-hero": ["Geist"], "label-mono-bold": ["Space Mono"], "display-hero-mobile": ["Geist"], "body-md": ["Geist"], "body-lg": ["Geist"], "headline-md": ["Geist"], "label-mono": ["Space Mono"], "headline-lg": ["Geist"], "body-sm": ["Geist"] }, "fontSize": { "headline-lg-mobile": ["24px", {"lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500"}], "headline-sm": ["16px", {"lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500"}], "display-hero": ["48px", {"lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600"}], "label-mono-bold": ["11px", {"lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700"}], "display-hero-mobile": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600"}], "body-md": ["13px", {"lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400"}], "body-lg": ["15px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400"}], "headline-md": ["20px", {"lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500"}], "label-mono": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400"}], "headline-lg": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400"}] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary"><header class="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl pt-safe"><div class="h-14 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="relative flex items-center justify-center"><div class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_10px_#ff516a]"></div></div><div class="flex items-baseline gap-1.5"><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface font-semibold">VividGen</span><span class="font-label-mono text-label-mono text-on-surface-variant font-bold tracking-wider">V2</span></div></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-high"><span class="material-symbols-outlined text-[14px] text-primary-container">bolt</span><span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-wider">1,420 CR</span></div><button class="w-11 h-11 flex items-center justify-center rounded text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-14 pb-20 bg-surface"><div class="flex flex-col w-full px-gutter space-y-space-md">
+<!-- Top Filter Pills Navigation -->
+<div class="flex items-center justify-between pt-space-xs">
+<div class="flex items-center gap-space-xs overflow-x-auto no-scrollbar py-1">
+<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-highest text-on-surface text-label-mono-bold font-label-mono-bold uppercase tracking-wider shadow-sm transition-transform active:scale-95">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_8px_#ff516a]"></span>
+        All
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface text-label-mono font-label-mono uppercase tracking-wider transition-all active:scale-95">
+        Video
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface text-label-mono font-label-mono uppercase tracking-wider transition-all active:scale-95">
+        Image
+      </button>
+<button class="px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface-variant hover:text-on-surface text-label-mono font-label-mono uppercase tracking-wider transition-all active:scale-95">
+        Storyboard
+      </button>
+</div>
+<!-- Active Preset Pill / Quick Toggle -->
+<div class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant">
+<span class="material-symbols-outlined text-[15px] text-tertiary">tune</span>
+<span class="font-label-mono text-[10px] tracking-widest text-on-surface uppercase">PRO</span>
+</div>
+</div>
+<!-- Prompt Director Canvas / Input Well -->
+<div class="relative rounded-2xl bg-surface-container-lowest shadow-xl p-space-md flex flex-col justify-between min-h-[148px] transition-all focus-within:ring-1 focus-within:ring-primary-container/40">
+<div class="relative w-full">
+<textarea class="w-full bg-transparent text-on-surface placeholder:text-on-surface-variant/40 font-body-lg text-body-lg resize-none outline-none leading-relaxed" id="promptField" placeholder="Describe your scene or director brief..." rows="2"></textarea>
+</div>
+<!-- Director Meta & Utility Bar -->
+<div class="flex items-center justify-between pt-space-xs mt-auto">
+<div class="flex items-center gap-1.5">
+<!-- Voice Brief Icon Button -->
+<button class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-primary-container transition-colors active:scale-90" id="voiceBtn">
+<span class="material-symbols-outlined text-[17px]">mic</span>
+</button>
+<!-- Image/Asset Reference Attachment Button -->
+<button class="w-8 h-8 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors active:scale-90">
+<span class="material-symbols-outlined text-[17px]">attach_file</span>
+</button>
+<!-- Aspect Ratio Quick Switcher -->
+<button class="h-8 px-2.5 rounded-full bg-surface-container-high flex items-center gap-1 text-on-surface-variant hover:text-on-surface transition-colors active:scale-95" id="aspectBtn">
+<span class="material-symbols-outlined text-[14px]">crop_16_9</span>
+<span class="font-label-mono text-[10px] font-bold tracking-tight" id="aspectText">16:9</span>
+</button>
+<!-- Engine Badge Dropdown -->
+<div class="hidden sm:flex items-center gap-1 px-2.5 h-8 rounded-full bg-surface-container text-on-surface-variant font-label-mono-bold text-label-mono-bold">
+<span class="material-symbols-outlined text-[13px] text-primary">bolt</span>
+<span>WAN 2.1</span>
+</div>
+</div>
+<!-- Vibrant Coral Action Dispatcher -->
+<button class="relative group flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-primary-container text-on-primary shadow-[0_0_18px_rgba(255,81,106,0.35)] active:scale-95 transition-all" id="generateBtn">
+<span class="font-label-mono-bold text-label-mono-bold tracking-wider uppercase">Gen</span>
+<div class="w-5 h-5 rounded-full bg-on-primary/20 flex items-center justify-center text-on-primary">
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</div>
+<div class="absolute -top-2 -right-1 px-1.5 py-0.5 rounded-full bg-surface-container-highest text-primary font-label-mono text-[9px] font-bold shadow-md">
+          45 CR
+        </div>
+</button>
+</div>
+</div>
+<!-- Expressive Creation Modes (Tactile 2x2 Grid) -->
+<div class="grid grid-cols-2 gap-space-sm pt-space-xs">
+<!-- AI Movie / Storyboard Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-low p-space-md flex flex-col justify-between h-28 group active:scale-[0.98] transition-transform cursor-pointer shadow-md">
+<div class="absolute -right-3 -top-3 w-16 h-16 rounded-full bg-primary-container/15 blur-xl pointer-events-none"></div>
+<div class="flex items-center justify-between">
+<div class="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">movie_filter</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant/40 group-hover:text-primary-container transition-colors">arrow_outward</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Storyboard</h3>
+<p class="font-label-mono text-label-mono text-on-surface-variant tracking-wider uppercase mt-0.5">Multi-Scene</p>
+</div>
+</div>
+<!-- Text to Video Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-low p-space-md flex flex-col justify-between h-28 group active:scale-[0.98] transition-transform cursor-pointer shadow-md">
+<div class="absolute -right-3 -top-3 w-16 h-16 rounded-full bg-tertiary-container/15 blur-xl pointer-events-none"></div>
+<div class="flex items-center justify-between">
+<div class="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1;">videocam</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant/40 group-hover:text-tertiary transition-colors">arrow_outward</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Text to Video</h3>
+<p class="font-label-mono text-label-mono text-on-surface-variant tracking-wider uppercase mt-0.5">60 FPS Kinematics</p>
+</div>
+</div>
+<!-- Image Restyle / Transform Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-low p-space-md flex flex-col justify-between h-28 group active:scale-[0.98] transition-transform cursor-pointer shadow-md">
+<div class="flex items-center justify-between">
+<div class="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">magic_button</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant/40 group-hover:text-secondary transition-colors">arrow_outward</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Restyle Lab</h3>
+<p class="font-label-mono text-label-mono text-on-surface-variant tracking-wider uppercase mt-0.5">ControlNet Flux</p>
+</div>
+</div>
+<!-- Audio & Spatial Dubbing Card -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-low p-space-md flex flex-col justify-between h-28 group active:scale-[0.98] transition-transform cursor-pointer shadow-md">
+<div class="flex items-center justify-between">
+<div class="w-9 h-9 rounded-xl bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+<span class="material-symbols-outlined text-[20px]">graphic_eq</span>
+</div>
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant/40 group-hover:text-on-surface transition-colors">arrow_outward</span>
+</div>
+<div>
+<h3 class="font-headline-sm text-headline-sm text-on-surface font-semibold tracking-tight">Spatial Audio</h3>
+<p class="font-label-mono text-label-mono text-on-surface-variant tracking-wider uppercase mt-0.5">Foley & Synth</p>
+</div>
+</div>
+</div>
+<!-- Recent Visual Styles Carousel -->
+<div class="flex flex-col space-y-space-xs pt-space-xs">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-label-mono-bold text-label-mono-bold tracking-widest text-on-surface-variant uppercase">Style Blueprints</span>
+</div>
+<button class="font-label-mono text-[10px] text-primary hover:underline uppercase tracking-wider">Explore</button>
+</div>
+<!-- Horizontal Thumbnail Deck -->
+<div class="flex items-center gap-space-sm overflow-x-auto no-scrollbar -mx-gutter px-gutter py-1">
+<!-- Preset 1: Cyberpunk Anamorphic -->
+<div class="relative flex-shrink-0 w-36 h-44 rounded-2xl overflow-hidden bg-surface-container cursor-pointer group active:scale-95 transition-all shadow-md">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Cyberpunk high-tech Tokyo street illuminated by magenta neon holographic advertisements in rainy atmospheric darkness with glossy wet asphalt reflections shot on anamorphic lens 8k cinematic masterpiece" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBxMLtrg94WneSMBLbjn_JR5i5LHeS5U0eZ6P92jpAv5fSX0fAqZA8xfI-Ulb8AAt3iO1xMTDPJzYsJVw-L2KyTOkiNl3tHGqmj7VDir4yOM_uXJ48MrVPBSNA_xOVpsXxEWYZTwLXjrIrEsznIQPR191dkBXL_AJtEfJyTMqKLDlpD3Z3F9Y7yztsgMIOKNuXFptlSb_4KQs6IEs4mUxGnrPUEXFakxhN6YmtL_hc')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/30 to-transparent"></div>
+<div class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/80 backdrop-blur-md">
+<span class="font-label-mono text-[9px] text-primary tracking-wider uppercase">2.39:1</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5">
+<p class="font-headline-sm text-body-md text-on-surface font-medium truncate">Neo-Kyoto Rain</p>
+<span class="font-label-mono text-[10px] text-on-surface-variant/80">LUT Neon 400</span>
+</div>
+</div>
+<!-- Preset 2: Cinematic Noir -->
+<div class="relative flex-shrink-0 w-36 h-44 rounded-2xl overflow-hidden bg-surface-container cursor-pointer group active:scale-95 transition-all shadow-md">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Moody cinematic black and white portrait of a mysterious silhouette walking down a foggy alleyway with sharp venetian blind shadows casting dramatic light high contrast 35mm grain" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAmNiC9yDNqoyXO1lYVFBmITJyjPijC3Y5lv0TIBGx9LVKvw-uztIILSXHgGj3gwk9pzYfgQ5cIuLUVKLXuzmeQ9W-M_rSs8EZneVkwhqam93MRecF8Es6yXvSKSfltu3qnWOkNxAu6iL48G2RJi32WtZuDBdtDmSRRa7lwUc8tUk-DQIPKz7H-wshuUhtSUZDLJk3mQhDBmOLGbl36togcgb0WZV8WkdYH6WEkY7E')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/30 to-transparent"></div>
+<div class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/80 backdrop-blur-md">
+<span class="font-label-mono text-[9px] text-on-surface-variant tracking-wider uppercase">B&W 35MM</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5">
+<p class="font-headline-sm text-body-md text-on-surface font-medium truncate">Shadow Chaser</p>
+<span class="font-label-mono text-[10px] text-on-surface-variant/80">Silver Nitrate</span>
+</div>
+</div>
+<!-- Preset 3: Hyper-Real Nature -->
+<div class="relative flex-shrink-0 w-36 h-44 rounded-2xl overflow-hidden bg-surface-container cursor-pointer group active:scale-95 transition-all shadow-md">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-500 group-hover:scale-105" data-alt="Macro cinematic shot of an iridescent crystal beetle crawling over bioluminescent moss in a mystical twilight forest soft volumetric rays of amber light photorealistic 8k render" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDYTZxIMK7qOGTwc0wnHeV3ML_MCHMoNgMiLhEZf4rKQ_LvmxoDHVZ4nIT5lVGOkXqRSuQGVBh97FXqgui9tDjZi8ZSUzfspZktsQfUhPZtesy9EgOeqUroWjqnbYzOPnC1hO4OutMU9ajWOkvOqLVJdBWPE5GR6ejKu1aA8RUgosmtARPW-zFhHAe9MdiQM22LoJCrfDB9lNcTl3_jpq0-hKV0B0HPlv4Y1uRoztw')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest via-surface-container-lowest/30 to-transparent"></div>
+<div class="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-surface-container-lowest/80 backdrop-blur-md">
+<span class="font-label-mono text-[9px] text-tertiary tracking-wider uppercase">MACRO 8K</span>
+</div>
+<div class="absolute bottom-2.5 left-2.5 right-2.5">
+<p class="font-headline-sm text-body-md text-on-surface font-medium truncate">Biolume Realm</p>
+<span class="font-label-mono text-[10px] text-on-surface-variant/80">Unreal Engine 5</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Active Draft Quick Resume Bar -->
+<div class="relative overflow-hidden rounded-2xl bg-surface-container-high p-3 flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all shadow-lg group">
+<div class="flex items-center gap-3 min-w-0">
+<div class="relative w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 bg-surface-container-lowest">
+<div class="w-full h-full bg-cover bg-center" data-alt="Sci-fi space station interior with amber corridor emergency warning lights circular hatch opening into deep starfield cinematic atmospheric shot" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBZeiivbzWVA4Eeku-cOwSQ2k4sBgcU0D-PWIx-DYzkEm-L_crulilpNuXl_Xo1ZPkqAGwAMZB4KiIVwHPpwe5Sok8ZZAahpWmyGI2UM44-sfoLz1i22ZQbdQj4PYdy0KtpR9nt2qds6jE-SIsCvu_Duwc8ykaEEb0kR-6fmGBAfc7bwOSLVITCfuehcO3mes4C8DjGDuPFLni883IfTXtuLWT_pl20C7o62tAL1UY')"></div>
+<div class="absolute inset-0 bg-primary-container/20 flex items-center justify-center">
+<span class="material-symbols-outlined text-[16px] text-on-primary">play_arrow</span>
+</div>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-1.5">
+<span class="font-headline-sm text-headline-sm text-on-surface font-medium truncate">The Signal // Ep.02</span>
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+</div>
+<span class="font-label-mono text-label-mono text-on-surface-variant">4 shots ready • Edited 18m ago</span>
+</div>
+</div>
+<div class="flex items-center gap-1 pl-2">
+<div class="w-7 h-7 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant group-hover:text-primary transition-colors">
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Dynamic Aspect Ratio Switcher Logic
+  const ratios = ['16:9', '9:16', '2.39:1', '1:1'];
+  let currentRatioIdx = 0;
+  const aspectBtn = document.getElementById('aspectBtn');
+  const aspectText = document.getElementById('aspectText');
+  if (aspectBtn && aspectText) {
+    aspectBtn.addEventListener('click', () => {
+      currentRatioIdx = (currentRatioIdx + 1) % ratios.length;
+      aspectText.textContent = ratios[currentRatioIdx];
+    });
+  }
+
+  // Voice Pulse Simulation
+  const voiceBtn = document.getElementById('voiceBtn');
+  let isListening = false;
+  if (voiceBtn) {
+    voiceBtn.addEventListener('click', () => {
+      isListening = !isListening;
+      if (isListening) {
+        voiceBtn.classList.remove('bg-surface-container-high', 'text-on-surface-variant');
+        voiceBtn.classList.add('bg-primary-container', 'text-on-primary', 'animate-pulse');
+      } else {
+        voiceBtn.classList.add('bg-surface-container-high', 'text-on-surface-variant');
+        voiceBtn.classList.remove('bg-primary-container', 'text-on-primary', 'animate-pulse');
+      }
+    });
+  }
+
+  // Quick Preset Auto-populate
+  const promptField = document.getElementById('promptField');
+  const presetPrompts = [
+    "Anamorphic cinematic tracking shot through a neon-lit rain alleyway, photorealistic reflections, 35mm film grain.",
+    "Dramatic high-contrast chiaroscuro silhouette walking into mist, sharp geometric shadows, cinematic noir.",
+    "Macro shot of bioluminescent organic lifeforms glowing softly in an alien cavern, crystal clear depth of field."
+  ];
+
+  document.querySelectorAll('[data-alt]').forEach((thumbnail, index) => {
+    thumbnail.parentElement.addEventListener('click', () => {
+      if (promptField && presetPrompts[index]) {
+        promptField.value = presetPrompts[index];
+        promptField.focus();
+      }
+    });
+  });
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/85 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]"><div class="flex items-center justify-around h-16 px-gutter"><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="renders" href="#"><span class="material-symbols-outlined text-[22px]">memory</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Renders</span></a><a aria-current="page" class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs transition-all text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]" data-path="create" href="#"><span class="material-symbols-outlined text-[24px]">auto_awesome</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Create</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[22px]">video_library</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Projects</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="vault" href="#"><span class="material-symbols-outlined text-[22px]">inventory_2</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Vault</span></a></div></nav></body></html>

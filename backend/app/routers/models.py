@@ -11,6 +11,14 @@ from app.services.generation.capabilities import get_capabilities, validate_gene
 from app.services.generation.pricing import calculate_credits, estimate_reservation, provider_cost_usd
 from app.services.generation.production_estimate import plan_inference_units, production_shot_count
 from app.orchestration.model_router import RoutingRequest, select_with_fallback
+from app.services.entitlements import (
+    EntitlementDenied,
+    capability_has_premium_models,
+    get_user_entitlement,
+    has_premium_model_access,
+    required_plan_for_model,
+    require_model_access,
+)
 from app.services.providers.fal.catalog import MODELS, get_model
 from app.services.providers.registry import provider_is_configured
 
@@ -39,6 +47,7 @@ def _build_catalog() -> dict:
             "capabilities": caps,
             "provider_configured": provider_is_configured("fake" if settings.generation_provider == "fake" else m["provider"]),
             "credits_per_unit": calculate_credits(sample_cost, markup_multiplier=m.get("retail_multiplier")),
+            "required_plan": required_plan_for_model(m) or "free",
             "cost_estimate_basis": m.get("cost_estimate_basis", "catalog price snapshot; not provider-invoice-reconciled"),
             "example_estimate_credits": estimate_reservation(
                 m, duration_seconds=example_duration, num_images=1,
@@ -56,7 +65,7 @@ async def list_models():
 @router.post("/estimate-production", response_model=ProductionEstimateResponse)
 async def estimate_production(
     body: ProductionEstimateRequest,
-    _user_id: str = Depends(current_user_id),
+    user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
 ):
     """Estimate a multi-shot finished video using the same conservative
@@ -68,6 +77,8 @@ async def estimate_production(
     current Wan routes and therefore does not discount inference charges.
     """
     capability = body.generation_type
+    entitlement = await get_user_entitlement(session, user_id)
+    entitled_premium = has_premium_model_access(entitlement)
     if body.model_id:
         model = get_model(body.model_id)
         if not model.get("enabled", True) or model["type"] != capability or not model.get("supports_movie_shots"):
@@ -75,6 +86,7 @@ async def estimate_production(
                 "The selected model cannot be used for this production type.",
                 details={"model_id": body.model_id, "generation_type": capability},
             )
+        await require_model_access(session, user_id, model)
         effective_provider = "fake" if settings.generation_provider == "fake" else model["provider"]
         if not provider_is_configured(effective_provider):
             raise InvalidGenerationParamsError(
@@ -85,10 +97,16 @@ async def estimate_production(
         chain = await select_with_fallback(
             session,
             RoutingRequest(capability=capability, quality_mode=body.quality_mode,
-                           require_movie_shot_support=True, duration_seconds=5),
+                           require_movie_shot_support=True, duration_seconds=5,
+                           entitled_premium=entitled_premium),
             max_attempts=1,
         )
         if not chain:
+            if not entitled_premium and capability_has_premium_models(capability):
+                raise EntitlementDenied(
+                    f"Premium {capability.replace('_', ' ')} models are included with the Creator and Studio plans.",
+                    details={"plan_key": entitlement["plan_key"], "generation_type": capability, "required_plan": "creator", "upgrade_required": True},
+                )
             raise InvalidGenerationParamsError(
                 f"No configured model is available for {capability} at quality '{body.quality_mode}'.",
                 details={"generation_type": capability, "quality_mode": body.quality_mode},
@@ -153,7 +171,7 @@ async def _load_catalog() -> dict:
 @router.post("/estimate", response_model=GenerationEstimateResponse)
 async def estimate_generation(
     body: GenerationEstimateRequest,
-    _user_id: str = Depends(current_user_id),
+    user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
 ):
     """Return a server-authoritative quote without reserving or spending credits.
@@ -164,6 +182,8 @@ async def estimate_generation(
     duration = body.duration_seconds
     if duration is None and body.generation_type in (GenerationType.TEXT_TO_VIDEO, GenerationType.IMAGE_TO_VIDEO):
         duration = 5
+    entitlement = await get_user_entitlement(session, user_id)
+    entitled_premium = has_premium_model_access(entitlement)
     if body.model_id:
         model = get_model(body.model_id)
         if not model.get("enabled", True):
@@ -173,6 +193,7 @@ async def estimate_generation(
                 f"Model {body.model_id} does not support {body.generation_type}",
                 details={"model_id": body.model_id, "requested_type": body.generation_type},
             )
+        await require_model_access(session, user_id, model)
         provider_name = "fake" if settings.generation_provider == "fake" else model["provider"]
         if not provider_is_configured(provider_name):
             raise InvalidGenerationParamsError(
@@ -184,8 +205,14 @@ async def estimate_generation(
             capability=body.generation_type,
             quality_mode=body.quality_mode,
             duration_seconds=duration,
+            entitled_premium=entitled_premium,
         ), max_attempts=1)
         if not chain:
+            if not entitled_premium and capability_has_premium_models(body.generation_type):
+                raise EntitlementDenied(
+                    f"Premium {body.generation_type.replace('_', ' ')} models are included with the Creator and Studio plans.",
+                    details={"plan_key": entitlement["plan_key"], "generation_type": body.generation_type, "required_plan": "creator", "upgrade_required": True},
+                )
             raise InvalidGenerationParamsError(
                 f"No configured model is available for {body.generation_type} at quality '{body.quality_mode}'",
                 details={"generation_type": body.generation_type, "quality_mode": body.quality_mode},

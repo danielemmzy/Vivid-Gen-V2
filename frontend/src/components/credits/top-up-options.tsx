@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Coins, Loader2, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { authClient } from "~/lib/auth-client";
@@ -18,7 +18,10 @@ export function TopUpOptions({
   message: string | null;
 }) {
   const [pending, setPending] = useState<string | null>(null);
+  const checkoutInFlight = useRef(false);
   async function checkout(key: string, productId: string) {
+    if (checkoutInFlight.current) return;
+    checkoutInFlight.current = true;
     setPending(key);
     try {
       await authClient.checkout({ products: [productId] });
@@ -29,6 +32,7 @@ export function TopUpOptions({
           : "Couldn't start checkout. Please try again.",
       );
     } finally {
+      checkoutInFlight.current = false;
       setPending(null);
     }
   }
@@ -46,11 +50,6 @@ export function TopUpOptions({
           key={pack.key}
           className={`hover:border-primary/50 relative flex flex-col rounded-2xl border p-4 transition-colors ${pack.key === "medium" ? "border-primary/50 bg-primary/[0.04]" : "border-border bg-card"}`}
         >
-          {pack.key === "medium" && (
-            <span className="bg-primary/10 text-primary absolute top-3 right-3 rounded-full px-2 py-1 text-[10px] font-semibold">
-              POPULAR
-            </span>
-          )}
           <div className="flex items-center gap-2">
             <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-xl">
               <Coins className="size-4" />

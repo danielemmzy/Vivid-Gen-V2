@@ -1,13 +1,13 @@
-﻿from datetime import datetime, timezone
+﻿from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class CreditTransaction(Base):
@@ -18,6 +18,16 @@ class CreditTransaction(Base):
     dispute resolution, and reconciliation â€” treat it as immutable."""
 
     __tablename__ = "credit_transaction"
+    # Mirrors migration 0012's DB-level idempotency guard for this column:
+    # purchases (`grant_purchase_once`) and generation refunds both rely on it.
+    __table_args__ = (
+        Index(
+            "uq_credit_transaction_external_reference",
+            "external_reference",
+            unique=True,
+            postgresql_where=text("external_reference IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(191), index=True)

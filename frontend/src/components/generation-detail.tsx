@@ -2,7 +2,8 @@
 
 import { format } from "date-fns/format";
 import { Pencil } from "lucide-react";
-import { useState } from "react";
+import Link from "next/link";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { GenerationResult } from "~/actions/generation";
 import { cancelGeneration } from "~/actions/generation";
@@ -33,6 +34,7 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
   const [title, setTitle] = useState(generation.title ?? "");
   const [saving, setSaving] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const cancelLock = useRef(false);
 
   async function save() {
     setSaving(true);
@@ -50,17 +52,22 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
   }
 
   async function cancel() {
+    if (cancelLock.current) return;
+    cancelLock.current = true;
     setCancelling(true);
     try {
       await cancelGeneration(generation.id);
+      // T06: a cancellation request is not proof the provider stopped, so
+      // credits are released only after a confirmed outcome.
       toast.success(
-        "Generation cancelled — any unspent credits were refunded.",
+        "Cancellation requested — credits are released once the provider confirms.",
       );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't cancel that generation.",
       );
     } finally {
+      cancelLock.current = false;
       setCancelling(false);
     }
   }
@@ -105,6 +112,7 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
         </div>
         <GenerationStatusBadge
           status={generation.status}
+          errorCode={generation.error_code}
           className="shrink-0"
         />
         {CANCELLABLE_STATUSES.has(generation.status) && (
@@ -113,6 +121,7 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
             variant="outline"
             onClick={() => void cancel()}
             disabled={cancelling}
+            aria-busy={cancelling}
             className="shrink-0"
           >
             {cancelling ? "Cancelling\u2026" : "Cancel"}
@@ -121,6 +130,27 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
       </div>
 
       <div className="bg-muted overflow-hidden rounded-xl border">
+        {generation.status === "cancellation_requested" && (
+          <div
+            className="border-b bg-amber-500/10 px-4 py-3 text-sm"
+            role="status"
+          >
+            {generation.cancellation_status === "under_review"
+              ? generation.cancellation_under_review_at &&
+                Date.now() -
+                  Date.parse(generation.cancellation_under_review_at) >=
+                  24 * 60 * 60 * 1000
+                ? "Your cancellation is still under review after one day. Credits remain on hold while Vivid confirms the provider outcome."
+                : "Cancellation is taking longer than expected. Vivid is reviewing the provider outcome; your credits remain on hold."
+              : generation.provider_cancel_status === "rejected"
+                ? "The provider could not cancel this job. It may still finish; credits remain on hold until the final outcome is known."
+                : generation.provider_cancel_status === "unsupported"
+                  ? "This provider does not support cancellation for this job. It may still finish; credits remain on hold until the final outcome is known."
+                  : generation.provider_cancel_status === "accepted"
+                    ? "The provider received the cancellation request. We are waiting for its final confirmation; credits remain on hold."
+                    : "Cancellation was requested. Your credits remain on hold until the provider confirms the outcome."}
+          </div>
+        )}
         {generation.status === "completed" && generation.output_url ? (
           isVideoType(generation.type) ? (
             <video
@@ -139,20 +169,27 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
         ) : generation.status === "failed" ? (
           <div className="flex flex-col items-center gap-2 py-20 text-center">
             <p className="text-destructive text-sm font-medium">
-              {generation.error_message ?? "This generation failed."}
+              This generation couldn’t be completed.
             </p>
-            {generation.error_code && (
-              <p className="text-muted-foreground font-data text-xs">
-                {generation.error_code}
-              </p>
-            )}
+            <p className="text-muted-foreground max-w-md text-sm">
+              Check your credit history for the final result. Any refund or
+              release appears there after it is confirmed.
+            </p>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/credits">View credit history</Link>
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3 py-20 text-center">
-            <GenerationStatusBadge status={generation.status} />
+            <GenerationStatusBadge
+              status={generation.status}
+              errorCode={generation.error_code}
+            />
             {isInFlight(generation.status) && (
               <p className="text-muted-foreground text-xs">
-                This updates automatically \u2014 no need to refresh.
+                {generation.error_code === "PROVIDER_OUTCOME_UNKNOWN"
+                  ? "Vivid is checking whether the provider accepted this request. Your credits remain on hold; it will not be retried automatically."
+                  : "This updates automatically — no need to refresh."}
               </p>
             )}
           </div>
@@ -199,31 +236,6 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
           value={generation.credits_charged.toLocaleString()}
           mono
         />
-        <Field
-          label="Est. provider cost"
-          value={`$${generation.estimated_provider_cost_usd.toFixed(4)}`}
-          mono
-        />
-        {generation.actual_provider_cost_usd != null && (
-          <Field
-            label={
-              generation.actual_cost_source === "provider_reported"
-                ? "Provider-reported cost"
-                : generation.actual_cost_source === "modal_runtime_estimate"
-                  ? "Modal runtime cost estimate"
-                  : "Provider cost estimate"
-            }
-            value={`$${generation.actual_provider_cost_usd.toFixed(4)} · ${generation.actual_cost_source === "modal_runtime_estimate" ? "estimated; not invoice-reconciled" : generation.actual_cost_source === "catalog_estimate" ? "catalog rates; estimated" : generation.actual_cost_source === "provider_reported" ? "reported by provider" : (generation.actual_cost_source ?? "source unavailable")}`}
-            mono
-          />
-        )}
-        {generation.retry_count > 0 && (
-          <Field
-            label="Retries"
-            value={`${generation.retry_count} (automatic fallback)`}
-            mono
-          />
-        )}
       </dl>
     </div>
   );

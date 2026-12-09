@@ -5,6 +5,8 @@ import {
   Coins,
   FileText,
   Film,
+  ClipboardList,
+  HardDrive,
   Home,
   ImageIcon,
   Images,
@@ -57,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { title: "Create", url: "/create", icon: Sparkles },
       { title: "Generations", url: "/generations", icon: Film },
       { title: "Projects", url: "/projects", icon: Clapperboard },
+      { title: "Storage", url: "/storage", icon: HardDrive },
     ],
   },
   {
@@ -67,7 +70,11 @@ const NAV_GROUPS: NavGroup[] = [
       { title: "Product Video", url: "/create/product-video", icon: Package },
       { title: "From URL", url: "/create/url-to-video", icon: Link2 },
       { title: "Podcast \u2192 Video", url: "/create/podcast", icon: Mic },
-      { title: "Presentation \u2192 Video", url: "/create/presentation", icon: FileText },
+      {
+        title: "Presentation \u2192 Video",
+        url: "/create/presentation",
+        icon: FileText,
+      },
       { title: "Video \u2192 Shorts", url: "/create/shorts", icon: Scissors },
     ],
   },
@@ -75,12 +82,24 @@ const NAV_GROUPS: NavGroup[] = [
     label: "Advanced",
     items: [
       { title: "Text \u2192 Video", url: "/create/text-to-video", icon: Wand2 },
-      { title: "Image \u2192 Video", url: "/create/image-to-video", icon: ImageIcon },
-      { title: "Text \u2192 Image", url: "/create/text-to-image", icon: ImageIcon },
+      {
+        title: "Image \u2192 Video",
+        url: "/create/image-to-video",
+        icon: ImageIcon,
+      },
+      {
+        title: "Text \u2192 Image",
+        url: "/create/text-to-image",
+        icon: ImageIcon,
+      },
       // gap-closure: these two pages existed and worked
       // (app/(main)/create/dubbing, .../image-to-image) but were
       // reachable only by typing the URL directly — not in any nav.
-      { title: "Image \u2192 Image", url: "/create/image-to-image", icon: Images },
+      {
+        title: "Image \u2192 Image",
+        url: "/create/image-to-image",
+        icon: Images,
+      },
       { title: "Dubbing", url: "/create/dubbing", icon: Languages },
       { title: "Avatar", url: "/create/avatar", icon: UserRound },
       { title: "Video Translation", url: "/create/translate", icon: Languages },
@@ -96,12 +115,31 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export default function SidebarMenuItems() {
+export default function SidebarMenuItems({
+  showAdmin = false,
+}: {
+  showAdmin?: boolean;
+}) {
   const path = usePathname();
+  const groups = showAdmin
+    ? [
+        ...NAV_GROUPS,
+        {
+          label: "Admin",
+          items: [
+            {
+              title: "Outcome review",
+              url: "/admin/review",
+              icon: ClipboardList,
+            },
+          ],
+        },
+      ]
+    : NAV_GROUPS;
 
   return (
     <>
-      {NAV_GROUPS.map((group) => (
+      {groups.map((group) => (
         <SidebarGroup key={group.label}>
           <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
           <SidebarGroupContent>

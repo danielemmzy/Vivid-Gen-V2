@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full pb-space-xl">
+<!-- Page Header Subsystem -->
+<header class="flex flex-col gap-space-md pt-space-lg pb-space-md">
+<div class="flex items-center justify-between flex-wrap gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline">
+<span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span>
+<span>/</span>
+<span class="hover:text-on-surface transition-colors cursor-pointer">Settings</span>
+<span>/</span>
+<span class="text-on-surface font-medium">API &amp; Webhooks</span>
+</div>
+<div class="flex items-center gap-space-md mt-space-xs">
+<h1 class="font-headline-lg text-headline-lg font-semibold tracking-tight text-on-surface">Studio Settings</h1>
+<span class="px-space-sm py-0.5 rounded bg-surface-container-high text-outline text-label-mono font-label-mono uppercase tracking-wider">SPEC V2.4.8</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm">
+<button class="h-9 px-space-md rounded bg-surface-container-high text-error font-body-sm hover:bg-surface-container-highest transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">lock_reset</span>
+<span>Revoke All Keys</span>
+</button>
+<button class="h-9 px-space-md rounded bg-primary-container text-on-primary-container font-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(255,81,106,0.3)]">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>+ Generate New API Key</span>
+</button>
+</div>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-4xl">
+      Manage your neural studio preferences, custom identity kits, API integrations, compute pipelines, and default generation parameters.
+    </p>
+</header>
+<!-- Sub-Navigation Navigation Bar -->
+<div class="flex items-center justify-between border-b border-surface-container-high pb-0 mb-space-xl">
+<nav class="flex items-center gap-space-md">
+<a class="pb-space-sm font-body-md text-body-md text-outline hover:text-on-surface transition-colors flex items-center gap-space-xs" href="#">
+<span>Brand Kits</span>
+<span class="font-label-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant">3 KITS</span>
+</a>
+<a class="pb-space-sm font-body-md text-body-md text-outline hover:text-on-surface transition-colors" href="#">
+        Workspace &amp; Defaults
+      </a>
+<a class="pb-space-sm font-body-md text-body-md text-primary-container font-medium border-b-2 border-primary-container flex items-center gap-space-xs" href="#">
+<span>API &amp; Webhooks</span>
+</a>
+<a class="pb-space-sm font-body-md text-body-md text-outline hover:text-on-surface transition-colors" href="#">
+        Team &amp; Access
+      </a>
+<a class="pb-space-sm font-body-md text-body-md text-outline hover:text-on-surface transition-colors" href="#">
+        Storage &amp; Security
+      </a>
+</nav>
+<div class="hidden md:flex items-center gap-space-xs pb-space-sm font-label-mono text-label-mono text-tertiary">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+<span class="text-outline uppercase tracking-wider">DISPATCHER:</span>
+<span class="font-medium text-tertiary">FAL-PROD-V2</span>
+</div>
+</div>
+<!-- Primary Developer Grid -->
+<div class="flex flex-col gap-space-xl">
+<!-- Section 1: Active Studio API Keys -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">key</span>
+<h2 class="font-headline-sm text-headline-sm font-medium text-on-surface">Active Studio API Keys</h2>
+<span class="font-label-mono text-label-mono px-2 py-0.5 rounded bg-surface-container-high text-outline">2 SECRETS ENGAGED</span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">AUTH SCHEME: BEARER HMAC</span>
+</div>
+<div class="grid grid-cols-1 gap-space-sm">
+<!-- Key Card 1: Production Live Key -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col md:flex-row md:items-center justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex items-start gap-space-md min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center flex-shrink-0 text-primary-container">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-body-md text-body-md font-medium text-on-surface">Production Live Key</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary bg-surface-container-lowest px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> ACTIVE
+                </span>
+<span class="font-label-mono text-label-mono text-outline">Full Admin &amp; Generation</span>
+</div>
+<div class="flex items-center gap-space-md mt-space-xs font-label-mono text-label-mono text-outline">
+<span class="bg-surface-container-lowest px-2 py-1 rounded text-on-surface-variant tracking-wider select-all" id="key-val-1">vg_live_89f02c••••••••••••••••38a9</span>
+<span>Created Nov 2026</span>
+<span class="text-tertiary">Last used: 2m ago</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-xs self-end md:self-center flex-shrink-0">
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono transition-colors flex items-center gap-1" onclick="navigator.clipboard.writeText('vg_live_89f02ce41a7d483b9c021178a9c338a9')">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span>Copy</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">visibility</span>
+<span>Reveal</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface font-label-mono text-label-mono transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">sync</span>
+<span>Rotate</span>
+</button>
+</div>
+</div>
+<!-- Key Card 2: CI/CD Automated Ingestion -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col md:flex-row md:items-center justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex items-start gap-space-md min-w-0">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high flex items-center justify-center flex-shrink-0 text-secondary">
+<span class="material-symbols-outlined text-[20px]">precision_manufacturing</span>
+</div>
+<div class="flex flex-col min-w-0">
+<div class="flex items-center gap-space-sm flex-wrap">
+<span class="font-body-md text-body-md font-medium text-on-surface">CI/CD Automated Ingestion</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary bg-surface-container-lowest px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> ACTIVE
+                </span>
+<span class="font-label-mono text-label-mono text-outline">Read-only &amp; Webhook Dispatch</span>
+</div>
+<div class="flex items-center gap-space-md mt-space-xs font-label-mono text-label-mono text-outline">
+<span class="bg-surface-container-lowest px-2 py-1 rounded text-on-surface-variant tracking-wider select-all">vg_live_44d18e••••••••••••••••90b2</span>
+<span>Created Oct 2026</span>
+<span>Last used: 14h ago</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-xs self-end md:self-center flex-shrink-0">
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono transition-colors flex items-center gap-1" onclick="navigator.clipboard.writeText('vg_live_44d18e55883ef0ab12891942008890b2')">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span>Copy</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-label-mono text-label-mono transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">visibility</span>
+<span>Reveal</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface font-label-mono text-label-mono transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">sync</span>
+<span>Rotate</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Security Callout Box -->
+<div class="bg-surface-container-lowest p-space-md rounded-xl flex items-center gap-space-md">
+<span class="material-symbols-outlined text-tertiary text-[20px] flex-shrink-0">verified_user</span>
+<div class="flex flex-col md:flex-row md:items-center justify-between w-full gap-space-xs">
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+            FastAPI internal signed requests &amp; Better Auth session security active. Service tokens never leak client-side.
+          </p>
+<span class="font-label-mono text-[10px] text-tertiary flex-shrink-0 uppercase tracking-wider">mTLS SHA256 ENFORCED</span>
+</div>
+</div>
+</section>
+<!-- Section 2: Real-time Webhook Subscriptions -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between flex-wrap gap-space-sm">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">webhook</span>
+<h2 class="font-headline-sm text-headline-sm font-medium text-on-surface">Real-time Webhook Subscriptions</h2>
+<span class="font-label-mono text-label-mono text-outline">3 ENDPOINTS CONFIGURED</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="h-8 px-space-md rounded bg-surface-container-high text-on-surface font-body-sm hover:bg-surface-container-highest transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">sensors</span>
+<span>Send Test Ping</span>
+</button>
+<button class="h-8 px-space-md rounded bg-surface-container-high text-primary-container font-body-sm hover:bg-surface-container-highest transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">add_circle</span>
+<span>+ Add Webhook Endpoint</span>
+</button>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-space-md">
+<!-- Webhook Card 1: Fal.ai Inference -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-medium text-on-surface truncate">Fal.ai Inference Queue</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary bg-surface-container-lowest px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> 200 OK
+              </span>
+</div>
+<div class="font-label-mono text-[11px] text-outline truncate bg-surface-container-lowest p-space-xs rounded select-all">
+              https://api.vividgen.studio/api/v1/webhooks/fal
+            </div>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">generation.completed</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">generation.failed</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">render.progress</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-sm border-t border-surface-container-high/60 font-label-mono text-[10px] text-outline">
+<span>DELIVERY: <span class="text-tertiary">99.98%</span></span>
+<span>AVG ACK: <span class="text-on-surface">48ms</span></span>
+</div>
+</div>
+<!-- Webhook Card 2: Modal Wan 2.1 GPU Worker Cluster -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-medium text-on-surface truncate">Modal Wan 2.1 GPU Worker</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary bg-surface-container-lowest px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> 200 OK
+              </span>
+</div>
+<div class="font-label-mono text-[11px] text-outline truncate bg-surface-container-lowest p-space-xs rounded select-all">
+              https://api.vividgen.studio/api/v1/webhooks/modal
+            </div>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">wan.frames.ready</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">depth.pass.complete</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-sm border-t border-surface-container-high/60 font-label-mono text-[10px] text-outline">
+<span>SIGNATURE: <span class="text-tertiary">HMAC-SHA256</span></span>
+<span>DISPATCH: <span class="text-on-surface">Parallel</span></span>
+</div>
+</div>
+<!-- Webhook Card 3: Polar Billing -->
+<div class="bg-surface-container-low rounded-xl p-space-md flex flex-col justify-between gap-space-md hover:bg-surface-container transition-colors">
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-medium text-on-surface truncate">Polar Billing Settlement</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary bg-surface-container-lowest px-2 py-0.5 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> ACTIVE
+              </span>
+</div>
+<div class="font-label-mono text-[11px] text-outline truncate bg-surface-container-lowest p-space-xs rounded select-all">
+              https://api.vividgen.studio/api/v1/credits/purchase
+            </div>
+<div class="flex flex-wrap gap-1 mt-1">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">order.created</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-[10px] font-label-mono text-on-surface-variant">order.paid</span>
+</div>
+</div>
+<div class="flex items-center justify-between pt-space-sm border-t border-surface-container-high/60 font-label-mono text-[10px] text-outline">
+<span>IDEMPOTENCY: <span class="text-tertiary">ENABLED</span></span>
+<span>RETRY CAP: <span class="text-on-surface">5 att</span></span>
+</div>
+</div>
+</div>
+</section>
+<!-- Section 3: Live Event Log & Telemetry Payload Inspector -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">monitor_heart</span>
+<h2 class="font-headline-sm text-headline-sm font-medium text-on-surface">Live Event Stream &amp; Telemetry Payload Inspector</h2>
+</div>
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-ping"></span>
+<span>POLLING RATE: 1000MS</span>
+</div>
+</div>
+<!-- Log Table Box -->
+<div class="bg-surface-container-low rounded-xl overflow-hidden">
+<div class="grid grid-cols-12 gap-space-sm p-space-sm bg-surface-container-high font-label-mono text-[11px] uppercase tracking-wider text-outline">
+<div class="col-span-2">Timestamp</div>
+<div class="col-span-3">Event Signature</div>
+<div class="col-span-2">Provider Engine</div>
+<div class="col-span-2">HTTP Status</div>
+<div class="col-span-1">Latency</div>
+<div class="col-span-2 text-right">Telemetry</div>
+</div>
+<div class="divide-y divide-surface-container-high/40 font-label-mono text-[12px]">
+<!-- Row 1 -->
+<div class="grid grid-cols-12 gap-space-sm p-space-sm items-center hover:bg-surface-container transition-colors">
+<div class="col-span-2 text-outline">14:28:02.418</div>
+<div class="col-span-3 text-on-surface font-medium flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>generation.completed</span>
+</div>
+<div class="col-span-2 text-on-surface-variant">Fal-Wan2.1</div>
+<div class="col-span-2"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest text-tertiary">200 OK</span></div>
+<div class="col-span-1 text-on-surface-variant">38ms</div>
+<div class="col-span-2 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-container-highest text-primary-container text-[11px] transition-colors" onclick="document.getElementById('payload-viewer').classList.toggle('hidden')">Inspect JSON</button>
+</div>
+</div>
+<!-- Row 2 -->
+<div class="grid grid-cols-12 gap-space-sm p-space-sm items-center hover:bg-surface-container transition-colors">
+<div class="col-span-2 text-outline">14:27:54.102</div>
+<div class="col-span-3 text-on-surface font-medium flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>depth.pass.complete</span>
+</div>
+<div class="col-span-2 text-on-surface-variant">Modal-GPU-Worker</div>
+<div class="col-span-2"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest text-tertiary">200 OK</span></div>
+<div class="col-span-1 text-on-surface-variant">44ms</div>
+<div class="col-span-2 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface text-[11px] transition-colors">Inspect JSON</button>
+</div>
+</div>
+<!-- Row 3 -->
+<div class="grid grid-cols-12 gap-space-sm p-space-sm items-center hover:bg-surface-container transition-colors">
+<div class="col-span-2 text-outline">14:26:11.890</div>
+<div class="col-span-3 text-on-surface font-medium flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>render.progress</span>
+</div>
+<div class="col-span-2 text-on-surface-variant">Fal-Wan2.1</div>
+<div class="col-span-2"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest text-tertiary">200 OK</span></div>
+<div class="col-span-1 text-on-surface-variant">29ms</div>
+<div class="col-span-2 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface text-[11px] transition-colors">Inspect JSON</button>
+</div>
+</div>
+<!-- Row 4 -->
+<div class="grid grid-cols-12 gap-space-sm p-space-sm items-center hover:bg-surface-container transition-colors">
+<div class="col-span-2 text-outline">14:24:00.012</div>
+<div class="col-span-3 text-on-surface font-medium flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+<span>order.paid</span>
+</div>
+<div class="col-span-2 text-on-surface-variant">Polar-Settlement</div>
+<div class="col-span-2"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest text-tertiary">200 OK</span></div>
+<div class="col-span-1 text-on-surface-variant">112ms</div>
+<div class="col-span-2 text-right">
+<button class="px-2 py-1 rounded bg-surface-container-high hover:bg-surface-container-highest text-outline hover:text-on-surface text-[11px] transition-colors">Inspect JSON</button>
+</div>
+</div>
+</div>
+<!-- Telemetry JSON Inspector Collapsible (interactive display) -->
+<div class="hidden p-space-md bg-surface-container-lowest border-t border-surface-container-high font-label-mono text-[11px] text-on-surface-variant" id="payload-viewer">
+<div class="flex items-center justify-between pb-space-xs text-outline border-b border-surface-container-high mb-space-sm">
+<span>PAYLOAD EVENT: generation.completed [ID: evt_98f12a9bc4]</span>
+<span class="text-tertiary">SIGNATURE VERIFIED</span>
+</div>
+<pre class="overflow-x-auto text-primary"><code>{
+  "event": "generation.completed",
+  "request_id": "req_88f912c44",
+  "model": "wan-2.1-turbo-t2v",
+  "duration_sec": 4.12,
+  "metrics": {
+    "gpu_memory_peak_mb": 14208,
+    "inference_steps": 35,
+    "seed": 98112048
+  },
+  "asset_pointers": {
+    "primary_mp4": "s3://vividgen-prod-media/usr-creator-pro/renders/signal_ep1_take04.mp4",
+    "depth_map": "s3://vividgen-prod-media/usr-creator-pro/cache/depth_pass_take04.exr"
+  }
+}</code></pre>
+</div>
+</div>
+</section>
+<!-- Section 4: S3 Private Storage & Media Presign Policies -->
+<section class="flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary-container text-[20px]">cloud_sync</span>
+<h2 class="font-headline-sm text-headline-sm font-medium text-on-surface">S3 Private Storage &amp; Presign Delivery Policies</h2>
+</div>
+<span class="font-label-mono text-label-mono text-tertiary">BUCKET ENCRYPTION: AES-256</span>
+</div>
+<div class="bg-surface-container-low rounded-xl p-space-lg flex flex-col gap-space-lg">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg">
+<!-- Bucket Path Configuration -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-outline">Designated Media S3 Bucket</span>
+<div class="bg-surface-container-lowest p-space-sm rounded font-label-mono text-body-sm text-on-surface truncate">
+              s3://vividgen-prod-media/usr-creator-pro/
+            </div>
+<span class="font-body-sm text-body-sm text-outline">Isolated customer prefix partition</span>
+</div>
+<!-- Presigned URL TTL Slider -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-outline">Presigned URL TTL</span>
+<span class="font-label-mono text-label-mono text-primary font-medium" id="ttl-label">3600 SECONDS (1 HR)</span>
+</div>
+<div class="py-2">
+<input class="w-full h-1 bg-surface-container-high rounded-lg appearance-none cursor-pointer accent-primary-container" max="86400" min="300" oninput="document.getElementById('ttl-label').innerText = this.value + ' SECONDS'" step="300" type="range" value="3600"/>
+</div>
+<div class="flex justify-between font-label-mono text-[10px] text-outline">
+<span>5m min</span>
+<span>24h max</span>
+</div>
+</div>
+<!-- CORS Strict Policy -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-outline">Origin Whitelist Policy</span>
+<div class="bg-surface-container-lowest p-space-sm rounded flex items-center justify-between font-label-mono text-body-sm">
+<span class="text-on-surface truncate">Strict Origin Whitelist</span>
+<span class="text-tertiary flex items-center gap-1 text-[11px]">
+<span class="material-symbols-outlined text-[14px]">lock</span> ACTIVE
+              </span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">Allowed: app.vividgen.studio, api.vividgen.studio</span>
+</div>
+</div>
+<!-- Infrastructure Status Snapshot -->
+<div class="pt-space-md border-t border-surface-container-high flex flex-wrap items-center justify-between gap-space-md text-outline font-label-mono text-label-mono">
+<div class="flex items-center gap-space-md flex-wrap">
+<span>REGION: <span class="text-on-surface">us-east-1</span></span>
+<span>REPLICATION: <span class="text-on-surface">Cross-AZ Multi-Master</span></span>
+<span>TRANSFER ACCEL: <span class="text-tertiary">ENABLED</span></span>
+</div>
+<button class="h-8 px-space-md rounded bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span>Configure Storage Policies</span>
+</button>
+</div>
+</div>
+</section>
+</div>
+</div></main></div></body></html>

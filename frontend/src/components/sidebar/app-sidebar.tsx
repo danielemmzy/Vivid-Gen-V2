@@ -1,3 +1,6 @@
+import { headers } from "next/headers";
+import { auth } from "~/lib/auth";
+import { db } from "~/server/db";
 import { UserButton } from "@daveyplate/better-auth-ui";
 import {
   Sidebar,
@@ -12,6 +15,22 @@ import Upgrade from "./upgrade";
 import { User } from "lucide-react";
 
 export async function AppSidebar() {
+  const session = await auth.api.getSession({ headers: await headers() });
+  let showOperations = false;
+  if (session) {
+    try {
+      const user = await db.user.findUnique({
+        where: { id: session.user.id },
+        select: { role: true },
+      });
+      showOperations = ["admin", "support", "operator"].includes(
+        user?.role ?? "",
+      );
+    } catch {
+      // Navigation stays available if the optional admin-role lookup fails.
+    }
+  }
+
   return (
     <Sidebar>
       <SidebarHeader className="mt-2 mb-2 px-2">
@@ -20,7 +39,7 @@ export async function AppSidebar() {
         </p>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarMenuItems />
+        <SidebarMenuItems showAdmin={showOperations} />
       </SidebarContent>
       <SidebarFooter>
         <div className="mb-2 flex w-full items-center justify-center gap-1 text-xs">

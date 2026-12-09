@@ -26,6 +26,7 @@ import {
 } from "~/components/generation-status-badge";
 import { HomePromptBar } from "~/components/home/prompt-bar";
 import { LottieMark } from "~/components/lottie-mark";
+import { VerificationNotice } from "~/components/account/verification-notice";
 import { TYPE_LABELS } from "~/lib/generation-types";
 
 const quickStarts: {
@@ -123,6 +124,7 @@ const workflows: {
 
 export function HomeDashboard({
   user,
+  emailVerified = true,
   generations,
   balance,
   transactions,
@@ -130,6 +132,7 @@ export function HomeDashboard({
   projects = [],
 }: {
   user: { name: string; email: string; image: string | null };
+  emailVerified?: boolean;
   generations: GenerationResult[];
   balance: CreditBalance;
   transactions: CreditTransaction[];
@@ -151,14 +154,24 @@ export function HomeDashboard({
               Welcome back, {firstName}
             </h1>
           </div>
-          <Link href="/create" className="studio-text-link">
-            Open director <ArrowUpRight className="size-4" />
-          </Link>
+          {emailVerified ? (
+            <Link href="/create" className="studio-text-link">
+              Open director <ArrowUpRight className="size-4" />
+            </Link>
+          ) : null}
         </div>
         <div className="mt-7">
-          <HomePromptBar />
+          {emailVerified ? (
+            <HomePromptBar />
+          ) : (
+            <p className="text-muted-foreground rounded-xl border p-4 text-sm">
+              Verify your email to start creating videos and images.
+            </p>
+          )}
         </div>
       </section>
+
+      {!emailVerified ? <VerificationNotice /> : null}
 
       <section aria-labelledby="quick-starts-title">
         <div className="studio-section-head">
@@ -167,29 +180,35 @@ export function HomeDashboard({
             All workflows <ArrowRight className="size-4" />
           </Link>
         </div>
-        <div className="studio-quick-grid">
-          {quickStarts.map(({ href, label, hint, icon: Icon, meta }) => (
-            <Link
-              className="studio-quick-card group"
-              href={href}
-              key={href}
-              aria-label={`${label}. ${hint}`}
-            >
-              <span className="studio-card-icon">
-                <Icon className="size-[19px]" />
-              </span>
-              <span className="studio-card-label">{label}</span>
-              <span className="studio-card-meta">{meta}</span>
-              <span className="studio-hover-note" role="tooltip">
-                {hint}
-              </span>
-              <ArrowUpRight
-                className="studio-card-arrow size-4"
-                aria-hidden="true"
-              />
-            </Link>
-          ))}
-        </div>
+        {emailVerified ? (
+          <div className="studio-quick-grid">
+            {quickStarts.map(({ href, label, hint, icon: Icon, meta }) => (
+              <Link
+                className="studio-quick-card group"
+                href={href}
+                key={href}
+                aria-label={`${label}. ${hint}`}
+              >
+                <span className="studio-card-icon">
+                  <Icon className="size-[19px]" />
+                </span>
+                <span className="studio-card-label">{label}</span>
+                <span className="studio-card-meta">{meta}</span>
+                <span className="studio-hover-note" role="tooltip">
+                  {hint}
+                </span>
+                <ArrowUpRight
+                  className="studio-card-arrow size-4"
+                  aria-hidden="true"
+                />
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            Creation tools unlock after email verification.
+          </p>
+        )}
       </section>
 
       <section aria-labelledby="workflows-title">
@@ -197,82 +216,92 @@ export function HomeDashboard({
           <h2 id="workflows-title">More ways to create</h2>
           <span className="studio-count">12 options</span>
         </div>
-        <div className="studio-workflow-grid">
-          {workflows.map(({ href, label, detail, icon: Icon }) => (
-            <Link
-              className="studio-workflow-link"
-              href={href}
-              key={href}
-              aria-label={`${label}. ${detail}`}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              <span>{label}</span>
-              <span className="studio-workflow-tooltip" role="tooltip">
-                {detail}
-              </span>
-            </Link>
-          ))}
-          {[
-            [
-              "Text to video",
-              "/create/text-to-video",
-              "Generate a clip directly from a written prompt",
-            ],
-            [
-              "Image to image",
-              "/create/image-to-image",
-              "Create a new image variation from a reference",
-            ],
-            ["Avatar", "/create/avatar", "Create a presenter led video"],
-            [
-              "Audio replace",
-              "/create/audio-replace",
-              "Replace the soundtrack while keeping the video",
-            ],
-          ].map(([label, href, detail]) => (
-            <Link
-              className="studio-workflow-link"
-              href={href!}
-              key={href}
-              aria-label={`${label}. ${detail}`}
-            >
-              <Sparkles className="size-4" aria-hidden="true" />
-              <span>{label}</span>
-              <span className="studio-workflow-tooltip" role="tooltip">
-                {detail}
-              </span>
-            </Link>
-          ))}
-        </div>
+        {emailVerified ? (
+          <div className="studio-workflow-grid">
+            {workflows.map(({ href, label, detail, icon: Icon }) => (
+              <Link
+                className="studio-workflow-link"
+                href={href}
+                key={href}
+                aria-label={`${label}. ${detail}`}
+              >
+                <Icon className="size-4" aria-hidden="true" />
+                <span>{label}</span>
+                <span className="studio-workflow-tooltip" role="tooltip">
+                  {detail}
+                </span>
+              </Link>
+            ))}
+            {[
+              [
+                "Text to video",
+                "/create/text-to-video",
+                "Create an editable multi-scene storyboard from a written brief",
+              ],
+              [
+                "Image to image",
+                "/create/image-to-image",
+                "Create a new image variation from a reference",
+              ],
+              ["Avatar", "/create/avatar", "Create a presenter led video"],
+              [
+                "Audio replace",
+                "/create/audio-replace",
+                "Replace the soundtrack while keeping the video",
+              ],
+            ].map(([label, href, detail]) => (
+              <Link
+                className="studio-workflow-link"
+                href={href!}
+                key={href}
+                aria-label={`${label}. ${detail}`}
+              >
+                <Sparkles className="size-4" aria-hidden="true" />
+                <span>{label}</span>
+                <span className="studio-workflow-tooltip" role="tooltip">
+                  {detail}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            Verify your email to browse the available workflows.
+          </p>
+        )}
       </section>
 
-      <section className="studio-metrics" aria-label="Workspace overview">
-        <Metric
-          icon={Coins}
-          label="Credits"
-          value={balance.credits.toLocaleString()}
-          href="/credits"
-        />
-        <Metric
-          icon={Film}
-          label="Generations"
-          value={generations.length >= 50 ? "50+" : String(generations.length)}
-          href="/generations"
-        />
-        <Metric
-          icon={LoaderCircle}
-          label="Processing"
-          value={String(inFlight.length)}
-          pulse={inFlight.length > 0}
-          href="/generations"
-        />
-        <Metric
-          icon={Clapperboard}
-          label="Projects"
-          value={String(projectsCount)}
-          href="/projects"
-        />
-      </section>
+      {emailVerified ? (
+        <section className="studio-metrics" aria-label="Workspace overview">
+          <Metric
+            icon={Coins}
+            label="Credits"
+            value={balance.credits.toLocaleString()}
+            href="/credits"
+          />
+          <Metric
+            icon={Film}
+            label="Generations"
+            value={
+              generations.length >= 50 ? "50+" : String(generations.length)
+            }
+            href="/generations"
+          />
+          <Metric
+            icon={LoaderCircle}
+            label="Processing"
+            value={String(inFlight.length)}
+            pulse={inFlight.length > 0}
+            href="/generations"
+          />
+          <Metric
+            icon={Clapperboard}
+            label="Projects"
+            value={String(projectsCount)}
+            href="/projects"
+          />
+        </section>
+      ) : null}
 
       <section className="grid gap-7 xl:grid-cols-[1.15fr_.85fr]">
         <div className="studio-data-panel">
@@ -282,7 +311,7 @@ export function HomeDashboard({
               View all <ArrowRight className="size-4" />
             </Link>
           </div>
-          {projects.length === 0 ? (
+          {projects.length === 0 && emailVerified ? (
             <Link
               className="studio-empty-state"
               href="/create"
@@ -295,6 +324,10 @@ export function HomeDashboard({
                 Plan a film, review its scenes and export a finished cut.
               </span>
             </Link>
+          ) : !emailVerified ? (
+            <p className="text-muted-foreground p-4 text-sm">
+              Verify your email to view your projects.
+            </p>
           ) : (
             <div className="studio-project-list">
               {projects.slice(0, 5).map((project) => (
@@ -335,7 +368,7 @@ export function HomeDashboard({
               View all <ArrowRight className="size-4" />
             </Link>
           </div>
-          {generations.length === 0 ? (
+          {generations.length === 0 && emailVerified ? (
             <Link
               className="studio-empty-state"
               href="/create"
@@ -348,6 +381,10 @@ export function HomeDashboard({
                 Your finished and in-progress media will appear here.
               </span>
             </Link>
+          ) : !emailVerified ? (
+            <p className="text-muted-foreground p-4 text-sm">
+              Verify your email to view your generations.
+            </p>
           ) : (
             <div className="studio-project-list">
               {generations.slice(0, 5).map((item) => (

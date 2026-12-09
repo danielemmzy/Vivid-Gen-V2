@@ -15,6 +15,7 @@ re-resolving anything. The actual resolution logic (TTS synthesis,
 transcription+shift+merge, asset dedup) is UNCHANGED from round 2 — only
 how it's split across tasks is new.
 """
+import asyncio
 from pathlib import Path
 from uuid import uuid4
 
@@ -23,21 +24,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.constants import ProductionTaskStatus, ProductionTaskType
+from app.core.exceptions import (
+    AssetEntitlementRequired,
+    AssetNotFoundError,
+    EditorRenderBlocked,
+)
 from app.core.logging import get_logger
 from app.models.asset import Asset
 from app.models.brand_kit import BrandKit
 from app.models.generation import Generation
 from app.models.production import Production
-from app.models.project import Project
 from app.models.production_task import ProductionTask
+from app.models.project import Project
 from app.orchestration import dag
 from app.orchestration.production_plan import ProductionPlan
-from app.orchestration.render_manifest import AudioTrack, CaptionTrack, ImageOverlay, RenderManifest, TextOverlay, VideoTrack, VoiceSegment
+from app.orchestration.render_manifest import (
+    AudioTrack,
+    CaptionTrack,
+    ImageOverlay,
+    RenderManifest,
+    TextOverlay,
+    VideoTrack,
+    VoiceSegment,
+)
 from app.repository.brand_kits import BrandKitRepository
+from app.services.asset_library.catalog import (
+    library_key,
+    load_manifest,
+    parse_asset_reference,
+    premium_assets_allowed,
+    require_asset,
+)
+from app.services.editor import snapshot as editor_snapshot
+from app.services.entitlements import get_user_entitlement
 from app.services.media.captions import write_srt
+from app.services.media.fade_schedule import FadeScheduleError, build_fade_schedule
 from app.services.media.ffmpeg import normalize_audio_file
 from app.services.providers.audio.registry import get_transcription_provider, get_tts_provider
-from app.services.storage.s3 import download_to_path, presign_download, upload_from_path
+from app.services.storage.inventory import register_stored_file
+from app.services.storage.s3 import download_to_path, object_size, presign_download, upload_from_path
 
 logger = get_logger(__name__)
 
@@ -53,6 +78,7 @@ async def _get_or_create_asset(
         await session.execute(select(Asset).where(Asset.project_id == project_id, Asset.s3_key == s3_key))
     ).scalar_one_or_none()
     if existing:
+        await _register_asset_inventory(session, existing)
         return existing
     asset = Asset(
         id="asset_" + uuid4().hex, project_id=project_id, user_id=user_id, type=type_, source=source,
@@ -60,7 +86,33 @@ async def _get_or_create_asset(
     )
     session.add(asset)
     await session.flush()
+    await _register_asset_inventory(session, asset)
     return asset
+
+
+async def _register_asset_inventory(session: AsyncSession, asset: Asset) -> None:
+    try:
+        size_bytes = await asyncio.to_thread(object_size, asset.s3_key)
+    except Exception:  # noqa: BLE001 - inventory reconciliation must not hide render/storage failures
+        size_bytes = None
+    if asset.source == "upload":
+        category = "upload"
+    elif asset.source == "render":
+        category = "render"
+    else:
+        category = "generated"
+    await register_stored_file(
+        session,
+        user_id=asset.user_id,
+        project_id=asset.project_id,
+        storage_key=asset.s3_key,
+        category=category,
+        source_record_type="asset",
+        source_record_id=asset.id,
+        content_type=asset.mime_type,
+        size_bytes=size_bytes,
+        metadata={"asset_type": asset.type},
+    )
 
 
 async def load_plan_and_brand_kit(session: AsyncSession, production: Production) -> tuple[ProductionPlan, BrandKit | None]:
@@ -141,29 +193,84 @@ async def compute_scene_offsets_and_tracks(session: AsyncSession, production_id:
 
     offsets: dict[int, float] = {}
     tracks: list[VideoTrack] = []
-    cumulative = 0.0
+    from app.models.project import Shot
+
+    project_shots = {
+        shot.id: shot
+        for shot in (
+            await session.execute(select(Shot).where(Shot.project_id == project.id))
+        ).scalars()
+    }
+    scene_for_shot = {task.shot_id: task.scene_number for task in scene_tasks if task.shot_id}
+
+    # Plan 6.6: the editor timeline is authoritative, so a clip whose shot has
+    # no completed output is a blocking error instead of a silent drop.
+    ordered: list[tuple[dict, VideoTrack]] = []
+    blocked: list[dict] = []
     for clip in editor_clips:
         if not isinstance(clip, dict):
             continue
         shot_id = clip.get("shotId")
         base = base_by_shot.get(shot_id) if isinstance(shot_id, str) else None
         if not base:
+            shot = project_shots.get(shot_id) if isinstance(shot_id, str) else None
+            blocked.append({
+                "shotId": shot_id,
+                "scene_number": scene_for_shot.get(shot_id),
+                "status": shot.status if shot is not None else "missing",
+            })
             continue
         source_duration = float(clip.get("duration") or base.duration_seconds or 0.0)
         trim_start = max(0.0, float(clip.get("trimStart", 0.0) or 0.0))
         trim_end = max(0.0, float(clip.get("trimEnd", 0.0) or 0.0))
         usable_duration = source_duration - trim_start - trim_end
         if usable_duration <= 0.05:
+            blocked.append({
+                "shotId": shot_id,
+                "scene_number": base.scene_number,
+                "status": "trimmed_empty",
+            })
             continue
-        track = base.model_copy(update={
-            "order": 10 + len(tracks) * 10, "duration_seconds": usable_duration,
-            "source_start_seconds": trim_start, "source_volume": max(0.0, min(4.0, float(clip.get("volume", 100) or 0) / 100.0)),
+        ordered.append((clip, base.model_copy(update={
+            "duration_seconds": usable_duration,
+            "source_start_seconds": trim_start,
+            "source_volume": max(0.0, min(4.0, float(clip.get("volume", 100) or 0) / 100.0)),
             "source_muted": bool(clip.get("muted", False)),
+        })))
+
+    if blocked:
+        raise EditorRenderBlocked(
+            "The timeline references scenes that are not ready to render",
+            details={"reason": "locked_clips", "blocked_shots": blocked},
+        )
+
+    durations = [float(base.duration_seconds or 0.0) for _clip, base in ordered]
+    transitions: list[float] = []
+    for clip, _base in ordered[:-1]:
+        if clip.get("transition") == "fade":
+            transitions.append(min(0.5, max(0.0, float(clip.get("transitionDuration", 0.3) or 0.0))))
+        else:
+            transitions.append(0.0)
+
+    try:
+        schedule = build_fade_schedule(durations, transitions) if durations else None
+    except FadeScheduleError as exc:
+        raise EditorRenderBlocked(
+            "The timeline contains invalid fade durations",
+            details={"reason": "invalid_fades", "message": str(exc)},
+        ) from exc
+
+    for index, (_clip, base) in enumerate(ordered):
+        start = 0.0 if schedule is None or index == 0 else schedule.transitions[index - 1].offset
+        transition = transitions[index] if index < len(transitions) else 0.0
+        track = base.model_copy(update={
+            "order": 10 + index * 10,
+            "transition": "fade" if transition > 0 else "none",
+            "transition_duration_seconds": transition,
         })
         tracks.append(track)
         if track.scene_number is not None:
-            offsets.setdefault(track.scene_number, cumulative)
-        cumulative += usable_duration
+            offsets.setdefault(track.scene_number, start)
     return offsets, tracks
 
 
@@ -288,7 +395,9 @@ async def resolve_music(
                 s3_key=brand_kit.default_music_s3_key,
             )
         else:
-            from app.services.providers.audio.generation_registry import get_audio_generation_provider
+            from app.services.providers.audio.generation_registry import (
+                get_audio_generation_provider,
+            )
             provider = get_audio_generation_provider(plan.music.provider)
             generated_path = str(Path(tmpdir) / "generated_music.provider")
             normalized_path = str(Path(tmpdir) / "generated_music.mp3")
@@ -364,18 +473,143 @@ async def resolve_branding(session: AsyncSession, production: Production, brand_
     return result or None
 
 
-async def assemble_manifest_from_tasks(session: AsyncSession, production: Production, plan: ProductionPlan) -> RenderManifest:
+def editor_output_duration(tracks: list[VideoTrack]) -> float:
+    """Fade-adjusted total of an editor timeline (plan 6.1).
+
+    The renderer re-derives offsets from the real normalized durations, so this
+    must use the same formula or the ±0.75 s final validation would flag a
+    correct render.
+    """
+    durations = [float(track.duration_seconds or 0.0) for track in tracks]
+    transitions = [
+        float(track.transition_duration_seconds) if track.transition == "fade" else 0.0
+        for track in tracks[:-1]
+    ]
+    if not durations:
+        return 0.0
+    try:
+        return build_fade_schedule(durations, transitions).output_duration
+    except FadeScheduleError:
+        return sum(durations)
+
+
+async def _resolve_editor_media_key(
+    session: AsyncSession, production: Production, asset_id: str, *, kind: str,
+) -> tuple[str, str]:
+    """Resolve a timeline `assetId` to `(s3_key, render_kind)` for rendering.
+
+    The reference kinds mirror the save-time validator: catalog IDs, brand-kit
+    slots, or project assets the caller uploaded. Catalog assets are re-checked
+    for premium entitlement here because entitlement can be lost after a
+    timeline was saved.
+    """
+    reference = parse_asset_reference(asset_id)
+    if reference.kind == "catalog":
+        catalog = load_manifest()
+        premium = premium_assets_allowed(await get_user_entitlement(session, production.user_id))
+        entry = require_asset(
+            catalog, reference.asset_id, premium_assets=premium, allow_deprecated=True
+        )
+        if kind == "audio" and entry.render_kind != "audio":
+            raise AssetNotFoundError(
+                "This timeline audio layer no longer references an audio asset",
+                details={"asset_id": asset_id},
+            )
+        if kind == "image" and entry.render_kind == "audio":
+            raise AssetNotFoundError(
+                "This timeline asset layer no longer references an image",
+                details={"asset_id": asset_id},
+            )
+        return library_key(entry), entry.render_kind
+
+    if reference.kind == "brandkit":
+        kit = await BrandKitRepository(session).get_owned(reference.brandkit_id, production.user_id)
+        if kit is None:
+            raise AssetNotFoundError(
+                "A brand kit used by this timeline is no longer available",
+                details={"asset_id": asset_id},
+            )
+        if kind == "audio":
+            if reference.slot != "music" or not kit.default_music_s3_key:
+                raise AssetNotFoundError(
+                    "This timeline audio layer no longer references brand-kit music",
+                    details={"asset_id": asset_id},
+                )
+            return kit.default_music_s3_key, "audio"
+        key = kit.logo_s3_key if reference.slot == "logo" else kit.watermark_s3_key
+        if not key:
+            raise AssetNotFoundError(
+                "This timeline asset layer no longer references a brand-kit image",
+                details={"asset_id": asset_id},
+            )
+        return key, "raster_overlay"
+
+    asset = await session.get(Asset, reference.asset_id)
+    if (
+        asset is None
+        or asset.project_id != production.project_id
+        or asset.user_id != production.user_id
+    ):
+        raise AssetNotFoundError(
+            "A project asset used by this timeline is no longer available",
+            details={"asset_id": asset_id},
+        )
+    if kind == "audio" and asset.type != "audio":
+        raise AssetNotFoundError(
+            "This timeline audio layer must reference a project audio asset",
+            details={"asset_id": asset_id},
+        )
+    if kind == "image" and not (asset.mime_type or "").startswith("image/"):
+        raise AssetNotFoundError(
+            "This timeline asset layer must reference a project image asset",
+            details={"asset_id": asset_id},
+        )
+    return asset.s3_key, "raster_overlay"
+
+
+async def _editor_media_key(
+    session: AsyncSession, production: Production, asset_id: str, *, kind: str,
+) -> tuple[str, str]:
+    """Render-time wrapper that maps reference failures to EditorRenderBlocked."""
+    try:
+        return await _resolve_editor_media_key(session, production, asset_id, kind=kind)
+    except AssetEntitlementRequired as exc:
+        raise EditorRenderBlocked(
+            exc.message, details={"reason": "asset_entitlement_required", **exc.details}
+        ) from exc
+    except AssetNotFoundError as exc:
+        raise EditorRenderBlocked(
+            exc.message, details={"reason": "asset_unavailable", **exc.details}
+        ) from exc
+
+
+async def assemble_manifest_from_tasks(
+    session: AsyncSession, production: Production, plan: ProductionPlan,
+    *,
+    render_purpose: str = "master",
+    render_job_id: str | None = None,
+    preview_max_seconds: int | None = None,
+) -> RenderManifest:
     """Called by jobs/production.py::run_render_task once every
     dependency (all SCENE tasks + VOICE + CAPTIONS + MUSIC + BRANDING)
     is satisfied. Reads their `output_json` directly — no re-resolution,
     matching the round-3 requirement that RENDER consume its
     dependencies' actual outputs rather than just running after them
-    incidentally."""
+    incidentally.
+
+    `render_purpose="preview"` (jobs/preview.py) reuses the same builder but
+    caps the output at `preview_render_max_seconds`, renders at the preview
+    resolution, and writes an immutable key under `previews/`.
+    """
+    is_preview = render_purpose == "preview"
     scene_offsets, video_tracks = await compute_scene_offsets_and_tracks(session, production.id)
     project = await session.get(Project, production.project_id)
     editor_timeline = (project.metadata_json or {}).get("editor_timeline") if project else None
     has_editor_timeline = isinstance(editor_timeline, dict) and isinstance(editor_timeline.get("clips"), list)
-    resolution = project.resolution if project and project.resolution in ("420p", "720p") else "720p"
+    if is_preview:
+        resolution = settings.preview_render_resolution
+    else:
+        resolution = project.resolution if project and project.resolution in ("420p", "720p") else "720p"
     timeline_aspect = editor_timeline.get("aspectRatio") if has_editor_timeline else None
     aspect_ratio = timeline_aspect if timeline_aspect in ("16:9", "9:16", "1:1", "4:3", "3:4", "4:5") else (project.aspect_ratio if project and project.aspect_ratio in ("16:9", "9:16", "1:1", "4:3", "3:4") else "16:9")
     short_edge = 420 if resolution == "420p" else 720
@@ -389,13 +623,38 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
 
     # The plan duration is a final timeline target. When an intro/outro is
     # present, the current branding contract intentionally extends the movie,
-    # so strict target validation is disabled for that render.
-    editor_duration = sum(float(track.duration_seconds or 0.0) for track in video_tracks)
+    # so strict target validation is disabled for a master render. Previews
+    # instead cap at preview_render_max_seconds and report truncation.
+    scene_duration = (
+        editor_output_duration(video_tracks) if has_editor_timeline else float(plan.duration_seconds)
+    )
+    max_preview_seconds = float(
+        preview_max_seconds if preview_max_seconds is not None else settings.preview_render_max_seconds
+    )
+    truncated = bool(is_preview and scene_duration > max_preview_seconds + 1e-9)
+    target_duration = (
+        min(scene_duration, max_preview_seconds) if is_preview else scene_duration
+    )
+
+    job_id = render_job_id or ("rjob_" + uuid4().hex)
+    if is_preview:
+        revision = editor_snapshot.timeline_revision(project) if project else 0
+        output_s3_key = (
+            f"previews/{production.user_id}/projects/{production.project_id}/"
+            f"preview_r{revision}_{job_id}.mp4"
+        )
+    else:
+        output_s3_key = (
+            f"{settings.s3_output_prefix}/{production.user_id}/projects/"
+            f"{production.project_id}/renders/{job_id}/master.mp4"
+        )
+
     manifest = RenderManifest(
         project_id=production.project_id, video_tracks=video_tracks,
         output_width=output_width, output_height=output_height, frame_rate=24,
-        target_duration_seconds=editor_duration if has_editor_timeline else float(plan.duration_seconds),
-        output_s3_key=f"{settings.s3_output_prefix}/{production.user_id}/projects/{production.project_id}/master.mp4",
+        target_duration_seconds=target_duration,
+        truncated=truncated,
+        output_s3_key=output_s3_key,
     )
 
     branding_task = await dag.get_task_by_type(session, production.id, ProductionTaskType.BRANDING)
@@ -406,15 +665,22 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
         intro = branding["intro"]
         intro_duration = float(intro.get("duration_seconds") or 0.0)
         manifest.video_tracks.insert(0, VideoTrack(asset_id=intro["asset_id"], s3_key=intro["s3_key"], order=0, duration_seconds=intro_duration or None))
-    if branding and branding.get("outro"):
+    outro_inserted = bool(branding and branding.get("outro"))
+    if outro_inserted:
         outro = branding["outro"]
         outro_duration = float(outro.get("duration_seconds") or 0.0)
         manifest.video_tracks.append(VideoTrack(asset_id=outro["asset_id"], s3_key=outro["s3_key"], order=100000, duration_seconds=outro_duration or None))
-    if (branding and (branding.get("intro") or branding.get("outro"))):
-        # Current branding semantics append these clips outside the scene
-        # timeline; do not compare that intentionally extended export with
-        # the scene-only target duration.
-        manifest.target_duration_seconds = None
+    if intro_duration or outro_inserted:
+        if is_preview:
+            manifest.target_duration_seconds = min(
+                scene_duration + intro_duration, max_preview_seconds
+            )
+            manifest.truncated = truncated or scene_duration + intro_duration > max_preview_seconds + 1e-9
+        else:
+            # Current branding semantics append these clips outside the scene
+            # timeline; do not compare that intentionally extended export with
+            # the scene-only target duration.
+            manifest.target_duration_seconds = None
 
     voice_task = await dag.get_task_by_type(session, production.id, ProductionTaskType.VOICE)
     if voice_task and voice_task.status == ProductionTaskStatus.COMPLETED and voice_task.output_json:
@@ -431,8 +697,13 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
                 duration_seconds=seg.get("duration_seconds"), volume=float(seg.get("volume", plan.voiceover.volume)),
             ))
 
+    captions_enabled = True
+    if has_editor_timeline:
+        captions = editor_timeline.get("captions")
+        if isinstance(captions, dict):
+            captions_enabled = captions.get("enabled", True) is not False
     captions_task = await dag.get_task_by_type(session, production.id, ProductionTaskType.CAPTIONS)
-    if captions_task and captions_task.status == ProductionTaskStatus.COMPLETED and captions_task.output_json:
+    if captions_enabled and captions_task and captions_task.status == ProductionTaskStatus.COMPLETED and captions_task.output_json:
         apply_brand_caption_colors = branding is not None and plan.captions.style == "minimal"
         manifest.caption_track = CaptionTrack(
             asset_id=captions_task.output_json["asset_id"], s3_key=captions_task.output_json["s3_key"], style=plan.captions.style,
@@ -441,21 +712,49 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
             font_family=branding.get("font_family") if apply_brand_caption_colors else None,
         )
 
-    music_task = await dag.get_task_by_type(session, production.id, ProductionTaskType.MUSIC)
-    if music_task and music_task.status == ProductionTaskStatus.COMPLETED and music_task.output_json:
-        music_output = music_task.output_json
-        # Backward compatibility with projects whose task output stored one
-        # brand-kit music asset before the general audio timeline was added.
-        if "tracks" in music_output:
-            for track in music_output.get("tracks", []):
-                manifest.audio_tracks.append(AudioTrack(
-                    asset_id=track["asset_id"], s3_key=track["s3_key"], role=track.get("role", "music"),
-                    start_seconds=float(track.get("start_seconds", 0.0)), duration_seconds=track.get("duration_seconds"),
-                    volume=float(track.get("volume", 0.22)), fade_in_seconds=float(track.get("fade_in_seconds", 0.0)),
-                    fade_out_seconds=float(track.get("fade_out_seconds", 0.0)), loop=bool(track.get("loop", True)),
-                ))
-        elif music_output.get("asset_id") and music_output.get("s3_key"):
-            manifest.audio_tracks.append(AudioTrack(asset_id=music_output["asset_id"], s3_key=music_output["s3_key"], role="music", volume=0.22, fade_in_seconds=1.0, fade_out_seconds=2.0, loop=True))
+    # Plan 6.5: non-muted editor music/sfx layers are authoritative; otherwise
+    # the DAG MUSIC output is used exactly as before.
+    editor_audio_layers = (
+        [
+            layer for layer in editor_timeline.get("audioLayers", [])
+            if isinstance(layer, dict)
+            and layer.get("assetId")
+            and layer.get("kind") in ("music", "sfx")
+            and not layer.get("muted", False)
+        ]
+        if has_editor_timeline else []
+    )
+    if editor_audio_layers:
+        for layer in editor_audio_layers:
+            asset_key, _kind = await _editor_media_key(
+                session, production, str(layer["assetId"]), kind="audio"
+            )
+            manifest.audio_tracks.append(AudioTrack(
+                asset_id=str(layer["assetId"]), s3_key=asset_key,
+                role=str(layer.get("kind") or "music"),
+                start_seconds=max(0.0, float(layer.get("start", 0.0) or 0.0)),
+                duration_seconds=max(0.05, float(layer.get("duration", 3.0) or 3.0)),
+                volume=max(0.0, min(4.0, float(layer.get("volume", 80) or 0.0) / 100.0)),
+                fade_in_seconds=max(0.0, float(layer.get("fadeIn", 0.0) or 0.0)),
+                fade_out_seconds=max(0.0, float(layer.get("fadeOut", 0.0) or 0.0)),
+                loop=bool(layer.get("loop", False)),
+            ))
+    else:
+        music_task = await dag.get_task_by_type(session, production.id, ProductionTaskType.MUSIC)
+        if music_task and music_task.status == ProductionTaskStatus.COMPLETED and music_task.output_json:
+            music_output = music_task.output_json
+            # Backward compatibility with projects whose task output stored one
+            # brand-kit music asset before the general audio timeline was added.
+            if "tracks" in music_output:
+                for track in music_output.get("tracks", []):
+                    manifest.audio_tracks.append(AudioTrack(
+                        asset_id=track["asset_id"], s3_key=track["s3_key"], role=track.get("role", "music"),
+                        start_seconds=float(track.get("start_seconds", 0.0)), duration_seconds=track.get("duration_seconds"),
+                        volume=float(track.get("volume", 0.22)), fade_in_seconds=float(track.get("fade_in_seconds", 0.0)),
+                        fade_out_seconds=float(track.get("fade_out_seconds", 0.0)), loop=bool(track.get("loop", True)),
+                    ))
+            elif music_output.get("asset_id") and music_output.get("s3_key"):
+                manifest.audio_tracks.append(AudioTrack(asset_id=music_output["asset_id"], s3_key=music_output["s3_key"], role="music", volume=0.22, fade_in_seconds=1.0, fade_out_seconds=2.0, loop=True))
 
     if branding:
         if branding.get("logo"):
@@ -466,6 +765,27 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
             manifest.text_overlays.append(TextOverlay(text=branding["cta_text"], duration_seconds=4.0, position="bottom_center"))
 
     if has_editor_timeline:
+        for layer in editor_timeline.get("assetLayers", []):
+            if not isinstance(layer, dict) or not layer.get("assetId"):
+                continue
+            asset_key, render_kind = await _editor_media_key(
+                session, production, str(layer["assetId"]), kind="image"
+            )
+            full_frame = render_kind == "full_frame"
+            duration_seconds = max(0.05, min(600.0, float(layer.get("duration", 3.0) or 3.0)))
+            manifest.overlays.append(ImageOverlay(
+                asset_id=str(layer["assetId"]),
+                s3_key=asset_key,
+                position="center" if full_frame else str(layer.get("position", "bottom_right")),
+                opacity=max(0.0, min(1.0, float(layer.get("opacity", 1.0) or 0.0))),
+                start_seconds=max(0.0, float(layer.get("start", 0.0) or 0.0)),
+                duration_seconds=duration_seconds,
+                scale="full" if full_frame else str(layer.get("size", "md")),
+                z_index=5 if full_frame else 20,
+                fit="cover" if full_frame else "contain",
+                text=(str(layer.get("text"))[:120] if layer.get("text") else None),
+            ))
+
         for layer in editor_timeline.get("textLayers", []):
             if not isinstance(layer, dict):
                 continue
@@ -473,16 +793,22 @@ async def assemble_manifest_from_tasks(session: AsyncSession, production: Produc
             if not text:
                 continue
             style = layer.get("style")
-            position = "center" if style == "title" else "top_center" if style == "label" else "bottom_center"
+            position = layer.get("position") or (
+                "center" if style == "title" else "top_center" if style == "label" else "bottom_center"
+            )
             start_seconds = max(0.0, float(layer.get("start", 0.0) or 0.0))
             duration_seconds = max(0.05, min(600.0, float(layer.get("duration", 3.0) or 3.0)))
             manifest.text_overlays.append(TextOverlay(
-                text=text, duration_seconds=duration_seconds, position=position, start_seconds=start_seconds,
+                text=text, duration_seconds=duration_seconds, position=position,
+                start_seconds=start_seconds, size=layer.get("size") or "md",
             ))
 
     logger.info(
-        "render_manifest_assembled", production_id=production.id, video_tracks=len(manifest.video_tracks),
+        "render_manifest_assembled", production_id=production.id,
+        purpose=render_purpose, truncated=manifest.truncated,
+        video_tracks=len(manifest.video_tracks),
         voice_segments=len(manifest.voice_segments), has_captions=manifest.caption_track is not None,
+        audio_tracks=len(manifest.audio_tracks),
         overlays=len(manifest.overlays), text_overlays=len(manifest.text_overlays),
     )
     return manifest

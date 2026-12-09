@@ -72,6 +72,9 @@ class Settings(BaseSettings):
     max_prompt_length: int = 5000
     max_video_duration_seconds: int = 60
     max_upload_bytes: int = 200 * 1024 * 1024
+    # Editor overlay images are decoded by FFmpeg on the render host; keep them
+    # far below the general upload ceiling so one project cannot pin a worker.
+    editor_image_max_bytes: int = 8 * 1024 * 1024
     rate_limit_per_minute: int = 30
     rate_limit_burst: int = 10
     rate_limit_per_ip_per_minute: int = 120
@@ -125,6 +128,12 @@ class Settings(BaseSettings):
     max_characters_per_project: int = 12
     movie_assembly_max_seconds: int = 900
 
+    # Editor preview renders (docs/EDITOR_AND_ASSET_LIBRARY_PLAN.md 6.7).
+    # Previews are intentionally short and low-resolution; they never touch the
+    # project master, status, or credits.
+    preview_render_max_seconds: int = 30
+    preview_render_resolution: str = "420p"
+
     # Content moderation
     moderation_enabled: bool = True
     moderation_blocklist_path: str | None = None
@@ -146,6 +155,11 @@ class Settings(BaseSettings):
     # Scheduler
     stuck_generation_minutes: int = 30
     reconciliation_interval_seconds: int = 300
+    unresolved_cancellation_review_minutes: int = 30
+    # Refund a cancellation only after a lost submission queue job has been
+    # given time to run. The sweep also enforces the submission-claim lease as
+    # a hard minimum, even if this value is misconfigured lower.
+    unsubmitted_cancellation_expiry_minutes: int = 60
 
     # --- V2: AI Director (app/orchestration/planner.py) ---
     # Uses OpenAI API structured function calling to create a validated
@@ -154,8 +168,28 @@ class Settings(BaseSettings):
     # the configured generation provider (fal/WAN/etc.).
     llm_provider: str = "openai"
     openai_api_key: str = ""
+    # Any OpenAI-compatible endpoint (OpenRouter, self-hosted, ...). Empty means
+    # the provider default. Modelled explicitly because the OpenAI SDK only
+    # reads the raw env var, which silently sent host-side runs to api.openai.com.
+    openai_base_url: str = ""
     director_model: str = "gpt-4.1-mini"
     director_max_tokens: int = 4000
+    # POST /projects/{id}/plan blocks the storyboard screen, so the Director
+    # gets a hard ceiling instead of hanging on a throttled/queued provider.
+    director_timeout_seconds: float = 90.0
+    director_max_retries: int = 1
+    # Free OpenRouter tiers are queued and occasionally reject a request
+    # outright. Each entry is tried in order, only after the previous model
+    # failed for a transient/format reason — see planner.director_model_chain.
+    # Keep this list free-tier only; selecting a paid model is a deliberate
+    # configuration decision, not an automatic fallback.
+    director_fallback_models: list[str] = []
+    # Background planning (POST /projects/{id}/plan-jobs). A queued/running
+    # job whose row has not been updated for this long is treated as dead and
+    # reported as failed — see services/planning.py::_is_stale. Keep it above
+    # the worst-case Director chain (chain length x timeout) plus overhead.
+    planning_job_stale_seconds: int = 300
+    planning_job_max_attempts: int = 2
 
     # --- V2: Modal self-hosted Wan provider (app/services/providers/modal/) ---
     # All required (no default) once GENERATION_PROVIDER-per-model="modal"

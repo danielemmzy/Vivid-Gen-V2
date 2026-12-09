@@ -20,9 +20,9 @@ def build_arguments(
     model_id: str, generation_type: str, *, prompt: str | None = None, input_url: str | None = None,
     secondary_input_url: str | None = None, duration_seconds: int | None = None, resolution: str | None = None,
     aspect_ratio: str | None = None, num_images: int = 1, target_language: str | None = None,
-    voice_id: str | None = None,
+    voice_id: str | None = None, model_override: dict[str, Any] | None = None,
 ) -> tuple[str, dict[str, Any]]:
-    model = get_model(model_id)
+    model = model_override or get_model(model_id)
     if model["type"] != generation_type:
         raise InvalidGenerationParamsError(
             f"Model {model_id} does not support {generation_type}",

@@ -37,7 +37,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProductionBudgetLedgerType, ProductionBudgetStatus
-from app.core.exceptions import InsufficientProductionBudgetError, ProductionBudgetNotFoundError
+from app.core.exceptions import InsufficientProductionBudgetError, InvalidGenerationParamsError, ProductionBudgetNotFoundError
 from app.core.logging import get_logger
 from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
 from app.services.credits.service import CreditService
@@ -54,6 +54,15 @@ class ProductionBudgetService:
         return (
             await self.session.execute(select(ProductionBudget).where(ProductionBudget.production_id == production_id))
         ).scalar_one_or_none()
+
+    async def _get_for_production_for_update(self, production_id: str) -> ProductionBudget | None:
+        stmt = (
+            select(ProductionBudget)
+            .where(ProductionBudget.production_id == production_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def _append_ledger(
         self, budget: ProductionBudget, *, type_: str, amount: int,
@@ -94,9 +103,21 @@ class ProductionBudgetService:
         return budget
 
     async def reserve(self, production_id: str) -> ProductionBudget:
-        budget = await self.get_for_production(production_id)
+        # Serialize start requests on the existing budget row. A replay after
+        # the first commit returns the already-reserved budget without adding
+        # a second reserve checkpoint; the database row lock, rather than a
+        # pre-check in either route, closes the concurrent-start race.
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             raise ProductionBudgetNotFoundError("No budget estimate exists for this production", details={"production_id": production_id})
+
+        if budget.status in (ProductionBudgetStatus.RESERVED, ProductionBudgetStatus.EXECUTING):
+            return budget
+        if budget.status != ProductionBudgetStatus.ESTIMATED:
+            raise InvalidGenerationParamsError(
+                "This production budget is no longer available to reserve",
+                details={"production_id": production_id, "budget_status": budget.status},
+            )
 
         balance = await self.credits.balance(budget.user_id)
         if balance < budget.estimated_credits:
@@ -114,7 +135,10 @@ class ProductionBudgetService:
     async def record_charge(self, production_id: str | None, *, generation_id: str, amount: int) -> None:
         if not production_id or amount == 0:
             return
-        budget = await self.get_for_production(production_id)
+        # Serialize counter changes for all generations in this production;
+        # locking only the Generation row still allows two different shots to
+        # overwrite each other's aggregate budget update.
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             return  # a standalone generation somehow carried a production_id with no budget row — log-worthy but not fatal
         existing = await self.session.execute(select(ProductionBudgetLedger.id).where(
@@ -129,12 +153,11 @@ class ProductionBudgetService:
         if budget.status == ProductionBudgetStatus.RESERVED:
             budget.status = ProductionBudgetStatus.EXECUTING
         await self._append_ledger(budget, type_=ProductionBudgetLedgerType.CHARGE, amount=amount, reference_type="generation", reference_id=generation_id)
-        await self.session.commit()
 
     async def record_refund(self, production_id: str | None, *, generation_id: str, amount: int) -> None:
         if not production_id or amount == 0:
             return
-        budget = await self.get_for_production(production_id)
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             return
         existing = await self.session.execute(select(ProductionBudgetLedger.id).where(
@@ -147,7 +170,33 @@ class ProductionBudgetService:
             return
         budget.refunded_credits += amount
         await self._append_ledger(budget, type_=ProductionBudgetLedgerType.REFUND, amount=amount, reference_type="generation", reference_id=generation_id)
-        await self.session.commit()
+
+    async def record_settlement_refund(
+        self, production_id: str, *, case_id: str, generation_id: str, amount: int,
+    ) -> None:
+        """Mirror a case-linked credit reversal in the production budget ledger."""
+        if amount <= 0:
+            return
+        budget = await self._get_for_production_for_update(production_id)
+        if not budget:
+            raise ProductionBudgetNotFoundError(
+                "No budget exists for the production settlement", details={"production_id": production_id},
+            )
+        from hashlib import sha256
+        reference_id = sha256(f"{case_id}:{generation_id}".encode()).hexdigest()
+        existing = await self.session.execute(select(ProductionBudgetLedger.id).where(
+            ProductionBudgetLedger.production_id == production_id,
+            ProductionBudgetLedger.type == ProductionBudgetLedgerType.REFUND,
+            ProductionBudgetLedger.reference_type == "production_settlement",
+            ProductionBudgetLedger.reference_id == reference_id,
+        ).limit(1))
+        if existing.scalar_one_or_none():
+            return
+        budget.refunded_credits += amount
+        await self._append_ledger(
+            budget, type_=ProductionBudgetLedgerType.REFUND, amount=amount,
+            reference_type="production_settlement", reference_id=reference_id,
+        )
 
     async def _release_unused_reservation(self, budget: ProductionBudget) -> int:
         already_released_result = await self.session.execute(
@@ -163,7 +212,7 @@ class ProductionBudgetService:
         return unused
 
     async def reconcile_on_completion(self, production_id: str) -> None:
-        budget = await self.get_for_production(production_id)
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             return
         released = await self._release_unused_reservation(budget)
@@ -181,7 +230,7 @@ class ProductionBudgetService:
         `record_refund` above with the real amount). This just closes
         out the budget's own status so it doesn't sit at RESERVED/
         EXECUTING forever."""
-        budget = await self.get_for_production(production_id)
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             return
         released = await self._release_unused_reservation(budget)
@@ -196,9 +245,19 @@ class ProductionBudgetService:
         second movement of the user's balance. Each actual retry still gets
         its own row-locked balance reservation in GenerationService.create.
         """
-        budget = await self.get_for_production(production_id)
+        budget = await self._get_for_production_for_update(production_id)
         if not budget:
             raise ProductionBudgetNotFoundError("No budget exists for this production", details={"production_id": production_id})
+        if budget.status == ProductionBudgetStatus.EXECUTING:
+            # A concurrent/replayed resume already reopened this budget and
+            # committed its retry allowance. The caller can safely continue
+            # task recovery without adding the same estimate again.
+            return budget
+        if budget.status not in (ProductionBudgetStatus.FAILED, ProductionBudgetStatus.REFUNDED):
+            raise InvalidGenerationParamsError(
+                "This production budget is not in a resumable state",
+                details={"production_id": production_id, "budget_status": budget.status},
+            )
         additional = max(0, int(additional_estimated_credits))
         balance = await self.credits.balance(budget.user_id)
         if balance < additional:

@@ -13,16 +13,104 @@ from uuid import uuid4
 
 import boto3
 from botocore.config import Config
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    NoCredentialsError,
+)
+from botocore.exceptions import (
+    ConnectionError as BotoConnectionError,
+)
 from botocore.signers import CloudFrontSigner
 
-from app.core.exceptions import VividGenError
-
 from app.core.config import settings
+from app.core.exceptions import (
+    AssetFileMissingError,
+    StorageAccessDeniedError,
+    StorageUnavailableError,
+    VividGenError,
+)
 
 _client = boto3.client(
     "s3", region_name=settings.aws_region, aws_access_key_id=settings.aws_access_key_id,
     aws_secret_access_key=settings.aws_secret_access_key, config=Config(signature_version="s3v4"),
 )
+
+# S3 answers "you may not look" and "there is nothing there" with different
+# codes; conflating them is what made a dead credential surface as
+# "media not found" / "scene not ready to render". Classify once, here.
+_MISSING_CODES = frozenset({"NoSuchKey", "NoSuchBucket", "404", "NotFound"})
+_DENIED_CODES = frozenset({
+    "AccessDenied",
+    "403",
+    "AllAccessDisabled",
+    "ExpiredToken",
+    "InvalidAccessKeyId",
+    "InvalidToken",
+    "RequestTimeTooSkewed",
+    "SignatureDoesNotMatch",
+    "TokenRefreshRequired",
+})
+
+
+def _client_error(exc: BaseException) -> ClientError | None:
+    """Find the ClientError behind boto3 helpers that wrap it.
+
+    `upload_file`/`download_file` raise `S3UploadFailedError`/`S3DownloadFailedError`
+    with the original ClientError chained, so classification has to unwrap.
+    """
+    seen: set[int] = set()
+    current: BaseException | None = exc
+    while current is not None and id(current) not in seen:
+        if isinstance(current, ClientError):
+            return current
+        seen.add(id(current))
+        current = current.__cause__ or current.__context__
+    return None
+
+
+def _error_code(exc: BaseException) -> str:
+    client_error = _client_error(exc)
+    if client_error is None:
+        return ""
+    return str(client_error.response.get("Error", {}).get("Code", ""))
+
+
+def raise_for_storage_error(exc: BaseException, *, key: str, action: str) -> None:
+    """Translate a boto3 failure into an actionable, classifiable domain error.
+
+    `action` is the user-facing verb ("read", "write", "delete") and never
+    includes the storage key in the message, so no object path leaks into job
+    error strings or API responses.
+    """
+    if _client_error(exc) is None and not isinstance(exc, (BotoCoreError, ClientError, OSError)):
+        raise exc
+    code = _error_code(exc)
+    if code in _MISSING_CODES:
+        raise AssetFileMissingError(
+            f"This media file is no longer available in object storage ({action}).",
+            details={"reason": "missing_object", "action": action, "key": key},
+        ) from exc
+    if code in _DENIED_CODES:
+        raise StorageAccessDeniedError(
+            "Object storage denied access to this media. Check the storage "
+            "credentials, bucket policy, and object prefix permissions.",
+            details={"reason": "access_denied", "action": action, "key": key, "s3_error": code},
+        ) from exc
+    if isinstance(exc, NoCredentialsError) or (
+        isinstance(exc, BotoConnectionError) and not isinstance(exc, ClientError)
+    ):
+        raise StorageUnavailableError(
+            "Object storage is unreachable or unconfigured. Check the storage "
+            "credentials and endpoint configuration.",
+            details={"reason": "storage_unavailable", "action": action, "key": key},
+        ) from exc
+    if code:
+        raise StorageUnavailableError(
+            f"Object storage failed while trying to {action} this media (S3 {code}).",
+            details={"reason": "storage_error", "action": action, "key": key, "s3_error": code},
+        ) from exc
+    raise exc
 
 _cloudfront_signer: CloudFrontSigner | None = None
 
@@ -55,9 +143,9 @@ def _get_cloudfront_signer() -> CloudFrontSigner:
     return _cloudfront_signer
 
 
-def presign_upload(content_type: str, extension: str, purpose: str) -> tuple[str, str]:
+def presign_upload(content_type: str, extension: str, purpose: str, *, object_key: str | None = None) -> tuple[str, str]:
     safe_ext = extension.strip(".").lower()[:10]
-    key = f"{settings.s3_input_prefix}/{purpose}/{uuid4().hex}.{safe_ext}"
+    key = object_key or f"{settings.s3_input_prefix}/{purpose}/{uuid4().hex}.{safe_ext}"
     url = _client.generate_presigned_url(
         "put_object",
         Params={"Bucket": settings.aws_s3_bucket_name, "Key": key, "ContentType": content_type},
@@ -103,15 +191,70 @@ def _presign_uncached(key: str, expires: int) -> str:
 
 
 def object_exists(key: str) -> bool:
+    """Whether the object exists.
+
+    A permission failure is *not* "missing": it raises
+    `StorageAccessDeniedError` so callers cannot report a credential or bucket
+    policy problem as a missing file.
+    """
     try:
         _client.head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
         return True
-    except Exception:  # noqa: BLE001 - boto3 raises a botocore ClientError subclass
-        return False
+    except Exception as exc:  # noqa: BLE001 - boto3 raises many transport/API types
+        if _error_code(exc) in _MISSING_CODES:
+            return False
+        raise_for_storage_error(exc, key=key, action="read")
+        return False  # pragma: no cover - raise_for_storage_error always raises here
+
+
+def object_size(key: str) -> int | None:
+    """Size in bytes, or None when the object is missing/unreadable.
+
+    Used by `POST /projects/{id}/assets` to enforce `max_upload_bytes` before
+    a user-uploaded music bed can be referenced by the editor. A permission
+    failure raises rather than reporting "no size", for the same reason as
+    `object_exists`.
+    """
+    try:
+        head = _client.head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+    except Exception as exc:  # noqa: BLE001 - see object_exists
+        if _error_code(exc) in _MISSING_CODES:
+            return None
+        raise_for_storage_error(exc, key=key, action="read")
+        return None  # pragma: no cover
+    size = head.get("ContentLength")
+    return int(size) if size is not None else None
+
+
+def object_prefix(key: str, *, bytes_to_read: int = 64) -> bytes | None:
+    """Read a bounded prefix for format validation without downloading media."""
+    if bytes_to_read < 1 or bytes_to_read > 4096:
+        raise ValueError("bytes_to_read must be between 1 and 4096")
+    try:
+        response = _client.get_object(
+            Bucket=settings.aws_s3_bucket_name,
+            Key=key,
+            Range=f"bytes=0-{bytes_to_read - 1}",
+        )
+    except Exception as exc:  # noqa: BLE001 - see object_exists
+        if _error_code(exc) in _MISSING_CODES:
+            return None
+        raise_for_storage_error(exc, key=key, action="read")
+        return None  # pragma: no cover
+    body = response.get("Body")
+    if body is None:
+        return None
+    try:
+        return body.read(bytes_to_read)
+    finally:
+        body.close()
 
 
 def upload_bytes(key: str, data: bytes, content_type: str) -> None:
-    _client.put_object(Bucket=settings.aws_s3_bucket_name, Key=key, Body=data, ContentType=content_type)
+    try:
+        _client.put_object(Bucket=settings.aws_s3_bucket_name, Key=key, Body=data, ContentType=content_type)
+    except Exception as exc:  # noqa: BLE001 - see object_exists
+        raise_for_storage_error(exc, key=key, action="write")
 
 
 class DownloadTooLargeError(VividGenError):
@@ -132,18 +275,29 @@ def download_to_path(key: str, local_path: str) -> None:
     the one place every workflow that processes an uploaded/referenced
     file already goes through — rather than silently processing
     something arbitrarily large."""
-    head = _client.head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
-    size = head.get("ContentLength", 0)
+    head = object_size(key)
+    if head is None:
+        raise AssetFileMissingError(
+            "This media file is no longer available in object storage (read).",
+            details={"reason": "missing_object", "action": "read", "key": key},
+        )
+    size = head
     if size > settings.max_upload_bytes:
         raise DownloadTooLargeError(
             f"This file is too large to process ({size} bytes, limit is {settings.max_upload_bytes})",
             details={"key": key, "size": size, "limit": settings.max_upload_bytes},
         )
-    _client.download_file(settings.aws_s3_bucket_name, key, local_path)
+    try:
+        _client.download_file(settings.aws_s3_bucket_name, key, local_path)
+    except Exception as exc:  # noqa: BLE001 - boto3 raises many transport/API types
+        raise_for_storage_error(exc, key=key, action="read")
 
 
 def upload_from_path(local_path: str, key: str, content_type: str) -> None:
-    _client.upload_file(local_path, settings.aws_s3_bucket_name, key, ExtraArgs={"ContentType": content_type})
+    try:
+        _client.upload_file(local_path, settings.aws_s3_bucket_name, key, ExtraArgs={"ContentType": content_type})
+    except Exception as exc:  # noqa: BLE001 - see object_exists
+        raise_for_storage_error(exc, key=key, action="write")
 
 
 def delete_object(key: str) -> None:
@@ -156,7 +310,11 @@ def delete_object(key: str) -> None:
     allowed_prefixes = (
         f"{settings.s3_input_prefix}/",
         f"{settings.s3_output_prefix}/",
+        "previews/",
     )
     if not key.startswith(allowed_prefixes):
         raise VividGenError("Object key is outside the V2 storage prefixes", details={"key": key})
-    _client.delete_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+    try:
+        _client.delete_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+    except Exception as exc:  # noqa: BLE001 - see object_exists
+        raise_for_storage_error(exc, key=key, action="delete")

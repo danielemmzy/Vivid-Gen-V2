@@ -11,7 +11,11 @@ class GenerationStatus(StrEnum):
     COMPLETED = "completed"
     FAILED = "failed"
     REFUNDED = "refunded"
-    CANCELLED = "cancelled"             # user-initiated; refunds like FAILED but not a provider/system error
+    # T06: the user asked to stop, but no authoritative provider outcome has
+    # arrived yet. A request is not proof the provider stopped, so the
+    # reservation stays held until a confirmed outcome settles it.
+    CANCELLATION_REQUESTED = "cancellation_requested"
+    CANCELLED = "cancelled"             # provider-confirmed stop, or settled before submission
 
     @property
     def is_terminal(self) -> bool:
@@ -173,6 +177,21 @@ class ProductionPlanStatus(StrEnum):
     AWAITING_APPROVAL = "awaiting_approval"
     APPROVED = "approved"
     SUPERSEDED = "superseded"  # an edited re-plan replaced this version
+
+
+class PlanningJobStatus(StrEnum):
+    """Durable lifecycle of one background Director run.
+
+    `POST /projects/{id}/plan-jobs` records the job and enqueues it, the ARQ
+    job function (`jobs/planning.py`) moves it queued -> running ->
+    succeeded/failed. The record exists so a status poll can answer even if
+    the worker restarted mid-run, and so a double-click can reuse the job
+    already in flight instead of paying for a second plan.
+    """
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
 
 
 class ProductionBudgetStatus(StrEnum):

@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;700&amp;family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"on-secondary-fixed":"#001f26","error":"#ffb4ab","surface-container-highest":"#353437","on-secondary-container":"#00424e","tertiary":"#4edea3","on-primary-fixed":"#410007","on-secondary-fixed-variant":"#004e5c","surface-tint":"#ffb3b1","inverse-surface":"#e5e1e4","surface-container-high":"#2a2a2c","outline":"#ab8987","secondary-fixed-dim":"#4cd7f6","secondary":"#4cd7f6","primary-fixed":"#ffdad8","primary":"#ffb3b1","surface-dim":"#131315","surface-container-low":"#1c1b1d","on-surface":"#e5e1e4","on-primary-fixed-variant":"#92001c","error-container":"#93000a","on-error-container":"#ffdad6","outline-variant":"#5b403f","on-tertiary":"#003824","surface-container-lowest":"#0e0e10","on-tertiary-fixed-variant":"#005236","surface-container":"#201f21","on-tertiary-container":"#00311f","on-background":"#e5e1e4","on-primary":"#680011","surface-variant":"#353437","tertiary-fixed":"#6ffbbe","inverse-on-surface":"#313032","secondary-fixed":"#acedff","background":"#131315","secondary-container":"#03b5d3","on-secondary":"#003640","on-primary-container":"#5b000e","primary-container":"#ff535b","primary-fixed-dim":"#ffb3b1","surface":"#131315","inverse-primary":"#bb152c","on-error":"#690005","surface-bright":"#39393b","on-surface-variant":"#e4bebc","tertiary-container":"#00a572","tertiary-fixed-dim":"#4edea3","on-tertiary-fixed":"#002113"},"borderRadius":{"DEFAULT":"0.125rem","lg":"0.25rem","xl":"0.5rem","full":"0.75rem"},"spacing":{"margin-tablet":"1.5rem","gutter":"1rem","space-xs":"0.25rem","space-lg":"1.25rem","space-sm":"0.5rem","space-md":"0.75rem","margin-desktop":"2rem","margin":"1rem","gutter-desktop":"1.5rem","space-xl":"2rem"},"fontFamily":{"display-lg":["Bricolage Grotesque"],"body-lg":["Plus Jakarta Sans"],"headline-lg":["Bricolage Grotesque"],"title-md":["Plus Jakarta Sans"],"body-md":["Plus Jakarta Sans"],"body-sm":["Plus Jakarta Sans"],"label-mono-xs":["JetBrains Mono"],"label-mono-md":["JetBrains Mono"],"label-mono-lg":["JetBrains Mono"],"display-lg-mobile":["Bricolage Grotesque"],"headline-sm":["Bricolage Grotesque"]},"fontSize":{"display-lg":["40px",{"lineHeight":"48px","letterSpacing":"-0.03em","fontWeight":"700"}],"body-lg":["15px",{"lineHeight":"22px","letterSpacing":"0em","fontWeight":"400"}],"headline-lg":["28px",{"lineHeight":"36px","letterSpacing":"-0.02em","fontWeight":"600"}],"title-md":["16px",{"lineHeight":"24px","letterSpacing":"-0.01em","fontWeight":"600"}],"body-md":["13px",{"lineHeight":"18px","letterSpacing":"0em","fontWeight":"400"}],"body-sm":["12px",{"lineHeight":"16px","letterSpacing":"0.01em","fontWeight":"400"}],"label-mono-xs":["10px",{"lineHeight":"14px","letterSpacing":"0.04em","fontWeight":"600"}],"label-mono-md":["12px",{"lineHeight":"16px","letterSpacing":"0em","fontWeight":"500"}],"label-mono-lg":["14px",{"lineHeight":"20px","letterSpacing":"-0.01em","fontWeight":"500"}],"display-lg-mobile":["28px",{"lineHeight":"34px","letterSpacing":"-0.02em","fontWeight":"700"}],"headline-sm":["20px",{"lineHeight":"28px","letterSpacing":"-0.015em","fontWeight":"600"}]}}}}</script></head><body class="bg-background font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-screen w-72 bg-surface-container-lowest z-50 flex flex-col justify-between shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col flex-1 min-h-0"><div class="h-16 px-space-lg flex items-center justify-between bg-surface-container-lowest"><div class="flex items-center gap-space-sm"><div class="w-7 h-7 rounded-lg bg-primary-container flex items-center justify-center shadow-[0_0_12px_rgba(255,83,91,0.45)]"><span class="material-symbols-outlined text-on-primary-container text-[18px]">flare</span></div><div class="flex flex-col"><span class="font-headline-sm text-title-md text-on-surface leading-tight">Vivid Gen</span><span class="font-label-mono-xs text-label-mono-xs text-primary font-semibold tracking-wider uppercase">V2 STUDIO</span></div></div><div class="flex items-center gap-1 bg-surface-container-high px-space-xs py-0.5 rounded-DEFAULT"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span><span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase">LIVE</span></div></div><div class="flex-1 overflow-y-auto px-space-md py-space-sm space-y-space-md"><div class="space-y-space-xs"><div class="px-space-sm py-1 font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Financial Operations</div><nav class="flex flex-col space-y-0.5" data-active-classes="bg-primary-container text-on-primary-container font-semibold shadow-[0_0_12px_rgba(255,83,91,0.25)]"><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="credits-and-ledger" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span class="font-body-md text-body-md">Credits &amp; Ledger</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="usage-and-metering" href="#"><span class="material-symbols-outlined text-[18px]">data_usage</span><span class="font-body-md text-body-md">Usage &amp; Metering</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="provider-cost-reconciliation" href="#"><span class="material-symbols-outlined text-[18px]">sync_alt</span><span class="font-body-md text-body-md">Provider Cost Reconciliation</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="credit-packs-and-invoicing" href="#"><span class="material-symbols-outlined text-[18px]">receipt_long</span><span class="font-body-md text-body-md">Credit Packs &amp; Invoicing</span></a></nav></div><div class="space-y-space-xs"><div class="px-space-sm py-1 font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Studio Production</div><nav class="flex flex-col space-y-0.5" data-active-classes="bg-primary-container text-on-primary-container font-semibold shadow-[0_0_12px_rgba(255,83,91,0.25)]"><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">speed</span><span class="font-body-md text-body-md">Dashboard</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="ai-director-projects" href="#"><span class="material-symbols-outlined text-[18px]">movie</span><span class="font-body-md text-body-md">AI Director / Projects</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="generations-library" href="#"><span class="material-symbols-outlined text-[18px]">photo_library</span><span class="font-body-md text-body-md">Generations Library</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="brand-kits" href="#"><span class="material-symbols-outlined text-[18px]">palette</span><span class="font-body-md text-body-md">Brand Kits</span></a></nav></div><div class="space-y-space-xs"><div class="px-space-sm py-1 font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Administration</div><nav class="flex flex-col space-y-0.5" data-active-classes="bg-primary-container text-on-primary-container font-semibold shadow-[0_0_12px_rgba(255,83,91,0.25)]"><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="user-entitlements" href="#"><span class="material-symbols-outlined text-[18px]">admin_panel_settings</span><span class="font-body-md text-body-md">User Entitlements</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="audit-and-flagged" href="#"><span class="material-symbols-outlined text-[18px]">fact_check</span><span class="font-body-md text-body-md">Audit &amp; Flagged</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-xs rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors" data-path="system-health" href="#"><span class="material-symbols-outlined text-[18px]">monitoring</span><span class="font-body-md text-body-md">System Health</span></a></nav></div></div></div><div class="p-space-md bg-surface-container-low/70 space-y-space-md"><div class="bg-surface-container-lowest p-space-sm rounded-lg space-y-space-xs"><div class="flex items-center justify-between font-label-mono-xs text-label-mono-xs text-on-surface-variant"><span>GPU / STORAGE ALLOC</span><span class="text-secondary font-semibold">78.4%</span></div><div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden"><div class="h-full bg-secondary rounded-full w-[78.4%]"></div></div><div class="flex justify-between items-center text-[10px] text-on-surface-variant font-label-mono-xs"><span>1.56 TB of 2.0 TB</span><span>12 Gbps IO</span></div></div><div class="pt-space-xs flex items-center justify-between"><div class="flex items-center gap-space-sm min-w-0"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="min-w-0 flex flex-col"><div class="flex items-center gap-1"><span class="font-body-sm text-body-sm text-on-surface font-semibold truncate">OpEngine Lead</span><span class="material-symbols-outlined text-tertiary text-[14px]">verified</span></div><a class="font-label-mono-xs text-[10px] text-secondary hover:underline flex items-center gap-0.5 truncate" href="#">Polar Customer Portal<span class="material-symbols-outlined text-[10px]">north_east</span></a></div></div><button class="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors" type="button"><span class="material-symbols-outlined text-[16px]">more_vert</span></button></div></div></aside><div class="pl-72"><header class="fixed top-0 left-72 right-0 h-16 bg-surface-container-lowest/80 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.04)] z-40 flex items-center justify-between px-space-lg"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-body-sm text-body-sm text-on-surface-variant"><span class="hover:text-on-surface transition-colors cursor-pointer">Workspace</span><span class="material-symbols-outlined text-[14px]">chevron_right</span><span class="font-semibold text-on-surface">Billing &amp; Financial Operations</span></div><div class="h-4 w-[1px] bg-surface-container-highest"></div><div class="flex items-center gap-1.5 px-space-sm py-0.5 rounded-DEFAULT bg-surface-container-high"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span><span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Production Core</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs px-space-sm py-1 rounded-DEFAULT bg-surface-container-high"><span class="material-symbols-outlined text-secondary text-[16px]">toll</span><span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold tabular-nums">14,850 cr</span><span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant tabular-nums">≈ $148.50 USD</span></div><button class="flex items-center gap-1.5 px-space-md py-1.5 rounded-DEFAULT bg-primary-container hover:bg-primary text-on-primary-container hover:text-on-primary font-body-sm text-body-sm font-semibold transition-all shadow-[0_0_12px_rgba(255,83,91,0.25)]" type="button"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><button class="w-8 h-8 rounded-DEFAULT bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">bolt</span></button><button class="relative w-8 h-8 rounded-DEFAULT bg-surface-container-high flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">notifications</span><span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-primary"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 w-full bg-surface min-h-screen"><div class="flex flex-col w-full p-space-md lg:p-space-xl space-y-space-lg text-on-surface">
+<!-- TOP CONTEXT BANNER & OPERATIONAL HEADERS -->
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-space-md pb-space-xs">
+<div class="space-y-space-xs">
+<div class="flex items-center gap-space-xs font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">
+<span>Workspace</span>
+<span>/</span>
+<span>Financial Operations</span>
+<span>/</span>
+<span class="text-primary font-semibold">Usage &amp; Metering</span>
+</div>
+<div class="flex items-baseline gap-space-md flex-wrap">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Usage &amp; Compute Metering</h1>
+<div class="flex items-center gap-1.5 px-space-sm py-0.5 rounded-DEFAULT bg-surface-container-high font-label-mono-xs text-label-mono-xs text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span>CYCLE: NOV 1 – NOV 30, 2026 (5 DAYS REMAINING)</span>
+</div>
+<div class="flex items-center gap-1.5 px-space-sm py-0.5 rounded-DEFAULT bg-surface-container-high font-label-mono-xs text-label-mono-xs text-secondary">
+<span class="material-symbols-outlined text-[12px]">autorenew</span>
+<span>AUTO-RENEWS DEC 1</span>
+</div>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="flex items-center gap-1.5 px-space-md py-2 rounded-DEFAULT bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-body-sm text-body-sm font-semibold transition-colors shadow-sm" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">download</span>
+<span>Usage Report (CSV)</span>
+</button>
+<button class="flex items-center gap-1.5 px-space-md py-2 rounded-DEFAULT bg-primary hover:bg-primary-container text-on-primary-fixed hover:text-on-primary font-body-sm text-body-sm font-semibold transition-all shadow-[0_0_14px_rgba(255,83,91,0.25)]" id="toggleAlertsDrawer" type="button">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span>Threshold Alerts</span>
+</button>
+</div>
+</div>
+<!-- PRIMARY METRICS STRIP (4 High-Density Cards) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-space-md">
+<!-- Metric 1: Compute Consumed -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm flex flex-col justify-between relative overflow-hidden group hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between">
+<div class="space-y-0.5">
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Total Compute MTD</span>
+<div class="flex items-baseline gap-space-xs">
+<span class="font-label-mono-lg text-2xl font-bold tracking-tight text-on-surface">29,700</span>
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant">/ 48,000 cr</span>
+</div>
+</div>
+<div class="px-space-xs py-0.5 rounded-DEFAULT bg-tertiary-container/30 text-tertiary font-label-mono-xs text-label-mono-xs">
+          61.9%
+        </div>
+</div>
+<div class="space-y-space-xs mt-space-md">
+<!-- Progress Bar -->
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-secondary rounded-full" style="width: 61.9%;"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono-xs text-[11px]">
+<span class="flex items-center gap-1 text-tertiary">
+<span class="material-symbols-outlined text-[13px]">trending_up</span> Safe Runrate
+          </span>
+<span>18,300 cr left</span>
+</div>
+</div>
+<!-- Sparkline Background Decal -->
+<svg class="w-full h-7 mt-2 text-secondary/30" fill="none" viewbox="0 0 160 28">
+<path d="M0 22L20 18L40 24L60 14L80 16L100 8L120 12L140 4L160 6" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path>
+</svg>
+</div>
+<!-- Metric 2: GPU Inference Hours -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm flex flex-col justify-between group hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between">
+<div class="space-y-0.5">
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">GPU Inference Time</span>
+<div class="flex items-baseline gap-space-xs">
+<span class="font-label-mono-lg text-2xl font-bold tracking-tight text-on-surface">142.8</span>
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant">hours MTD</span>
+</div>
+</div>
+<div class="w-7 h-7 rounded-DEFAULT bg-surface-container-high flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[16px]">memory</span>
+</div>
+</div>
+<div class="space-y-1.5 mt-space-md">
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant truncate">Fal Hunyuan</span>
+<span class="text-on-surface font-semibold tabular-nums">62.4h (43.7%)</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant truncate">Modal Wan 2.1</span>
+<span class="text-on-surface font-semibold tabular-nums">48.2h (33.8%)</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant truncate">Flux Pro / SDXL</span>
+<span class="text-on-surface font-semibold tabular-nums">32.2h (22.5%)</span>
+</div>
+</div>
+</div>
+<!-- Metric 3: Cost Invoiced vs Budgeted -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm flex flex-col justify-between group hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between">
+<div class="space-y-0.5">
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Spend / Budgeted Cap</span>
+<div class="flex items-baseline gap-space-xs">
+<span class="font-label-mono-lg text-2xl font-bold tracking-tight text-on-surface">$297.00</span>
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant">/ $480.00</span>
+</div>
+</div>
+<div class="w-7 h-7 rounded-DEFAULT bg-surface-container-high flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[16px]">payments</span>
+</div>
+</div>
+<div class="space-y-space-xs mt-space-md">
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden flex">
+<div class="h-full bg-primary-container" style="width: 61.9%;"></div>
+<div class="h-full bg-surface-container-high" style="width: 38.1%;"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant">USD HEADROOM</span>
+<span class="text-tertiary font-semibold tabular-nums">$183.00 USD</span>
+</div>
+</div>
+<div class="pt-2 font-label-mono-xs text-[11px] text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-tertiary">verified_user</span> Fixed rate @ $0.0100 / credit
+      </div>
+</div>
+<!-- Metric 4: Active In-Flight Compute -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm flex flex-col justify-between group hover:bg-surface-container transition-colors">
+<div class="flex items-start justify-between">
+<div class="space-y-0.5">
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Active In-Flight</span>
+<div class="flex items-baseline gap-space-xs">
+<span class="font-label-mono-lg text-2xl font-bold tracking-tight text-secondary">3</span>
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant">/ 5 concurrency</span>
+</div>
+</div>
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded-DEFAULT bg-secondary-container/20 text-secondary font-label-mono-xs text-label-mono-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-ping"></span>
+          ACTIVE
+        </div>
+</div>
+<div class="space-y-1.5 mt-space-md">
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant">Credits Locked:</span>
+<span class="text-on-surface font-semibold tabular-nums">800 cr in-flight</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant">Queue Delay:</span>
+<span class="text-tertiary font-semibold tabular-nums">0.00s (Instant Allocation)</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-[11px]">
+<span class="text-on-surface-variant">Cluster Zone:</span>
+<span class="text-on-surface font-semibold">us-east-va (H100 SXM5)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- USAGE BY ENGINE & MODEL FAMILY (INTERACTIVE BREAKDOWN PANEL) -->
+<div class="p-space-lg rounded-DEFAULT bg-surface-container-low shadow-sm space-y-space-md">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-sm pb-space-xs">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Compute Distribution by Model Family</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Real-time allocation across generative neural pipelines and compute engines</p>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container-high p-0.5 rounded-DEFAULT font-label-mono-xs text-label-mono-xs">
+<button class="px-space-sm py-1 rounded-DEFAULT bg-surface-container-highest text-on-surface font-semibold shadow-sm" type="button">Credit Volume</button>
+<button class="px-space-sm py-1 rounded-DEFAULT text-on-surface-variant hover:text-on-surface transition-colors" type="button">GPU Duration</button>
+<button class="px-space-sm py-1 rounded-DEFAULT text-on-surface-variant hover:text-on-surface transition-colors" type="button">USD Value</button>
+</div>
+</div>
+<!-- Visual Stacked Bar -->
+<div class="space-y-space-xs">
+<div class="w-full h-3 bg-surface-container-highest rounded-DEFAULT overflow-hidden flex gap-0.5 p-0.5">
+<div class="h-full bg-primary rounded-DEFAULT transition-all" style="width: 62%;" title="Video Models: 62%"></div>
+<div class="h-full bg-secondary rounded-DEFAULT transition-all" style="width: 24%;" title="Image Synthesis: 24%"></div>
+<div class="h-full bg-tertiary rounded-DEFAULT transition-all" style="width: 14%;" title="Voice &amp; Avatar: 14%"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-label-mono-xs text-[11px]">
+<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-primary"></span>Fal Hunyuan &amp; Modal Wan (62%)</span>
+<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-secondary"></span>Flux Pro &amp; SDXL (24%)</span>
+<span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-tertiary"></span>Omnihuman-1.5 &amp; Audio-Replace (14%)</span>
+</div>
+</div>
+<!-- 3 Bento Engine Detail Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-md pt-space-xs">
+<!-- Engine 1: Video Models -->
+<div class="p-space-md rounded-DEFAULT bg-surface-container space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<div class="w-2.5 h-2.5 rounded-full bg-primary"></div>
+<span class="font-title-md text-title-md text-on-surface font-semibold">Video Models</span>
+</div>
+<span class="font-label-mono-xs text-label-mono-xs px-1.5 py-0.5 rounded-DEFAULT bg-surface-container-high text-primary">62% TOTAL</span>
+</div>
+<div class="space-y-1">
+<div class="font-label-mono-lg text-xl font-bold text-on-surface">18,400 <span class="text-body-sm font-normal text-on-surface-variant">cr</span></div>
+<div class="text-on-surface-variant font-body-sm text-body-sm">Fal Hunyuan + Modal Wan 2.1</div>
+</div>
+<div class="pt-space-xs space-y-1 font-label-mono-xs text-[11px] text-on-surface-variant">
+<div class="flex justify-between"><span>Compute Time:</span><span class="text-on-surface tabular-nums">88.4 hrs</span></div>
+<div class="flex justify-between"><span>Generations:</span><span class="text-on-surface tabular-nums">312 renders</span></div>
+<div class="flex justify-between"><span>Base Rate:</span><span class="text-on-surface tabular-nums">48 - 80 cr/sec</span></div>
+</div>
+</div>
+<!-- Engine 2: Image Synthesis -->
+<div class="p-space-md rounded-DEFAULT bg-surface-container space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<div class="w-2.5 h-2.5 rounded-full bg-secondary"></div>
+<span class="font-title-md text-title-md text-on-surface font-semibold">Image Synthesis</span>
+</div>
+<span class="font-label-mono-xs text-label-mono-xs px-1.5 py-0.5 rounded-DEFAULT bg-surface-container-high text-secondary">24% TOTAL</span>
+</div>
+<div class="space-y-1">
+<div class="font-label-mono-lg text-xl font-bold text-on-surface">7,120 <span class="text-body-sm font-normal text-on-surface-variant">cr</span></div>
+<div class="text-on-surface-variant font-body-sm text-body-sm">Flux Pro + SDXL v1.0</div>
+</div>
+<div class="pt-space-xs space-y-1 font-label-mono-xs text-[11px] text-on-surface-variant">
+<div class="flex justify-between"><span>Compute Time:</span><span class="text-on-surface tabular-nums">32.2 hrs</span></div>
+<div class="flex justify-between"><span>Generations:</span><span class="text-on-surface tabular-nums">1,424 renders</span></div>
+<div class="flex justify-between"><span>Base Rate:</span><span class="text-on-surface tabular-nums">5 - 40 cr/image</span></div>
+</div>
+</div>
+<!-- Engine 3: Voice & Avatar -->
+<div class="p-space-md rounded-DEFAULT bg-surface-container space-y-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<div class="w-2.5 h-2.5 rounded-full bg-tertiary"></div>
+<span class="font-title-md text-title-md text-on-surface font-semibold">Voice &amp; Avatar</span>
+</div>
+<span class="font-label-mono-xs text-label-mono-xs px-1.5 py-0.5 rounded-DEFAULT bg-surface-container-high text-tertiary">14% TOTAL</span>
+</div>
+<div class="space-y-1">
+<div class="font-label-mono-lg text-xl font-bold text-on-surface">4,180 <span class="text-body-sm font-normal text-on-surface-variant">cr</span></div>
+<div class="text-on-surface-variant font-body-sm text-body-sm">Omnihuman-1.5 + Audio-Replace</div>
+</div>
+<div class="pt-space-xs space-y-1 font-label-mono-xs text-[11px] text-on-surface-variant">
+<div class="flex justify-between"><span>Compute Time:</span><span class="text-on-surface tabular-nums">22.2 hrs</span></div>
+<div class="flex justify-between"><span>Generations:</span><span class="text-on-surface tabular-nums">52 mins synched</span></div>
+<div class="flex justify-between"><span>Base Rate:</span><span class="text-on-surface tabular-nums">80 cr/min sync</span></div>
+</div>
+</div>
+</div>
+</div>
+<!-- MAIN OPERATIONAL WORKSPACE: GRANULAR METERING LOG + AUDIT DRAWER -->
+<div class="flex flex-col xl:flex-row gap-space-md items-start w-full">
+<!-- DATA TABLE PANEL (Flex 1) -->
+<div class="flex-1 w-full rounded-DEFAULT bg-surface-container-low shadow-sm overflow-hidden flex flex-col">
+<!-- Filter Bar & Search -->
+<div class="p-space-md bg-surface-container flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex flex-wrap items-center gap-space-xs">
+<!-- Model Filter -->
+<div class="relative">
+<select class="appearance-none bg-surface-container-highest text-on-surface font-label-mono-xs text-label-mono-xs pl-space-sm pr-7 py-1.5 rounded-DEFAULT focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+<option value="all">All Models (6)</option>
+<option value="fal-hunyuan">Fal Hunyuan</option>
+<option value="modal-wan">Modal Wan 2.1</option>
+<option value="flux-pro">Flux Pro</option>
+<option value="sdxl">SDXL v1.0</option>
+<option value="omnihuman">Omnihuman-1.5</option>
+</select>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant absolute right-2 top-2 pointer-events-none">expand_more</span>
+</div>
+<!-- Type Filter -->
+<div class="relative">
+<select class="appearance-none bg-surface-container-highest text-on-surface font-label-mono-xs text-label-mono-xs pl-space-sm pr-7 py-1.5 rounded-DEFAULT focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer">
+<option value="all">All Modalities</option>
+<option value="text-to-video">Text-to-Video</option>
+<option value="image-to-video">Image-to-Video</option>
+<option value="text-to-image">Text-to-Image</option>
+<option value="avatar-sync">Avatar Audio Sync</option>
+</select>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant absolute right-2 top-2 pointer-events-none">expand_more</span>
+</div>
+<!-- Time Range -->
+<div class="flex items-center bg-surface-container-highest rounded-DEFAULT p-0.5 font-label-mono-xs text-label-mono-xs">
+<button class="px-2 py-1 text-on-surface-variant hover:text-on-surface" type="button">24h</button>
+<button class="px-2 py-1 rounded-DEFAULT bg-surface-container text-on-surface font-semibold" type="button">7d</button>
+<button class="px-2 py-1 text-on-surface-variant hover:text-on-surface" type="button">30d</button>
+</div>
+</div>
+<!-- Search Bar -->
+<div class="relative flex items-center min-w-[220px]">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant absolute left-2.5 pointer-events-none">search</span>
+<input class="w-full bg-surface-container-highest text-on-surface placeholder:text-on-surface-variant/60 font-body-sm text-body-sm pl-8 pr-12 py-1.5 rounded-DEFAULT focus:outline-none focus:ring-1 focus:ring-primary" placeholder="Filter by Job ID, Hash..." type="text"/>
+<span class="absolute right-2 text-[10px] font-label-mono-xs text-on-surface-variant bg-surface-container-high px-1 py-0.5 rounded-DEFAULT">⌘K</span>
+</div>
+</div>
+<!-- Metering Table -->
+<div class="w-full overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-highest/60 text-on-surface-variant font-label-mono-xs text-label-mono-xs uppercase tracking-wider">
+<th class="py-2.5 px-space-md">Job ID &amp; Time</th>
+<th class="py-2.5 px-space-md">Pipeline / Target Model</th>
+<th class="py-2.5 px-space-md">Compute Seconds / Steps</th>
+<th class="py-2.5 px-space-md text-right">Credit Cost</th>
+<th class="py-2.5 px-space-md text-right">USD Equiv</th>
+<th class="py-2.5 px-space-md">Efficiency / Latency</th>
+<th class="py-2.5 px-space-md text-right">State</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container-high font-body-md text-body-md">
+<!-- Row 1: In-Flight Video -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors bg-surface-container/20" onclick="selectAuditJob('job_998125', 'Fal Hunyuan Video 720p', 'In-Flight', '480 cr', '$0.384', 'Rendering step 34/50', '2026-11-25T14:42:01Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[16px] animate-spin">refresh</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998125</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">Just now (14:42:01)</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Text-to-Video (720p 10s)</span>
+<span class="font-label-mono-xs text-[10px] text-primary">Fal Hunyuan / H100</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                34 / 50 steps
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-primary font-semibold tabular-nums">
+                480 cr
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.384
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-secondary tabular-nums">
+                ~7.8s est
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-secondary-container/20 text-secondary font-label-mono-xs text-[11px] font-semibold">
+                  IN-FLIGHT
+                </span>
+</td>
+</tr>
+<!-- Row 2: Wan 2.1 Completed -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors" onclick="selectAuditJob('job_998124', 'Modal Wan 2.1 1080p', 'Completed', '800 cr', '$0.640', '14.1s (99.2% target efficiency)', '2026-11-25T14:38:12Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[16px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998124</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">14:38:12 UTC</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Text-to-Video (1080p 16s)</span>
+<span class="font-label-mono-xs text-[10px] text-primary">Modal Wan 2.1 Core</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                80 steps (16.0s gen)
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface font-semibold tabular-nums">
+                800 cr
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.640
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-tertiary tabular-nums">
+                14.1s (99.2%)
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-tertiary-container/30 text-tertiary font-label-mono-xs text-[11px] font-semibold">
+                  COMPLETED
+                </span>
+</td>
+</tr>
+<!-- Row 3: Flux Pro Completed -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors" onclick="selectAuditJob('job_998123', 'Flux Pro Image 4x Batch', 'Completed', '160 cr', '$0.128', '3.1s (Instant coldstart)', '2026-11-25T14:32:44Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[16px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998123</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">14:32:44 UTC</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Text-to-Image (4x 2048px)</span>
+<span class="font-label-mono-xs text-[10px] text-secondary">Flux Pro / BFL</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                28 steps × 4
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface font-semibold tabular-nums">
+                160 cr
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.128
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-tertiary tabular-nums">
+                3.1s (warm)
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-tertiary-container/30 text-tertiary font-label-mono-xs text-[11px] font-semibold">
+                  COMPLETED
+                </span>
+</td>
+</tr>
+<!-- Row 4: Fal Hunyuan Video Completed -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors" onclick="selectAuditJob('job_998122', 'Fal Hunyuan Video 720p', 'Completed', '480 cr', '$0.384', '8.2s (Optimal load)', '2026-11-25T14:26:01Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[16px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998122</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">14:26:01 UTC</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Text-to-Video (720p 10s)</span>
+<span class="font-label-mono-xs text-[10px] text-primary">Fal Hunyuan / H100</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                50 steps (10.0s gen)
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface font-semibold tabular-nums">
+                480 cr
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.384
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-tertiary tabular-nums">
+                8.2s (nominal)
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-tertiary-container/30 text-tertiary font-label-mono-xs text-[11px] font-semibold">
+                  COMPLETED
+                </span>
+</td>
+</tr>
+<!-- Row 5: Omnihuman-1.5 Cached Re-use -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors" onclick="selectAuditJob('job_998121', 'Omnihuman-1.5 Avatar Sync', 'Cached', '40 cr', '$0.032', '0.4s (Warm Keyframe Cache)', '2026-11-25T14:15:10Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-secondary text-[16px]">bolt</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998121</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">14:15:10 UTC</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Avatar LipSync (30s)</span>
+<span class="font-label-mono-xs text-[10px] text-tertiary">Omnihuman-1.5</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                Cache Hit (Audio delta)
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-tertiary font-semibold tabular-nums">
+                40 cr <span class="text-[10px] line-through text-on-surface-variant">240</span>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.032
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-secondary tabular-nums">
+                0.4s (Cached)
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-secondary-container/20 text-secondary font-label-mono-xs text-[11px] font-semibold">
+                  CACHED
+                </span>
+</td>
+</tr>
+<!-- Row 6: SDXL v1.0 Completed -->
+<tr class="hover:bg-surface-container/60 cursor-pointer transition-colors" onclick="selectAuditJob('job_998120', 'SDXL v1.0 Fast Canvas', 'Completed', '30 cr', '$0.024', '1.8s (Turbo scheduler)', '2026-11-25T14:02:18Z')">
+<td class="py-3 px-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-tertiary text-[16px]">check_circle</span>
+<div class="flex flex-col">
+<span class="font-label-mono-md text-label-mono-md text-on-surface font-semibold">#job_998120</span>
+<span class="font-label-mono-xs text-[10px] text-on-surface-variant">14:02:18 UTC</span>
+</div>
+</div>
+</td>
+<td class="py-3 px-space-md">
+<div class="flex flex-col">
+<span class="text-on-surface font-medium">Text-to-Image (1024px)</span>
+<span class="font-label-mono-xs text-[10px] text-secondary">SDXL v1.0</span>
+</div>
+</td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-on-surface tabular-nums">
+                25 steps
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface font-semibold tabular-nums">
+                30 cr
+              </td>
+<td class="py-3 px-space-md font-label-mono-md text-label-mono-md text-right text-on-surface-variant tabular-nums">
+                $0.024
+              </td>
+<td class="py-3 px-space-md font-label-mono-xs text-label-mono-xs text-tertiary tabular-nums">
+                1.8s
+              </td>
+<td class="py-3 px-space-md text-right">
+<span class="inline-flex items-center px-2 py-0.5 rounded-DEFAULT bg-tertiary-container/30 text-tertiary font-label-mono-xs text-[11px] font-semibold">
+                  COMPLETED
+                </span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Pagination / Ledger Status Bar -->
+<div class="p-space-md bg-surface-container flex items-center justify-between text-on-surface-variant font-label-mono-xs text-label-mono-xs">
+<div class="flex items-center gap-2">
+<span>Showing 1 – 6 of 1,788 telemetry events</span>
+<span>•</span>
+<span class="text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span> Polling live socket (300ms)
+          </span>
+</div>
+<div class="flex items-center gap-1">
+<button class="px-2 py-1 bg-surface-container-high rounded-DEFAULT text-on-surface-variant hover:text-on-surface" disabled="" type="button">Prev</button>
+<button class="px-2.5 py-1 bg-surface-container-highest text-on-surface rounded-DEFAULT font-semibold" type="button">1</button>
+<button class="px-2.5 py-1 hover:bg-surface-container-high rounded-DEFAULT text-on-surface-variant hover:text-on-surface" type="button">2</button>
+<button class="px-2.5 py-1 hover:bg-surface-container-high rounded-DEFAULT text-on-surface-variant hover:text-on-surface" type="button">3</button>
+<button class="px-2 py-1 bg-surface-container-high rounded-DEFAULT text-on-surface-variant hover:text-on-surface" type="button">Next</button>
+</div>
+</div>
+</div>
+<!-- RIGHT AUDIT & ALERT DRAWER (Docked 400px width on desktop) -->
+<div class="w-full xl:w-[410px] shrink-0 rounded-DEFAULT bg-surface-container-low shadow-sm flex flex-col space-y-space-md p-space-lg" id="auditDrawer">
+<!-- Drawer Header -->
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-highest">
+<div class="space-y-0.5">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[18px] text-primary">data_check</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface" id="auditTitle">Audit &amp; Job Trace</h3>
+</div>
+<p class="font-label-mono-xs text-label-mono-xs text-on-surface-variant" id="auditSubtitle">ID: #job_998125</p>
+</div>
+<button class="text-on-surface-variant hover:text-on-surface p-1 rounded-DEFAULT hover:bg-surface-container" onclick="copyTraceId()" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+</div>
+<!-- Quick Ledger Detail Breakdown -->
+<div class="space-y-space-xs bg-surface-container p-space-md rounded-DEFAULT">
+<div class="flex justify-between font-label-mono-xs text-label-mono-xs">
+<span class="text-on-surface-variant uppercase">Model Pipeline:</span>
+<span class="text-on-surface font-semibold" id="auditModelName">Fal Hunyuan Video 720p</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-label-mono-xs">
+<span class="text-on-surface-variant uppercase">Status / State:</span>
+<span class="text-secondary font-semibold" id="auditStatus">In-Flight (Rendering)</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-label-mono-xs">
+<span class="text-on-surface-variant uppercase">Credits Debited:</span>
+<span class="text-primary font-bold" id="auditCredits">480 cr</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-label-mono-xs">
+<span class="text-on-surface-variant uppercase">Fiat Equivalent:</span>
+<span class="text-on-surface" id="auditUSD">$0.384 USD</span>
+</div>
+<div class="flex justify-between font-label-mono-xs text-label-mono-xs">
+<span class="text-on-surface-variant uppercase">Latency / Spec:</span>
+<span class="text-on-surface" id="auditLatency">Rendering step 34/50</span>
+</div>
+</div>
+<!-- RAW WEBHOOK & LEDGER VERIFICATION -->
+<div class="space-y-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-mono-xs text-label-mono-xs text-on-surface-variant uppercase tracking-wider">Metering Telemetry Payload</span>
+<span class="font-label-mono-xs text-[10px] text-tertiary">HMAC SHA-256 VERIFIED</span>
+</div>
+<div class="p-space-sm rounded-DEFAULT bg-surface-container-lowest font-label-mono-xs text-[11px] text-on-surface-variant space-y-1 overflow-x-auto leading-relaxed">
+<div>{</div>
+<div class="pl-2">"job_id": "<span class="text-secondary" id="rawJobId">job_998125</span>",</div>
+<div class="pl-2">"idempotency_key": "idemp_89cf012a9918",</div>
+<div class="pl-2">"engine": "fal-ai/hunyuan-video",</div>
+<div class="pl-2">"inference_seconds": 10.0,</div>
+<div class="pl-2">"hardware_tier": "A100_SXM4_80GB",</div>
+<div class="pl-2">"metered_rate_cr": 48.0,</div>
+<div class="pl-2">"settlement_state": "ESCROW_LOCKED"</div>
+<div>}</div>
+</div>
+</div>
+<!-- QUOTA & CONCURRENCY ALERTS CONFIGURATION BOX -->
+<div class="space-y-space-sm pt-space-xs border-t border-surface-container-highest">
+<div class="flex items-center justify-between">
+<span class="font-headline-sm text-title-md text-on-surface">Active Thresholds</span>
+<span class="font-label-mono-xs text-label-mono-xs text-primary px-1.5 py-0.5 rounded-DEFAULT bg-primary/10">STRICT ENFORCED</span>
+</div>
+<!-- Alert 1: Soft Cap -->
+<div class="p-space-sm rounded-DEFAULT bg-surface-container space-y-1">
+<div class="flex justify-between items-center text-body-sm font-medium text-on-surface">
+<span>Soft Quota Cap</span>
+<span class="font-label-mono-xs text-tertiary font-semibold">85% (40,800 cr)</span>
+</div>
+<p class="text-[11px] text-on-surface-variant font-body-sm">Slack notification to #finance-ops + email alert on breach.</p>
+<div class="w-full h-1 bg-surface-container-highest rounded-full overflow-hidden mt-1">
+<div class="h-full bg-secondary" style="width: 72%;"></div>
+</div>
+</div>
+<!-- Alert 2: Concurrency Cap -->
+<div class="p-space-sm rounded-DEFAULT bg-surface-container space-y-1">
+<div class="flex justify-between items-center text-body-sm font-medium text-on-surface">
+<span>Hard Concurrency Limit</span>
+<span class="font-label-mono-xs text-secondary font-semibold">5 Concurrent Streams</span>
+</div>
+<div class="flex items-center justify-between font-label-mono-xs text-[11px] text-on-surface-variant">
+<span>Active Slots In Use: 3</span>
+<span class="text-tertiary">2 Slots Available</span>
+</div>
+</div>
+<button class="w-full py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-body-sm font-semibold rounded-DEFAULT transition-colors flex items-center justify-center gap-1.5" type="button">
+<span class="material-symbols-outlined text-[16px]">edit_notifications</span>
+<span>Edit Notification Webhooks</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- INTERACTION SCRIPT FOR AUDIT TRACE SELECTION & NOTIFICATIONS -->
+<script>
+  function selectAuditJob(id, model, status, credits, usd, latency, timestamp) {
+    document.getElementById('auditSubtitle').innerText = 'ID: #' + id;
+    document.getElementById('rawJobId').innerText = id;
+    document.getElementById('auditModelName').innerText = model;
+    document.getElementById('auditStatus').innerText = status;
+    document.getElementById('auditCredits').innerText = credits;
+    document.getElementById('auditUSD').innerText = usd + ' USD';
+    document.getElementById('auditLatency').innerText = latency;
+    
+    // Status visual tweak
+    const statusElem = document.getElementById('auditStatus');
+    if (status.includes('Completed')) {
+      statusElem.className = 'text-tertiary font-semibold';
+    } else if (status.includes('Cached')) {
+      statusElem.className = 'text-secondary font-semibold';
+    } else {
+      statusElem.className = 'text-primary font-semibold';
+    }
+  }
+
+  function copyTraceId() {
+    const rawId = document.getElementById('rawJobId').innerText;
+    navigator.clipboard.writeText(rawId);
+    const title = document.getElementById('auditTitle');
+    const oldTitle = title.innerText;
+    title.innerText = 'Copied to Clipboard!';
+    setTimeout(() => {
+      title.innerText = oldTitle;
+    }, 1500);
+  }
+
+  document.getElementById('toggleAlertsDrawer').addEventListener('click', function() {
+    const drawer = document.getElementById('auditDrawer');
+    drawer.scrollIntoView({ behavior: 'smooth' });
+    drawer.classList.add('ring-1', 'ring-primary');
+    setTimeout(() => {
+      drawer.classList.remove('ring-1', 'ring-primary');
+    }, 1200);
+  });
+</script></main></div></body></html>

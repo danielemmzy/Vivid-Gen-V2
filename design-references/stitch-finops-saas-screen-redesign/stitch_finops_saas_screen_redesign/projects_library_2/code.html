@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Space+Mono:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "outline": "#aa888a", "error-container": "#93000a", "on-background": "#e5e1e4", "on-primary-fixed-variant": "#92002a", "error": "#ffb4ab", "surface-dim": "#131315", "surface-container-low": "#1b1b1d", "tertiary-container": "#1fa46d", "surface-container": "#201f21", "tertiary": "#64dca0", "inverse-surface": "#e5e1e4", "surface-variant": "#353437", "on-primary-container": "#5b0017", "on-primary-fixed": "#40000d", "surface-container-lowest": "#0e0e10", "outline-variant": "#5b4041", "on-secondary-fixed": "#410007", "surface": "#131315", "secondary-fixed": "#ffdad8", "surface-container-high": "#2a2a2c", "primary": "#ffb2b7", "primary-fixed": "#ffdadb", "tertiary-fixed": "#82f9ba", "secondary-fixed-dim": "#ffb3b1", "on-error": "#690005", "surface-container-highest": "#353437", "on-error-container": "#ffdad6", "on-secondary-fixed-variant": "#92001c", "inverse-primary": "#bc0b3b", "on-tertiary-fixed": "#002112", "on-tertiary": "#003822", "background": "#131315", "on-primary": "#67001b", "on-surface-variant": "#e3bdbf", "primary-fixed-dim": "#ffb2b7", "primary-container": "#ff516a", "on-secondary": "#680011", "on-surface": "#e5e1e4", "surface-bright": "#39393b", "secondary": "#ffb3b1", "secondary-container": "#ad0224", "on-secondary-container": "#ffb8b5", "surface-tint": "#ffb2b7", "on-tertiary-container": "#00311d", "on-tertiary-fixed-variant": "#005233", "tertiary-fixed-dim": "#64dca0", "inverse-on-surface": "#303032" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-md": "0.75rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "gutter": "1rem", "margin": "1rem", "space-xl": "2rem", "gutter-desktop": "1.5rem", "space-lg": "1.25rem", "margin-desktop": "2rem" }, "fontFamily": { "headline-md": ["Geist"], "headline-lg-mobile": ["Geist"], "display-hero-mobile": ["Geist"], "body-md": ["Geist"], "headline-sm": ["Geist"], "body-sm": ["Geist"], "label-mono": ["Space Mono"], "display-hero": ["Geist"], "body-lg": ["Geist"], "label-mono-bold": ["Space Mono"], "headline-lg": ["Geist"] }, "fontSize": { "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" }], "display-hero-mobile": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "body-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" }], "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" }], "display-hero": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "label-mono-bold": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" }] } } } }</script></head><body class="bg-surface-container-lowest font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between py-space-lg px-space-md"><div class="flex flex-col gap-space-lg"><div class="flex items-center gap-space-sm px-space-sm"><div class="w-6 h-6 rounded bg-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[16px]">auto_awesome</span></div><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">VividGen</span></div><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface font-medium"><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="home" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">add_circle</span><span>Create</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">grid_view</span><span>Generations</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder_open</span><span>Projects</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="billing" href="#"><span class="material-symbols-outlined text-[18px]">credit_card</span><span>Billing</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div><div class="flex items-center justify-between px-space-sm pt-space-md border-t border-surface-container"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col"><span class="font-body-sm text-body-sm text-on-surface leading-tight font-medium">Creator Studio</span><span class="font-label-mono text-label-mono text-on-surface-variant">Pro Tier</span></div></div><button class="text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/80 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 w-full px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="flex items-center gap-space-xs bg-surface-container-low px-space-sm py-space-xs rounded font-label-mono text-label-mono text-on-surface-variant"><span class="material-symbols-outlined text-[14px] text-tertiary">bolt</span><span>ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs px-space-sm py-space-xs bg-surface-container rounded font-label-mono text-label-mono text-on-surface"><span class="material-symbols-outlined text-primary text-[16px]">toll</span><span>14,850 cr</span></div><button class="h-9 px-space-md bg-primary-container text-on-primary font-body-md text-body-md font-medium rounded hover:bg-primary transition-colors flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 bg-surface-container-lowest min-h-screen"><div class="flex flex-col w-full">
+<!-- Interactive View State & Controller -->
+<div class="px-gutter-desktop py-space-xl flex flex-col gap-space-xl max-w-[1720px] mx-auto w-full">
+<!-- Top Action Bar & Header Section -->
+<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-label-mono text-label-mono tracking-widest uppercase">
+<span>Studio Workspace</span>
+<span class="text-outline-variant">/</span>
+<span class="text-primary font-label-mono-bold">Productions</span>
+</div>
+<div class="flex items-baseline gap-space-md">
+<h1 class="font-headline-lg text-headline-lg tracking-tight text-on-surface">Projects Library</h1>
+<span class="font-label-mono text-label-mono text-on-surface-variant bg-surface-container px-space-xs py-0.5 rounded">12 TOTAL</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-xl">
+          Organize scenes, storyboards, and multi-shot cinematic productions with neural render engines.
+        </p>
+</div>
+<!-- Action Cluster -->
+<div class="flex items-center flex-wrap gap-space-sm">
+<button class="h-9 px-space-md bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md text-body-md rounded transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">upload_file</span>
+<span>Import Media</span>
+</button>
+<button class="h-9 px-space-md bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md text-body-md rounded transition-colors flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">tune</span>
+<span>Filter</span>
+</button>
+<button class="h-9 px-space-lg bg-primary-container text-on-primary font-body-md text-body-md font-medium rounded hover:bg-primary transition-colors flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(255,81,106,0.3)]">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>New Project</span>
+</button>
+</div>
+</div>
+<!-- Filters, Search & View Controls Bar -->
+<div class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-md py-space-sm bg-surface-container-low px-space-md rounded">
+<!-- Filter Segmented Tabs -->
+<div class="flex items-center gap-1 overflow-x-auto scrollbar-none" id="project-filters">
+<button class="px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface bg-surface-container-high font-medium whitespace-nowrap">
+          All Projects <span class="ml-1 font-label-mono text-[10px] text-on-surface-variant">12</span>
+</button>
+<button class="px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface-variant hover:text-on-surface hover:bg-surface-container whitespace-nowrap">
+          In Production <span class="ml-1 font-label-mono text-[10px] text-on-surface-variant">4</span>
+</button>
+<button class="px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface-variant hover:text-on-surface hover:bg-surface-container whitespace-nowrap">
+          Completed <span class="ml-1 font-label-mono text-[10px] text-on-surface-variant">6</span>
+</button>
+<button class="px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface-variant hover:text-on-surface hover:bg-surface-container whitespace-nowrap">
+          Archived <span class="ml-1 font-label-mono text-[10px] text-on-surface-variant">2</span>
+</button>
+</div>
+<!-- Search & Layout Switcher -->
+<div class="flex items-center gap-space-sm">
+<div class="relative flex items-center w-full md:w-72">
+<span class="material-symbols-outlined absolute left-2.5 text-on-surface-variant text-[16px]">search</span>
+<input class="w-full h-8 pl-8 pr-12 bg-surface-container-lowest text-on-surface placeholder:text-outline text-body-sm font-body-sm rounded outline-none focus:bg-surface-container transition-colors" placeholder="Search projects..." type="text"/>
+<kbd class="absolute right-2 px-1.5 py-0.5 bg-surface-container text-on-surface-variant rounded font-label-mono text-[10px]">⌘K</kbd>
+</div>
+<div class="flex items-center bg-surface-container-lowest p-0.5 rounded">
+<button class="p-1 rounded bg-surface-container-high text-on-surface" title="Grid View">
+<span class="material-symbols-outlined text-[16px] block">grid_view</span>
+</button>
+<button class="p-1 rounded text-on-surface-variant hover:text-on-surface transition-colors" title="List View">
+<span class="material-symbols-outlined text-[16px] block">view_list</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Master Projects Grid (3 columns on desktop, responsive) -->
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-space-lg">
+<!-- Project Card 1: Sci-Fi Short -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Cinematic widescreen film still from a dark cybernetic sci-fi epic. A lone biomechanical explorer stands before a towering subterranean signal monolith pulsating with deep crimson and cyan holographic data glyphs, volumetric atmospheric fog, pristine anamorphic lens flare, photorealistic 8k render." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAfYu4T7fWa4BIPR5eM9TeTkm5gdgO91trL1nrtQPNWuloMMConZ7yaoOyXZMpmW1xev4YbWzY1GnJ6wxWqOYndgf29DN1GiS2UiBuOfHFG6O01ylm1Xw0S_zYPOCFo_r3caaz-Brab_skXJY4MTppPbyVxqhvnLly3BsnEs5cihAFzgT72IH9H4XL1MkAluwmjcaFa5ZzJZiBeex6UEKQyJvEESZZTSIqGg2ZoWIw')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<!-- Badges Overlay -->
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<div class="flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span>IN PRODUCTION</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">4/6 SHOTS</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<!-- Bottom Telemetry Banner on Image -->
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">16:9 • 1080p</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">Hunyuan / Wan 2.1</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<div class="flex items-start justify-between gap-space-sm">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+                Sci-Fi Short: Episode 1 – The Signal
+              </h3>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Multi-shot sequence featuring subterranean beacon sequence and android telemetry.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated 2h ago
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              Open Timeline
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Project Card 2: Cyberpunk Noir Commercial -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Cinematic frame from a futuristic cyberpunk noir commercial. Neo-Tokyo alley soaked in heavy rain with hyper-detailed reflections of vibrant neon red and violet signage, damp asphalt textures, flying autonomous vehicle passing overhead casting hard shadow silhouettes." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuARkgTl0fDkD-OnxUuRfE0YV_XAqFmCN_3wlyfXdjHiYFmU5Rl-A8j3EyP-dG5UWwp9pS_5px-00-kg4mcN40xEPLxsFyXMBGbzy-v-Qsw2xTEesU2Ag5ELVfJ6ft0jF2xro6zK5w9Nmkk1jQ3np71gX1nwSaG4D__-xyOUoV6JSTgyHWADFsKRN5ieya-FbI4f5mhq0hTPO1uXXqZOCJWcD5VLejoKyxbGSOZjkjA')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<div class="flex items-center gap-1 px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-primary">
+<span class="material-symbols-outlined text-[11px]">rate_review</span>
+<span>READY FOR REVIEW</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">8 SHOTS • 45s</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">16:9 • 4K ULTRA</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">Flux Pro</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+              Cyberpunk Noir Commercial
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Automotive beverage placement with dynamic camera tracking and rain FX.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated yesterday
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              Review Cuts
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Quick Add / Start Production Card (Bespoke Studio Flow) -->
+<div class="group bg-surface-container-low/50 hover:bg-surface-container-low border-2 border-dashed border-surface-container-highest/60 hover:border-primary/60 rounded flex flex-col justify-center items-center p-space-xl text-center cursor-pointer transition-all duration-300 min-h-[300px]">
+<div class="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-primary mb-space-md group-hover:scale-110 group-hover:bg-primary group-hover:text-on-primary transition-all duration-300">
+<span class="material-symbols-outlined text-[24px]">add</span>
+</div>
+<h4 class="font-headline-sm text-headline-sm font-semibold text-on-surface mb-1">Start New Production</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant max-w-xs mb-space-lg">
+          AI Director, automated script-to-storyboard pipeline, or shot-by-shot cinematic timeline.
+        </p>
+<span class="px-space-md py-1.5 bg-surface-container text-on-surface group-hover:bg-surface-container-high font-label-mono text-[11px] rounded transition-colors flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[13px] text-tertiary">bolt</span>
+          CREATE WORKBENCH
+        </span>
+</div>
+<!-- Project Card 3: Aura Parfum -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Ultra-luxury studio product photography showcase for perfume. Sculptural amber glass bottle with minimalist black typography, crystalline micro water droplets clinging to the cold curved surface, dark textured slate pedestal, delicate rim lighting, premium high fashion campaign aesthetic." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuDt8VAXph8Mo2CaFo-_1A46Op6geGx4Pt1lw6vwgj1rbijC8D0wlcyzjDbu0SegjgoQl-NfvT9csrcA-b-4HswWFZ2dMHxOPjYeGK-cVjQ_7-RS0BJvMF7RXTTIMRJKoDgPLAB_zt5MbMdju4z0xOwltygsXz4zThZaFWhy4u-bIUeJXWWS8qFT1_cq8znOmfuOhTAYjkRK3hDUGPtFNfyFoNR2iTKVGuf5ZJlPwiU')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">COMPLETED</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">12 ASSETS • 30s</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">9:16 • 1080p VERTICAL</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">SDXL Turbo</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+              Aura Parfum Product Showcase
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Vertical social reels suite with fluid simulations and typography overlays.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated 3 days ago
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              View Deliverables
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Project Card 4: Deep Ocean Bioluminescence -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Mysterious deep ocean abyss with fantastical bioluminescent creatures and deep-sea coral reef. Floating translucent siphonophores emitting radiant turquoise, emerald, and electric coral glow in pitch-black marine trench waters, BBC Blue Planet documentary realism, volumetric particulate light rays." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuBrNalLXB2_NFaghL6DG6uSHsSZ10OuxceyHIaJwbFz_BDC54X1luggsoBof8lPs0FJ6_IF811-TiwOVEOyyWO1Yi6Cj1o3eJoopTmO3nR-A2j4WlP-58Kio5ZTU-plKNagwlvqn_1dTjDngWHYwiZRgx-DPYuQLns7BU43bASs6UgWAx1uvDm8VJbuEM9h3hvr9QQrVhi1QZ2UFGLoizcojIhlgZcWLxZxGLCqllI')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">STORYBOARD</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">3 SHOTS PLANNED</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">16:9 • 4K</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">Hunyuan</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+              Deep Ocean Bioluminescence
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Speculative natural history documentary shot in high-frame underwater mode.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated Nov 22
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              Open Storyboard
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Project Card 5: Hyper-Car Studio Launch -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Minimalist dark photo studio automotive portrait of an exotic electric hypercar in liquid mercury silver. Overhead razor-sharp geometric softbox strip lights reflecting flawlessly across aerodynamic sculpted curves, pitch black glossy resin floor, dramatic low camera angle, hyperrealistic 8k render." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuA5MR6nnib5F8K2mI2te7h_zMzNL8UW3cW30EV7YwPNr-dto2OSCNLPK5RUbf_-tCJHUr-u1nMsWUm5r5_o7mXrEArRfRo9nljC5THZ7llLcaKhqG0onzZW8_bffshQJsnpo3yKbjipPBMAMYEur05ZLHgvJNVvhA_iFl19ItYeQ15xm34UxFcO-3kAyERsZgwTkf24qmPxjp3rOmpVfma3CqbEq-dMtzRfvP-dcaw')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">COMPLETED</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">6 SHOTS • 15s</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">16:9 • 1080p</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">Flux Pro</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+              Hyper-Car Studio Launch
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Precision camera orbits and speed-ramp reveals tailored for digital billboards.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated Nov 18
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              View Cuts
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+<!-- Project Card 6: Fashion Editorial: Chrome Season -->
+<div class="group bg-surface-container-low rounded flex flex-col overflow-hidden transition-all duration-300 hover:bg-surface-container hover:shadow-xl">
+<div class="relative w-full aspect-video bg-surface-container-lowest overflow-hidden">
+<div class="w-full h-full bg-cover bg-center transition-transform duration-700 group-hover:scale-105" data-alt="Avant-garde high fashion cinematic editorial still. Haute couture model draped in liquid chrome reflective fabric in an all-black brutalist concrete setting, dramatic chiaroscuro single source lighting, high key specular highlights, sculptural silhouette, Vogue Italia editorial aesthetic." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuB5tgcP0UJhIxD8lkIhVBiciJlzHvKygQvnGxJKS0kumzlsVcPWr1Z-p0DoJnBzfEy_EaZ79RXZaenYxzqZOtAdmM-_-TrSG2dQqw07QKA5NzlPnDeg37fhivz4e7a7dYuqxdkoSsUJTLUHXCCHQ1dGijC6LGEkppFSEvppwUYqCD4MtlAUh7fgryLr7LfZ4ClcYzz8LkMdhTf33e7FUy4oUOS6o_WdB4XGzc6rEPo')"></div>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-transparent to-black/30"></div>
+<div class="absolute top-space-sm left-space-sm flex items-center gap-space-xs">
+<div class="flex items-center gap-1.5 px-space-xs py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur font-label-mono text-[10px] text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-pulse"></span>
+<span>IN PRODUCTION</span>
+</div>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur font-label-mono text-[10px] text-on-surface-variant">5/8 SHOTS</span>
+</div>
+<div class="absolute top-space-sm right-space-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<button class="w-7 h-7 rounded bg-surface-container-lowest/90 backdrop-blur text-on-surface hover:text-primary flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_horiz</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-space-sm right-space-sm flex items-center justify-between text-on-surface font-label-mono text-[10px]">
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded">4:5 • 4K</span>
+<span class="px-1.5 py-0.5 bg-surface-container-lowest/80 backdrop-blur rounded text-primary">Midjourney v6</span>
+</div>
+</div>
+<div class="p-space-md flex flex-col justify-between flex-1 gap-space-md">
+<div class="flex flex-col gap-1">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface group-hover:text-primary transition-colors leading-snug">
+              Fashion Editorial: Chrome Season
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant line-clamp-1">
+              Monochrome high-fashion lookbook combining static poses with motion transitions.
+            </p>
+</div>
+<div class="flex items-center justify-between pt-space-xs border-t border-surface-container-high/40 text-on-surface-variant font-label-mono text-[11px]">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px]">schedule</span>
+              Updated Nov 15
+            </span>
+<span class="flex items-center gap-1 group-hover:text-on-surface transition-colors">
+              Open Timeline
+              <span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Telemetry & Navigation Footer -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-space-md pt-space-lg border-t border-surface-container text-on-surface-variant font-body-sm text-body-sm mt-space-sm">
+<!-- Storage Capacity Pill -->
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono">
+<span class="material-symbols-outlined text-[16px] text-tertiary">cloud_done</span>
+<span>STORAGE:</span>
+<span class="text-on-surface font-semibold">42.8 GB</span>
+<span class="text-outline-variant">/</span>
+<span>1 TB</span>
+</div>
+<!-- Progress bar minimal line -->
+<div class="w-24 h-1 bg-surface-container rounded-full overflow-hidden">
+<div class="bg-primary w-[4.2%] h-full rounded-full"></div>
+</div>
+</div>
+<!-- Pagination Controls -->
+<div class="flex items-center gap-space-md">
+<span class="font-label-mono text-label-mono text-on-surface-variant">Showing 1–6 of 12</span>
+<div class="flex items-center gap-1">
+<button class="w-8 h-8 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors disabled:opacity-30" disabled="">
+<span class="material-symbols-outlined text-[18px]">chevron_left</span>
+</button>
+<button class="w-8 h-8 rounded bg-surface-container-high text-on-surface font-label-mono text-label-mono flex items-center justify-center font-medium">
+            1
+          </button>
+<button class="w-8 h-8 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-mono text-label-mono flex items-center justify-center transition-colors">
+            2
+          </button>
+<button class="w-8 h-8 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[18px]">chevron_right</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<script>
+    // Tab filtering micro-interaction
+    const filterContainer = document.getElementById('project-filters');
+    if (filterContainer) {
+      const tabs = filterContainer.querySelectorAll('button');
+      tabs.forEach(tab => {
+        tab.addEventListener('click', () => {
+          tabs.forEach(t => {
+            t.className = 'px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface-variant hover:text-on-surface hover:bg-surface-container whitespace-nowrap';
+          });
+          tab.className = 'px-space-md py-1.5 rounded font-body-sm text-body-sm transition-colors text-on-surface bg-surface-container-high font-medium whitespace-nowrap';
+        });
+      });
+    }
+  </script>
+</div></main></div></body></html>

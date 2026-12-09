@@ -7,7 +7,13 @@ import asyncio
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.jobs.cleanup import purge_old_webhook_events
+from app.jobs.cleanup import (
+    process_due_production_settlements,
+    purge_expired_temporary_uploads,
+    purge_old_previews,
+    purge_old_webhook_events,
+)
+from app.jobs.storage_inventory import reconcile_stored_file_sizes
 from app.scheduler.tasks import sweep_stuck_generations
 
 logger = get_logger(__name__)
@@ -46,11 +52,23 @@ async def run_scheduler_loop(
             return
         try:
             await sweep_stuck_generations()
+            settlements = await process_due_production_settlements()
+            if settlements:
+                logger.info("production_settlements_processed", count=settlements)
             cleanup_counter += 1
             if cleanup_counter % 12 == 0:  # roughly once an hour at the default 5-minute interval
                 purged = await purge_old_webhook_events()
                 if purged:
                     logger.info("webhook_events_purged", count=purged)
+                previews = await purge_old_previews()
+                if previews:
+                    logger.info("previews_purged", count=previews)
+                uploads = await purge_expired_temporary_uploads()
+                if uploads:
+                    logger.info("temporary_uploads_purged", count=uploads)
+                inventory = await reconcile_stored_file_sizes()
+                if inventory:
+                    logger.info("stored_file_sizes_reconciled", checked=inventory)
         except Exception as exc:  # noqa: BLE001 - the scheduler loop must never die
             logger.error("scheduler_iteration_failed", error=str(exc))
         await _wait_for_next_iteration(

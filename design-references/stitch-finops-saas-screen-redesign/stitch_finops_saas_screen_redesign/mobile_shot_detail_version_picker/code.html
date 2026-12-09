@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#131315;}body{overscroll-behavior:none;color:#e5e1e4;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "surface-container-high": "#2a2a2c", "on-error": "#690005", "on-primary-container": "#5b0017", "on-primary": "#67001b", "tertiary": "#64dca0", "primary-fixed-dim": "#ffb2b7", "surface-tint": "#ffb2b7", "primary-fixed": "#ffdadb", "outline": "#aa888a", "inverse-primary": "#bc0b3b", "on-tertiary-fixed-variant": "#005233", "on-tertiary": "#003822", "error": "#ffb4ab", "secondary": "#ffb3b1", "on-primary-fixed-variant": "#92002a", "on-surface-variant": "#e3bdbf", "primary": "#ffb2b7", "outline-variant": "#5b4041", "inverse-on-surface": "#303032", "on-error-container": "#ffdad6", "on-tertiary-container": "#00311d", "error-container": "#93000a", "tertiary-container": "#1fa46d", "on-surface": "#e5e1e4", "primary-container": "#ff516a", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "surface-dim": "#131315", "surface-container-lowest": "#0e0e10", "on-secondary-fixed": "#410007", "on-tertiary-fixed": "#002112", "inverse-surface": "#e5e1e4", "secondary-container": "#ad0224", "on-secondary": "#680011", "secondary-fixed": "#ffdad8", "on-background": "#e5e1e4", "on-secondary-fixed-variant": "#92001c", "background": "#131315", "surface-container": "#201f21", "surface": "#131315", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "tertiary-fixed": "#82f9ba", "surface-variant": "#353437", "surface-bright": "#39393b", "surface-container-low": "#1b1b1d", "secondary-fixed-dim": "#ffb3b1" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "margin": "1rem", "space-xs": "0.25rem", "gutter-desktop": "1.5rem", "space-xl": "2rem", "gutter": "1rem", "space-md": "0.75rem", "space-sm": "0.5rem", "margin-desktop": "2rem", "space-lg": "1.25rem" }, "fontFamily": { "headline-lg": ["Geist"], "headline-md": ["Geist"], "display-hero": ["Geist"], "display-hero-mobile": ["Geist"], "label-mono": ["Space Mono"], "headline-lg-mobile": ["Geist"], "body-sm": ["Geist"], "label-mono-bold": ["Space Mono"], "body-md": ["Geist"], "body-lg": ["Geist"], "headline-sm": ["Geist"] }, "fontSize": { "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" }], "display-hero": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "display-hero-mobile": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "label-mono": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" }], "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" }], "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono-bold": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }], "body-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "body-lg": ["15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary-container"><header class="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.4)]"><div class="h-14 px-margin flex items-center justify-between gap-space-sm"><div class="flex items-center gap-space-xs"><button class="w-11 h-11 flex items-center justify-center text-on-surface hover:text-primary transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[20px]">arrow_back</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface tracking-tight truncate">Shot Details</h1></div><div class="flex items-center gap-space-xs"><div class="flex items-center gap-1 bg-surface-container-high px-space-sm py-1 rounded text-on-surface"><span class="text-primary text-[11px] leading-none">⚡</span><span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-wider">1,420 CR</span></div><button class="w-11 h-11 flex items-center justify-center"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></button></div></div></header><main class="flex flex-col relative w-full pt-14 bg-surface min-h-screen"><div class="flex flex-col w-full pb-safe">
+<!-- Interactive Viewport Sheet Header -->
+<div class="w-full px-margin pt-space-xs pb-space-sm flex flex-col gap-space-xs">
+<!-- Tactile Drag Indicator Handle -->
+<div class="w-full flex items-center justify-center py-1">
+<div class="w-10 h-1 bg-surface-container-highest rounded-full"></div>
+</div>
+<!-- Sequence Breadcrumb & Actions Row -->
+<div class="flex items-center justify-between gap-space-sm">
+<div class="flex items-center gap-space-xs min-w-0">
+<span class="font-label-mono-bold text-label-mono-bold text-outline uppercase tracking-wider shrink-0">Seq 01</span>
+<span class="text-surface-container-highest text-body-sm">/</span>
+<h2 class="font-headline-sm text-headline-sm text-on-surface truncate">Shot 03 • Monolith</h2>
+<div class="ml-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-container/20 text-primary">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+<span class="font-label-mono-bold text-label-mono-bold tracking-tight">v2.4 Active</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="h-8 px-2.5 rounded bg-surface-container-high text-on-surface flex items-center gap-1 active:scale-95 transition-transform" id="ab-toggle" onclick="toggleABCompare()">
+<span class="material-symbols-outlined text-[16px] text-tertiary">compare</span>
+<span class="font-label-mono text-label-mono text-on-surface uppercase">A/B</span>
+</button>
+<button class="w-8 h-8 rounded bg-surface-container text-on-surface hover:bg-surface-container-high flex items-center justify-center active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">ios_share</span>
+</button>
+<button class="w-8 h-8 rounded bg-surface-container text-on-surface hover:bg-surface-container-high flex items-center justify-center active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">more_vert</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Main Cinema Viewport (16:9) -->
+<div class="px-margin w-full">
+<div class="relative w-full aspect-video rounded-xl bg-surface-container-lowest overflow-hidden shadow-2xl flex flex-col justify-between p-space-sm group select-none">
+<!-- Active Shot Visual Layer -->
+<div class="absolute inset-0 bg-cover bg-center transition-all duration-300" data-alt="A colossal obsidian monolith radiating deep incandescent crimson light in an alien ash desert. Cinematic composition, atmospheric volumetric rim light, heavy anamorphic depth of field, 8k render, glowing embers floating, ultra-detailed futuristic sci-fi." id="cinema-frame" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuA-FnhRX-3zZmdjGkOLGyX92UWfQlwuWyoKIXGDyIqx9DKR-ww7Ft_NSw6loNchjvlq7k07-kUw5kYSl8Kn-G2HdDCQiMMs_9W8__Slrrd-9BYQPqp9PpD0CBdfVu1O6iE6vIw-ovqfvUP1mtgCwu2GSABXczKukQ2vIZ7UxbhDciUHpT5s9hpCtodC0xI_y0UtgaQRJYMAgMc8Zdy--DwnOXKHvQyUah1fddNGtlY')"></div>
+<!-- Live A/B Compare Split Scrim (Hidden by default, toggled via JS) -->
+<div class="hidden absolute inset-0 z-10 pointer-events-none" id="ab-divider-layer">
+<div class="w-1/2 h-full bg-surface-container-lowest/80 backdrop-grayscale border-r border-primary flex items-start p-2">
+<span class="bg-surface-container-highest/90 text-primary font-label-mono text-label-mono px-1.5 py-0.5 rounded">ORIGINAL v1.0</span>
+</div>
+</div>
+<!-- Top HUD Metadata Badges -->
+<div class="relative z-20 flex items-center justify-between w-full">
+<div class="flex items-center gap-1.5">
+<span class="font-label-mono-bold text-label-mono-bold uppercase px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md text-on-surface">4K PRORES</span>
+<span class="font-label-mono text-label-mono uppercase px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md text-tertiary">Rec.709</span>
+</div>
+<div class="flex items-center gap-1 bg-surface-container-lowest/80 backdrop-blur-md px-2 py-0.5 rounded">
+<span class="font-label-mono text-label-mono text-outline">FPS</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">24.00</span>
+</div>
+</div>
+<!-- Central Play Action Pill -->
+<div class="relative z-20 self-center my-auto">
+<button class="w-12 h-12 rounded-full bg-surface-container-lowest/60 backdrop-blur-md text-on-surface flex items-center justify-center hover:bg-primary hover:text-on-primary transition-all active:scale-90 shadow-lg" id="playback-btn" onclick="togglePlayback()">
+<span class="material-symbols-outlined text-[28px]" id="playback-icon" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+<!-- Bottom HUD Scrubber & Playhead -->
+<div class="relative z-20 flex flex-col gap-1.5 w-full bg-gradient-to-t from-surface-container-lowest/90 via-surface-container-lowest/40 to-transparent p-1 rounded-lg">
+<div class="flex items-center justify-between text-on-surface">
+<div class="flex items-center gap-1.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-wider" id="timecode-display">00:04:12</span>
+<span class="font-label-mono text-label-mono text-outline">(120 fr)</span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">00:05:00</span>
+</div>
+<!-- Custom Interactive Track Bar -->
+<div class="relative w-full h-2 flex items-center cursor-pointer" onclick="scrubTimeline(event)">
+<div class="w-full h-1 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary w-[82%] rounded-full" id="timeline-progress"></div>
+</div>
+<div class="absolute left-[82%] -ml-1.5 w-3 h-3 rounded-full bg-on-surface shadow-md pointer-events-none" id="timeline-thumb"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Prompt & Model Expandable Card -->
+<div class="px-margin mt-space-sm w-full">
+<div class="bg-surface-container-low p-space-sm rounded-xl flex flex-col gap-space-xs transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-primary">auto_awesome</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface uppercase tracking-wider">Prompt Matrix</span>
+</div>
+<div class="flex items-center gap-1.5">
+<span class="font-label-mono text-label-mono px-2 py-0.5 rounded bg-surface-container text-outline">Wan 2.1 Cine</span>
+<button class="w-6 h-6 rounded flex items-center justify-center text-outline hover:text-on-surface" onclick="togglePromptAccordion()">
+<span class="material-symbols-outlined text-[18px] transition-transform duration-200" id="prompt-chevron">expand_more</span>
+</button>
+</div>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface/90 line-clamp-2 leading-relaxed" id="prompt-text">
+        “Colossal obsidian monolith in ash desert, volumetric rim light, glowing crystalline fissures, cinematic anamorphic lens flare, dense dust atmospheric vortex, photorealistic, 8k render.”
+      </p>
+<div class="hidden pt-1 flex flex-col gap-1" id="negative-prompt-section">
+<span class="font-label-mono text-label-mono text-outline uppercase tracking-wider">Negative Constraints:</span>
+<p class="font-body-sm text-body-sm text-outline">low-res, oversaturated, plastic textures, jitter, flicker, cartoon rendering</p>
+</div>
+</div>
+</div>
+<!-- Version Picker & Branching Workflow -->
+<div class="mt-space-md flex flex-col gap-space-xs w-full">
+<div class="px-margin flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="font-headline-sm text-headline-sm text-on-surface">Shot Iterations</span>
+<span class="font-label-mono text-label-mono text-outline bg-surface-container px-1.5 py-0.2 rounded">4 takes</span>
+</div>
+<button class="flex items-center gap-1 text-primary text-body-sm hover:underline" onclick="alert('Branching shot tree...')">
+<span class="material-symbols-outlined text-[16px]">fork_right</span>
+<span class="font-label-mono text-label-mono">View Graph</span>
+</button>
+</div>
+<!-- Horizontal Iteration Reel -->
+<div class="flex items-stretch gap-space-sm overflow-x-auto px-margin pt-1 pb-2 scrollbar-none snap-x">
+<!-- Card: Re-roll / Branch Shot Action -->
+<button class="snap-start shrink-0 w-28 bg-surface-container-low hover:bg-surface-container p-2.5 rounded-xl flex flex-col items-center justify-center text-center gap-2 group active:scale-95 transition-all" onclick="openBranchModal()">
+<div class="w-10 h-10 rounded-full bg-surface-container-high group-hover:bg-primary group-hover:text-on-primary flex items-center justify-center text-primary transition-colors">
+<span class="material-symbols-outlined text-[20px]">add</span>
+</div>
+<div class="flex flex-col items-center">
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">New Take</span>
+<span class="font-label-mono text-label-mono text-outline">+ Branch</span>
+</div>
+</button>
+<!-- Card: Version 3 (v2.4) Active Master -->
+<div class="snap-start shrink-0 w-44 bg-surface-container p-2 rounded-xl flex flex-col gap-2 relative shadow-lg">
+<div class="relative w-full aspect-video rounded-lg overflow-hidden bg-surface-container-highest">
+<div class="w-full h-full bg-cover bg-center" data-alt="Futuristic volcanic crater with central black monolith radiating scarlet energy flares, high dynamic range cinematic render." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCVU_0eubfyxSSRK7qRW8g-RtdRfU6nzdCzMtlYkMVaaTDp5uA4RofHGNpCY8lG8QZxqWqKtTJC-cEXwM_o7KA8mxnMHFPylVBmaBLMkM9bUJdVkKEgM6ED0E4EgoH6WQbjDodJLxJf8SEpkFmDhQghh_EWlH1jZuFiI6wKPNkGBWjRkm1E-fM5nn_XKZKI_iN2c_HxqHCQb-RYKdIbNJvEFUCz2pz8W9vknQa2PhQ')"></div>
+<span class="absolute top-1.5 left-1.5 font-label-mono-bold text-label-mono-bold bg-primary text-on-primary px-1.5 py-0.5 rounded shadow">v2.4</span>
+<span class="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center shadow">
+<span class="material-symbols-outlined text-[14px]">check</span>
+</span>
+<span class="absolute bottom-1 right-1 font-label-mono text-label-mono bg-surface-container-lowest/80 text-on-surface px-1 rounded">4K</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Master Cut</span>
+<span class="font-body-sm text-body-sm text-primary truncate">ProRes HQ • Selected</span>
+</div>
+</div>
+<!-- Card: Version 4 (v3.0-Draft) Processing -->
+<div class="snap-start shrink-0 w-44 bg-surface-container-low p-2 rounded-xl flex flex-col gap-2 opacity-90">
+<div class="relative w-full aspect-video rounded-lg overflow-hidden bg-surface-container-high flex flex-col items-center justify-center">
+<span class="material-symbols-outlined text-primary text-[24px] animate-spin">progress_activity</span>
+<span class="font-label-mono text-label-mono text-primary mt-1">45% Interpolating</span>
+<span class="absolute top-1.5 left-1.5 font-label-mono-bold text-label-mono-bold bg-surface-container text-on-surface px-1.5 py-0.5 rounded">v3.0</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">60 FPS Smooth</span>
+<span class="font-body-sm text-body-sm text-outline truncate">Generating in queue</span>
+</div>
+</div>
+<!-- Card: Version 2 (v2.0) -->
+<div class="cursor-pointer snap-start shrink-0 w-44 bg-surface-container-low hover:bg-surface-container p-2 rounded-xl flex flex-col gap-2 transition-colors" onclick="selectVersion('v2.0')">
+<div class="relative w-full aspect-video rounded-lg overflow-hidden bg-surface-container-highest">
+<div class="w-full h-full bg-cover bg-center" data-alt="Dense volumetric smoke enveloping an obsidian megalith monolith in a barren grey wasteland, moody sci-fi shot." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuAWTsD5352PBmQlYItZBFbChbUiLAH1MfiKQjjsXEjRqdZBp4NC8ugS2FutLkMcl9ZmBLoN5wwsvFrYrXA0h8WOoma1va8GwA5E83MGAdXQCF4Mm4rECoFOARG0Be3OUQvKE4Wwyu-rlp3F1_3A5Q06-NtCkYy-mSI9t8RO8S78x5bmdzRV2vQL1bLqC4rB2eREAEbTI9u9LUmNmiiCiCodBO_cvDLmERer2P2fjB0')"></div>
+<span class="absolute top-1.5 left-1.5 font-label-mono-bold text-label-mono-bold bg-surface-container text-on-surface px-1.5 py-0.5 rounded">v2.0</span>
+<span class="absolute bottom-1 right-1 font-label-mono text-label-mono bg-surface-container-lowest/80 text-outline px-1 rounded">720p</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-on-surface truncate">Volumetric Smoke</span>
+<span class="font-body-sm text-body-sm text-outline truncate">Ready • 4h ago</span>
+</div>
+</div>
+<!-- Card: Version 1 (v1.0) Archived -->
+<div class="cursor-pointer snap-start shrink-0 w-44 bg-surface-container-low hover:bg-surface-container p-2 rounded-xl flex flex-col gap-2 opacity-60 hover:opacity-100 transition-opacity" onclick="selectVersion('v1.0')">
+<div class="relative w-full aspect-video rounded-lg overflow-hidden bg-surface-container-highest">
+<div class="w-full h-full bg-cover bg-center grayscale" data-alt="Rough grey block draft render of an obelisk pillar standing in empty terrain, low detail conceptual layout." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuD0Sv-T9aW4nuC8H7nCpq7rDXEebYTIFtww9XcosoNlcjzpljMQMMZjLnNVe0P0ka_RREn-Evw0qP5ET7Aslqw2_QdSfvfGcx5tfGXlTwghFLU-tHJQxNzz7uY_00SEb_PuMFN_W9Rm5B1qumCb_pxWWOWBj3e1bFoyto-Tf5wrf9PGeNnBPvjVw9_blgpcp76SFNEOOc33NFKzJCnIdHYDRDSYg0AkW1M-BXENde8')"></div>
+<span class="absolute top-1.5 left-1.5 font-label-mono-bold text-label-mono-bold bg-surface-container text-outline px-1.5 py-0.5 rounded">v1.0</span>
+<span class="absolute bottom-1 right-1 font-label-mono text-label-mono bg-surface-container-lowest/80 text-outline px-1 rounded">480p</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-headline-sm text-headline-sm text-outline truncate">Initial Blockout</span>
+<span class="font-body-sm text-body-sm text-outline truncate">Archived • Yesterday</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Quick Specs Matrix (4-up tactile telemetry tiles) -->
+<div class="px-margin mt-space-sm w-full">
+<div class="grid grid-cols-4 gap-space-xs">
+<!-- Spec 1: Aspect Ratio -->
+<div class="bg-surface-container-low p-2 rounded-lg flex flex-col gap-1 items-center justify-center text-center">
+<span class="material-symbols-outlined text-[16px] text-outline">aspect_ratio</span>
+<span class="font-label-mono text-label-mono text-outline uppercase">Aspect</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">16:9</span>
+</div>
+<!-- Spec 2: Duration -->
+<div class="bg-surface-container-low p-2 rounded-lg flex flex-col gap-1 items-center justify-center text-center">
+<span class="material-symbols-outlined text-[16px] text-outline">timer</span>
+<span class="font-label-mono text-label-mono text-outline uppercase">Duration</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">5.0s</span>
+</div>
+<!-- Spec 3: Cost -->
+<div class="bg-surface-container-low p-2 rounded-lg flex flex-col gap-1 items-center justify-center text-center">
+<span class="material-symbols-outlined text-[16px] text-primary">bolt</span>
+<span class="font-label-mono text-label-mono text-outline uppercase">Cost</span>
+<span class="font-label-mono-bold text-label-mono-bold text-primary">25 CR</span>
+</div>
+<!-- Spec 4: Seed -->
+<div class="bg-surface-container-low p-2 rounded-lg flex flex-col gap-1 items-center justify-center text-center">
+<span class="material-symbols-outlined text-[16px] text-outline">tag</span>
+<span class="font-label-mono text-label-mono text-outline uppercase">Seed</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-tighter">#894210</span>
+</div>
+</div>
+</div>
+<!-- Floating Sticky Action Dock -->
+<div class="sticky bottom-0 left-0 right-0 z-40 bg-surface/90 backdrop-blur-xl px-margin pt-space-sm pb-space-md mt-space-md shadow-[0_-8px_20px_rgba(0,0,0,0.5)]">
+<div class="flex items-center gap-space-sm">
+<!-- Secondary: Branch / Reroll with prompt tweak -->
+<button class="flex-1 h-11 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-xl px-3 flex items-center justify-center gap-2 active:scale-98 transition-all" onclick="handleReroll()">
+<span class="material-symbols-outlined text-[18px] text-outline">casino</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface uppercase tracking-wide">Reroll (25 CR)</span>
+</button>
+<!-- Primary: Set as Master Cut with intense glowing coral aura -->
+<button class="flex-[1.3] h-11 bg-primary text-on-primary rounded-xl px-3 flex items-center justify-center gap-2 shadow-[0_0_20px_-2px_rgba(255,178,183,0.35)] active:scale-98 hover:brightness-105 transition-all" onclick="setMasterCut()">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+<span class="font-headline-sm text-headline-sm font-medium tracking-tight">Set as Master Cut</span>
+</button>
+</div>
+</div>
+</div>
+<script>
+  let isPlaying = false;
+  let isAccordionOpen = false;
+  let abCompareActive = false;
+
+  function togglePlayback() {
+    isPlaying = !isPlaying;
+    const icon = document.getElementById('playback-icon');
+    if (isPlaying) {
+      icon.innerText = 'pause';
+    } else {
+      icon.innerText = 'play_arrow';
+    }
+  }
+
+  function toggleABCompare() {
+    abCompareActive = !abCompareActive;
+    const divider = document.getElementById('ab-divider-layer');
+    const toggleBtn = document.getElementById('ab-toggle');
+    if (abCompareActive) {
+      divider.classList.remove('hidden');
+      toggleBtn.classList.add('bg-primary', 'text-on-primary');
+      toggleBtn.classList.remove('bg-surface-container-high', 'text-on-surface');
+    } else {
+      divider.classList.add('hidden');
+      toggleBtn.classList.remove('bg-primary', 'text-on-primary');
+      toggleBtn.classList.add('bg-surface-container-high', 'text-on-surface');
+    }
+  }
+
+  function togglePromptAccordion() {
+    isAccordionOpen = !isAccordionOpen;
+    const promptText = document.getElementById('prompt-text');
+    const chevron = document.getElementById('prompt-chevron');
+    const negative = document.getElementById('negative-prompt-section');
+    
+    if (isAccordionOpen) {
+      promptText.classList.remove('line-clamp-2');
+      negative.classList.remove('hidden');
+      chevron.style.transform = 'rotate(180deg)';
+    } else {
+      promptText.classList.add('line-clamp-2');
+      negative.classList.add('hidden');
+      chevron.style.transform = 'rotate(0deg)';
+    }
+  }
+
+  function scrubTimeline(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const percent = (pos * 100).toFixed(0);
+    
+    document.getElementById('timeline-progress').style.width = percent + '%';
+    document.getElementById('timeline-thumb').style.left = percent + '%';
+    
+    const frames = Math.round(pos * 144);
+    const secs = Math.floor(frames / 24);
+    const remFrames = frames % 24;
+    document.getElementById('timecode-display').innerText = `00:0${secs}:${remFrames < 10 ? '0' : ''}${remFrames}`;
+  }
+
+  function selectVersion(v) {
+    alert(`Swapping Viewport to Take ${v}`);
+  }
+
+  function openBranchModal() {
+    alert('Branching prompt parameter modal opened');
+  }
+
+  function handleReroll() {
+    alert('Dispatched generation job for Shot 03 with seed variation (25 CR deducted)');
+  }
+
+  function setMasterCut() {
+    alert('Shot 03 &bull; Take v2.4 locked as Timeline Master Cut.');
+  }
+</script></main></body></html>

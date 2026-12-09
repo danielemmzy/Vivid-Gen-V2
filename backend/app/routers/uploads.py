@@ -1,24 +1,147 @@
-"""gap-closure: upload content-type hardening. Previously POST
-/uploads/presign accepted a client-declared content_type/extension with
-no server-side allowlist — a presigned PUT was issued for literally any
-content_type the caller sent, and that key later gets handed straight to
-a generation provider as an input asset (services/generation/service.py).
-This does not add post-upload magic-byte verification (that would need
-the backend to intercept the actual upload, which currently goes
-client -> S3 directly via the presigned URL, not through this API) — it
-closes the cheaper, still-real half of the gap: a client can no longer
-even obtain a presigned URL for a disallowed content_type."""
+"""Issue scoped direct-upload URLs with durable size reservations and a
+post-upload content check before the key is treated as a validated asset."""
+import asyncio
+import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import uuid4
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.exceptions import UnsupportedUploadTypeError
-from app.dependencies import current_user_id, require_verified_email
-from app.services.storage.s3 import presign_upload
+from app.core.exceptions import InvalidGenerationParamsError, UnsupportedUploadTypeError
+from app.dependencies import current_user_id, db_session, require_verified_email
+from app.models.stored_file import StoredFile
+from app.models.temporary_upload import TemporaryUpload
+from app.services.storage.s3 import download_to_path, object_size, presign_download, presign_upload
+from app.services.storage.upload_validation import validate_uploaded_file
+from app.services.storage.usage import summarize_storage_usage
 
 router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(require_verified_email)])
+
+
+def stored_file_payload(record: StoredFile) -> dict:
+    metadata = record.metadata_json or {}
+    filename = metadata.get("file_name") or metadata.get("original_file_name")
+    return {
+        "id": record.id,
+        "project_id": record.project_id,
+        "category": record.category,
+        "source_record_type": record.source_record_type,
+        "source_record_id": record.source_record_id,
+        "file_name": filename if isinstance(filename, str) and filename else f"{record.category.title()} file",
+        "content_type": record.content_type,
+        "size_bytes": int(record.size_bytes) if record.size_bytes is not None else None,
+        "size_verified": record.size_bytes is not None and record.size_verified_at is not None,
+        "status": record.status,
+        "created_at": record.created_at.isoformat() if record.created_at else None,
+    }
+
+
+@router.get("/files")
+async def list_stored_files(
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    category: str | None = Query(default=None, pattern=r"^(upload|generated|derivative|render|preview|branding)$"),
+    q: str | None = Query(default=None, min_length=1, max_length=200),
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Browse saved account files without exposing keys or lifecycle mutations."""
+    filters = [
+        StoredFile.user_id == user_id,
+        StoredFile.status.in_(("available", "reconciliation_required")),
+    ]
+    if category:
+        filters.append(StoredFile.category == category)
+    if q and q.strip():
+        escaped_query = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped_query}%"
+        filters.append(or_(
+            StoredFile.category.ilike(pattern, escape="\\"),
+            StoredFile.source_record_type.ilike(pattern, escape="\\"),
+            StoredFile.content_type.ilike(pattern, escape="\\"),
+        ))
+    total = int((await session.execute(
+        select(func.count(StoredFile.id)).where(*filters)
+    )).scalar_one())
+    rows = (await session.execute(
+        select(StoredFile)
+        .where(*filters)
+        .order_by(StoredFile.created_at.desc(), StoredFile.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )).scalars().all()
+    return {
+        "files": [
+            stored_file_payload(record)
+            for record in rows
+        ],
+        "limit": limit,
+        "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
+    }
+
+
+@router.get("/files/{file_id}/download")
+async def get_stored_file_download(
+    file_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    record = (await session.execute(
+        select(StoredFile).where(
+            StoredFile.id == file_id,
+            StoredFile.user_id == user_id,
+            StoredFile.status == "available",
+        )
+    )).scalar_one_or_none()
+    if not record:
+        raise InvalidGenerationParamsError("This saved file is unavailable for download")
+    return {"url": presign_download(record.storage_key)}
+
+
+@router.get("/storage-usage")
+async def storage_usage(
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Return account storage facts without implying an unapproved quota."""
+    inventory_rows = (await session.execute(
+        select(
+            StoredFile.category,
+            StoredFile.status,
+            func.sum(StoredFile.size_bytes),
+            func.count(StoredFile.id),
+        )
+        .where(StoredFile.user_id == user_id)
+        .group_by(StoredFile.category, StoredFile.status, StoredFile.size_bytes.is_(None))
+    )).all()
+    temporary_bytes, temporary_count = (await session.execute(
+        select(
+            func.coalesce(func.sum(TemporaryUpload.declared_size_bytes), 0),
+            func.count(TemporaryUpload.id),
+        ).where(
+            TemporaryUpload.user_id == user_id,
+            TemporaryUpload.status.in_(("reserved", "validated")),
+            TemporaryUpload.expires_at > datetime.now(UTC),
+            TemporaryUpload.attached_at.is_(None),
+        )
+    )).one()
+    result = summarize_storage_usage(
+        inventory_rows,
+        temporary_reserved_bytes=int(temporary_bytes or 0),
+        temporary_upload_count=int(temporary_count or 0),
+    )
+    return {
+        **result,
+        "account_quota_bytes": None,
+        "account_quota_configured": False,
+    }
 
 # Maps an allowed content_type to the extension we'll force the S3 key to
 # use, regardless of what the client sent as file_name — this also closes
@@ -38,16 +161,125 @@ _EXTENSION_FOR_CONTENT_TYPE = {
 class PresignRequest(BaseModel):
     file_name: str = Field(min_length=1, max_length=255)
     content_type: str = Field(min_length=1, max_length=128)
+    file_size_bytes: int = Field(gt=0)
     purpose: str = Field(default="media", pattern=r"^[a-zA-Z0-9_-]{1,191}$")
 
 
 @router.post("/presign")
-async def presign(req: PresignRequest, user_id: str = Depends(current_user_id)):
+async def presign(
+    req: PresignRequest,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
     if req.content_type not in settings.allowed_upload_content_types:
         raise UnsupportedUploadTypeError(
             f"content_type '{req.content_type}' is not accepted for uploads",
             details={"content_type": req.content_type, "allowed": settings.allowed_upload_content_types},
         )
+    if req.file_size_bytes > settings.max_upload_bytes:
+        raise InvalidGenerationParamsError(
+            "This file is larger than the upload limit. Choose a smaller file and try again.",
+            details={"declared_size_bytes": req.file_size_bytes, "limit_bytes": settings.max_upload_bytes},
+        )
     ext = _EXTENSION_FOR_CONTENT_TYPE.get(req.content_type, Path(req.file_name).suffix or ".bin")
-    url, key = presign_upload(req.content_type, ext, f"{user_id}/{req.purpose}")
-    return {"url": url, "key": key}
+    key = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/{req.purpose}/{uuid4().hex}.{ext.strip('.').lower()[:10]}"
+    upload = TemporaryUpload(
+        id="upload_" + uuid4().hex,
+        user_id=user_id,
+        object_key=key,
+        purpose=req.purpose,
+        declared_size_bytes=req.file_size_bytes,
+        declared_content_type=req.content_type,
+        status="reserved",
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
+    )
+    session.add(upload)
+    await session.commit()
+    try:
+        url, _ = presign_upload(
+            req.content_type, ext, f"{user_id}/{req.purpose}", object_key=key,
+        )
+    except Exception:
+        upload.status = "failed"
+        await session.commit()
+        raise
+    return {"url": url, "key": key, "upload_id": upload.id}
+
+
+class CompleteUploadRequest(BaseModel):
+    upload_id: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/complete")
+async def complete_upload(
+    body: CompleteUploadRequest,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    upload = (await session.execute(
+        select(TemporaryUpload)
+        .where(TemporaryUpload.id == body.upload_id, TemporaryUpload.user_id == user_id)
+        .with_for_update()
+    )).scalar_one_or_none()
+    if not upload:
+        raise InvalidGenerationParamsError("Upload reservation not found")
+    if upload.status in {"validated", "attached"}:
+        return {
+            "upload_id": upload.id,
+            "key": upload.object_key,
+            "status": upload.status,
+            "size_bytes": upload.actual_size_bytes,
+            "content_type": upload.verified_content_type,
+        }
+    if upload.status != "reserved":
+        raise InvalidGenerationParamsError("This upload reservation is no longer usable", details={"status": upload.status})
+    if upload.expires_at <= datetime.now(UTC):
+        upload.status = "expired"
+        await session.commit()
+        raise InvalidGenerationParamsError("This upload expired. Start a new upload and try again.")
+
+    actual_size = await asyncio.to_thread(object_size, upload.object_key)
+    if actual_size is None:
+        raise InvalidGenerationParamsError("The uploaded file is not available yet. Finish the upload and try again.")
+    if actual_size != upload.declared_size_bytes or actual_size > settings.max_upload_bytes:
+        upload.status = "invalid"
+        upload.actual_size_bytes = actual_size
+        await session.commit()
+        raise InvalidGenerationParamsError(
+            "The uploaded file size did not match the reserved size. Choose the file again and retry.",
+            details={"declared_size_bytes": upload.declared_size_bytes, "actual_size_bytes": actual_size},
+        )
+    suffix = Path(upload.object_key).suffix or ".upload"
+    try:
+        with tempfile.TemporaryDirectory(prefix="vivid-upload-check-") as tmpdir:
+            local_path = str(Path(tmpdir) / ("asset" + suffix))
+            await asyncio.to_thread(download_to_path, upload.object_key, local_path)
+            valid_contents = await asyncio.to_thread(
+                validate_uploaded_file, local_path, upload.declared_content_type,
+            )
+    except Exception:
+        # Storage/parser failures are not proof of invalid data. Leave the
+        # reservation unresolved so the caller can retry or the cleanup job
+        # can reconcile it after expiry.
+        raise
+    if not valid_contents:
+        upload.status = "invalid"
+        upload.actual_size_bytes = actual_size
+        await session.commit()
+        raise InvalidGenerationParamsError(
+            "The file contents do not match the selected file type. Choose a valid file and retry.",
+            details={"declared_content_type": upload.declared_content_type},
+        )
+
+    upload.actual_size_bytes = actual_size
+    upload.verified_content_type = upload.declared_content_type
+    upload.status = "validated"
+    upload.validated_at = datetime.now(UTC)
+    await session.commit()
+    return {
+        "upload_id": upload.id,
+        "key": upload.object_key,
+        "status": upload.status,
+        "size_bytes": upload.actual_size_bytes,
+        "content_type": upload.verified_content_type,
+    }

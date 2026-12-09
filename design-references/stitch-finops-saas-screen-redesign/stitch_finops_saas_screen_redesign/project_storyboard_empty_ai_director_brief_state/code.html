@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full pb-12">
+<!-- Sub-Header / Project Status Strip -->
+<div class="w-full bg-surface-container-lowest border-b border-surface-container-high px-gutter-desktop py-space-sm flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline">
+<span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span>
+<span>/</span>
+<span class="text-on-surface font-headline-sm text-body-md font-medium">Neon Odyssey – Episode 01</span>
+</div>
+<div class="h-4 w-px bg-surface-container-high"></div>
+<div class="flex items-center gap-space-xs">
+<span class="inline-flex items-center px-space-xs py-0.5 rounded bg-surface-container-high text-outline text-[10px] font-label-mono uppercase tracking-wider">
+<span class="w-1.5 h-1.5 rounded-full bg-outline mr-1.5 animate-pulse"></span>
+          UNPLANNED (0/0 SHOTS)
+        </span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-mono text-[10px] uppercase">16:9</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-mono text-[10px] uppercase">4K CINEMATIC</span>
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-mono text-[10px] uppercase">TARGET: 0:45s</span>
+</div>
+</div>
+<!-- Action Navigation Buttons -->
+<div class="flex items-center gap-space-xs">
+<button class="h-8 px-space-md rounded bg-primary-container/15 text-primary border border-primary-container/40 font-headline-sm text-body-sm font-medium flex items-center gap-space-xs shadow-[0_0_12px_-2px_rgba(255,81,106,0.2)]">
+<span class="material-symbols-outlined text-[16px]">movie_filter</span>
+<span>Director Plan Brief</span>
+</button>
+<button class="h-8 px-space-md rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">badge</span>
+<span>Character Vault (0)</span>
+</button>
+<button class="h-8 px-space-md rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">graphic_eq</span>
+<span>Audio &amp; Score</span>
+</button>
+<div class="h-4 w-px bg-surface-container-high mx-space-xs"></div>
+<button class="h-8 px-space-md rounded bg-surface-container-high/40 text-outline/50 font-headline-sm text-body-sm font-medium flex items-center gap-space-xs cursor-not-allowed" disabled="">
+<span class="material-symbols-outlined text-[16px]">videocam</span>
+<span>Render Master Cut</span>
+</button>
+</div>
+</div>
+<!-- Primary Workspace Layout -->
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-space-lg pt-space-lg w-full">
+<!-- Left/Center Canvas: Briefing Setup -->
+<div class="xl:col-span-8 flex flex-col gap-space-xl">
+<!-- Obsidian Briefing Card -->
+<div class="relative bg-surface-container-lowest rounded-xl p-space-xl overflow-hidden shadow-2xl">
+<!-- Chromatic Accent Flare -->
+<div class="absolute -top-24 -right-24 w-80 h-80 bg-primary-container/10 rounded-full blur-3xl pointer-events-none"></div>
+<div class="absolute -bottom-24 -left-24 w-64 h-64 bg-tertiary-container/5 rounded-full blur-3xl pointer-events-none"></div>
+<div class="relative z-10 flex flex-col gap-space-lg">
+<!-- Header of Briefing -->
+<div class="flex items-start justify-between gap-space-md">
+<div>
+<div class="flex items-center gap-space-xs mb-space-xs">
+<span class="inline-flex items-center px-space-xs py-0.5 rounded bg-primary-container/10 text-primary font-label-mono text-[10px] uppercase font-bold tracking-wider">
+                  Phase 01 // Narrative Synthesis
+                </span>
+<span class="font-label-mono text-[10px] text-outline">AUTO-DISPATCH ENGINE</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface font-semibold tracking-tight">
+                AI Director: Multi-Scene Production Brief
+              </h1>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-2xl mt-space-xs">
+                Input your screenplay, core narrative beat, or visual concept. The AI Director will automatically parse scenes, generate shot lists, assign camera motion rigs, and calculate credit budgets.
+              </p>
+</div>
+<div class="hidden sm:flex flex-col items-end">
+<span class="font-label-mono text-[10px] text-outline uppercase tracking-wider">Storage Status</span>
+<span class="font-label-mono text-label-mono text-on-surface">0.0 GB / 50 GB Vault</span>
+</div>
+</div>
+<!-- Prompt / Script Input Well -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between text-body-sm font-label-mono">
+<span class="text-outline uppercase text-[10px] tracking-wider flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">code</span>
+                Screenplay &amp; Scene Vision Feed
+              </span>
+<span class="text-outline text-[11px]" id="token-counter">318 chars • ~62 tokens</span>
+</div>
+<div class="relative group">
+<textarea class="w-full bg-surface-container-lowest text-on-surface font-label-mono text-body-md rounded-lg p-space-md resize-none transition-all placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary-container group-hover:bg-surface-container-low/40 leading-relaxed selection:bg-primary-container selection:text-white" id="script-input" placeholder="EXT. NEO-TOKYO METROPOLIS - DUSK..." rows="6">INT. CYBERPUNK NIGHTCLUB - ALLEY - RAIN. A bounty hunter clad in matte-black polymer armor watches a neon holo-billboard flicker out. Sparks cascade onto rain-soaked cobblestones. In the distance, an unmarked security skiff hovers silently between sky-bridges, scanning wet rooftops with an amber sensor array.</textarea>
+<div class="absolute bottom-3 right-3 flex items-center gap-space-xs">
+<button class="px-space-xs py-1 rounded bg-surface-container-high hover:bg-surface-bright text-outline hover:text-on-surface font-label-mono text-[10px] flex items-center gap-1 transition-colors" type="button">
+<span class="material-symbols-outlined text-[13px]">psychology</span>
+                  Enhance Script
+                </button>
+</div>
+</div>
+</div>
+<!-- Target Pacing & Parameters Matrix -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md pt-space-xs">
+<!-- Runtime Selector -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-outline text-[10px] uppercase tracking-wider">Target Runtime</label>
+<div class="grid grid-cols-4 gap-1 bg-surface-container-low p-1 rounded-lg">
+<button class="py-1 rounded text-center font-label-mono text-body-sm text-outline hover:text-on-surface transition-colors">15s</button>
+<button class="py-1 rounded text-center font-label-mono text-body-sm text-outline hover:text-on-surface transition-colors">30s</button>
+<button class="py-1 rounded text-center font-label-mono text-body-sm bg-primary-container text-on-primary-container font-medium transition-colors">45s</button>
+<button class="py-1 rounded text-center font-label-mono text-body-sm text-outline hover:text-on-surface transition-colors">60s</button>
+</div>
+</div>
+<!-- Scene Count -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-outline text-[10px] uppercase tracking-wider">Scene Breakdown</label>
+<select class="w-full h-[38px] bg-surface-container-low rounded-lg px-space-sm text-on-surface font-body-sm focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
+<option selected="">Auto-detect (Optimal Pacing)</option>
+<option>Strict: 2 Scenes (22.5s avg)</option>
+<option>Strict: 3 Scenes (15.0s avg)</option>
+<option>Dynamic: 4+ Micro-Beats</option>
+</select>
+</div>
+<!-- Foundation Engine -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-outline text-[10px] uppercase tracking-wider">Foundation Engine</label>
+<select class="w-full h-[38px] bg-surface-container-low rounded-lg px-space-sm text-on-surface font-body-sm focus:outline-none focus:ring-1 focus:ring-primary-container cursor-pointer">
+<option selected="">Wan 2.1 Cine (Ultra-HD)</option>
+<option>Flux Pro Latent Rig</option>
+<option>Hunyuan Video Cinematic</option>
+<option>SDXL Turbo Storyboarder</option>
+</select>
+</div>
+<!-- Framing Standard -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-outline text-[10px] uppercase tracking-wider">Aspect &amp; Framing</label>
+<div class="flex items-center justify-between h-[38px] bg-surface-container-low rounded-lg px-space-sm text-on-surface font-label-mono text-body-sm">
+<span>16:9 Anamorphic</span>
+<span class="material-symbols-outlined text-[16px] text-outline">aspect_ratio</span>
+</div>
+</div>
+</div>
+<!-- Visual Style Preset Tag Pills -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<span class="font-label-mono text-outline text-[10px] uppercase tracking-wider">Visual Aesthetic Preset</span>
+<div class="flex flex-wrap gap-space-xs">
+<button class="px-space-md py-1 rounded bg-primary-container/15 text-primary text-body-sm font-medium font-body-sm flex items-center gap-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                Cyberpunk Noir
+              </button>
+<button class="px-space-md py-1 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container text-body-sm font-body-sm transition-colors">
+                Gritty Realism (35mm)
+              </button>
+<button class="px-space-md py-1 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container text-body-sm font-body-sm transition-colors">
+                Anime Mech Retro-Tech
+              </button>
+<button class="px-space-md py-1 rounded bg-surface-container-low text-on-surface-variant hover:text-on-surface hover:bg-surface-container text-body-sm font-body-sm transition-colors">
+                Bioluminescent Fantasy
+              </button>
+<button class="px-space-md py-1 rounded bg-surface-container-low text-outline hover:text-on-surface hover:bg-surface-container text-body-sm font-body-sm transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">tune</span>
+                Custom Grade...
+              </button>
+</div>
+</div>
+<!-- Budget Estimate & Trigger CTA Strip -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-space-md pt-space-md mt-space-xs bg-surface-container-low/50 p-space-md rounded-xl">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-full bg-primary-container/20 flex items-center justify-center text-primary-container">
+<span class="material-symbols-outlined text-[18px]">token</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-mono text-body-sm text-on-surface font-semibold">~180 Credits</span>
+<span class="font-label-mono text-[10px] text-tertiary">Balance: 14,850 cr</span>
+</div>
+<span class="font-body-sm text-body-sm text-outline">Calculated for 6-shot cinematic breakdown with 4K depth passes</span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm w-full sm:w-auto">
+<button class="flex-1 sm:flex-none h-10 px-space-md rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-bright transition-all font-body-md font-medium text-body-sm flex items-center justify-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px]">upload_file</span>
+<span>Import Script (.FDX / .PDF)</span>
+</button>
+<button class="flex-1 sm:flex-none h-10 px-space-lg rounded-lg bg-primary-container text-on-primary-container hover:bg-primary-container/90 transition-all font-body-md font-medium text-body-sm flex items-center justify-center gap-space-xs shadow-[0_0_20px_-2px_rgba(255,81,106,0.35)] active:scale-[0.98]">
+<span class="material-symbols-outlined text-[18px]">auto_awesome</span>
+<span>Generate Storyboard Breakdown</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Or Start Manually Divider & Empty Container -->
+<div class="flex flex-col gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="h-px bg-surface-container-high flex-1"></div>
+<span class="font-label-mono text-[11px] uppercase tracking-wider text-outline">Or Build Production Manually</span>
+<div class="h-px bg-surface-container-high flex-1"></div>
+</div>
+<!-- Empty Scene Blueprint Container -->
+<div class="bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="w-2.5 h-2.5 rounded-full bg-outline"></span>
+<span class="font-headline-sm text-headline-sm font-medium text-on-surface">Scene 01: Untitled Scene</span>
+<span class="font-label-mono text-[10px] text-outline uppercase px-space-xs py-0.5 rounded bg-surface-container-high">0 Shots • 00:00</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="p-1 rounded text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+</div>
+<!-- Empty Canvas Dropzone -->
+<div class="min-h-[160px] rounded-lg bg-surface-container-low/40 p-space-lg flex flex-col sm:flex-row items-center justify-center gap-space-md text-center">
+<button class="h-10 px-space-lg rounded-lg bg-surface-container-high text-on-surface hover:bg-surface-bright transition-all font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[18px]">add_photo_alternate</span>
+<span>+ Add First Shot Manually</span>
+</button>
+<span class="text-outline font-label-mono text-body-sm">or</span>
+<button class="h-10 px-space-lg rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-all font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px]">video_library</span>
+<span>Import Reference Clips / Moodboard</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Right Inspector Panel: Director Rig & Character Setup -->
+<div class="xl:col-span-4 flex flex-col gap-space-md">
+<!-- Top Inspector Tabs -->
+<div class="bg-surface-container-lowest rounded-xl p-space-md flex flex-col gap-space-md shadow-xl">
+<div class="grid grid-cols-3 gap-1 bg-surface-container-low p-1 rounded-lg">
+<button class="py-1.5 rounded text-center font-headline-sm text-body-sm bg-surface-container-high text-on-surface font-medium transition-all shadow-sm">
+            Director Rig
+          </button>
+<button class="py-1.5 rounded text-center font-headline-sm text-body-sm text-outline hover:text-on-surface transition-colors flex items-center justify-center gap-1">
+<span>Lore</span>
+<span class="font-label-mono text-[10px] text-outline">(0)</span>
+</button>
+<button class="py-1.5 rounded text-center font-headline-sm text-body-sm text-outline hover:text-on-surface transition-colors">
+            Versions
+          </button>
+</div>
+<!-- No Active Shot Callout -->
+<div class="p-space-md rounded-lg bg-surface-container-low flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[20px] mt-0.5">info</span>
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-sm font-medium text-on-surface">No Active Shot Selected</span>
+<span class="font-body-sm text-body-sm text-outline mt-0.5">Select or create a shot from the storyboard to fine-tune camera angles, latent seeds, and character consistency.</span>
+</div>
+</div>
+<!-- Character Consistency Setup Card -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] uppercase tracking-wider text-outline font-bold">Character Consistency</span>
+<span class="font-label-mono text-[10px] text-primary">0 Active Models</span>
+</div>
+<div class="rounded-lg bg-surface-container-low p-space-md flex flex-col gap-space-sm group hover:bg-surface-container transition-colors cursor-pointer">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[18px]">person_add</span>
+<span class="font-headline-sm text-body-sm font-medium text-on-surface">+ Lock Protagonist Character</span>
+</div>
+<span class="font-label-mono text-[10px] px-1.5 py-0.5 rounded bg-surface-container-high text-outline">LoRA V3</span>
+</div>
+<!-- Upload Dropzone for Faces -->
+<div class="w-full py-space-md rounded bg-surface-container-lowest/80 flex flex-col items-center justify-center gap-1 text-center transition-colors">
+<span class="material-symbols-outlined text-outline text-[24px]">cloud_upload</span>
+<span class="font-body-sm text-body-sm text-on-surface">Drop 4-10 reference images</span>
+<span class="font-label-mono text-[10px] text-outline">Automated 1-click FaceID training</span>
+</div>
+</div>
+</div>
+<!-- Global Lighting & Atmosphere Presets -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] uppercase tracking-wider text-outline font-bold">Global Atmosphere &amp; Optics</span>
+<span class="material-symbols-outlined text-outline text-[16px]">palette</span>
+</div>
+<!-- Color Grade LUT -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between items-center text-body-sm">
+<span class="font-label-mono text-outline text-[10px] uppercase">Master LUT Grade</span>
+<span class="font-label-mono text-on-surface text-[11px]">Teal &amp; Orange (Cine)</span>
+</div>
+<div class="grid grid-cols-3 gap-1.5">
+<button class="px-2 py-1.5 rounded bg-primary-container/15 text-primary text-center font-label-mono text-[11px] truncate font-medium">Teal &amp; Orange</button>
+<button class="px-2 py-1.5 rounded bg-surface-container-low hover:bg-surface-container text-outline hover:text-on-surface text-center font-label-mono text-[11px] truncate transition-colors">Mono Cyan</button>
+<button class="px-2 py-1.5 rounded bg-surface-container-low hover:bg-surface-container text-outline hover:text-on-surface text-center font-label-mono text-[11px] truncate transition-colors">Amber Runner</button>
+</div>
+</div>
+<!-- Fog & Environmental Density -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<div class="flex justify-between items-center text-body-sm">
+<span class="font-label-mono text-outline text-[10px] uppercase">Atmospheric Fog / Haze</span>
+<span class="font-label-mono text-on-surface text-[11px]">45% Density</span>
+</div>
+<div class="relative w-full h-2 bg-surface-container-low rounded-full overflow-hidden">
+<div class="absolute left-0 top-0 bottom-0 bg-primary-container rounded-full" style="width: 45%;"></div>
+</div>
+</div>
+<!-- Lens & Aperture -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<div class="flex justify-between items-center text-body-sm">
+<span class="font-label-mono text-outline text-[10px] uppercase">Lens Profile</span>
+<span class="font-label-mono text-on-surface text-[11px]">f/1.4 Anamorphic 35mm</span>
+</div>
+<div class="flex items-center gap-space-xs bg-surface-container-low p-space-xs rounded-lg text-body-sm">
+<span class="material-symbols-outlined text-outline text-[16px]">camera</span>
+<span class="text-on-surface truncate font-body-sm">Cooke Anamorphic /i Full Frame Plus</span>
+</div>
+</div>
+<!-- Seed Continuity -->
+<div class="flex items-center justify-between pt-space-xs text-body-sm">
+<span class="font-label-mono text-outline text-[10px] uppercase">Seed Determinism</span>
+<div class="flex items-center gap-2">
+<span class="font-label-mono text-[11px] text-tertiary">STABLE LATENT</span>
+<div class="w-8 h-4 rounded-full bg-primary-container p-0.5 flex items-center justify-end">
+<div class="w-3 h-3 rounded-full bg-white"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Telemetry Data Box -->
+<div class="bg-surface-container-lowest p-space-sm rounded-lg flex flex-col gap-1 mt-space-xs">
+<div class="flex justify-between font-label-mono text-[10px] text-outline">
+<span>CAMERA RIG:</span>
+<span class="text-on-surface">VIRTUAL DOLLY / PAN</span>
+</div>
+<div class="flex justify-between font-label-mono text-[10px] text-outline">
+<span>TARGET RESOLUTION:</span>
+<span class="text-on-surface">3840 x 2160 (4K UHD)</span>
+</div>
+<div class="flex justify-between font-label-mono text-[10px] text-outline">
+<span>RENDER SAMPLER:</span>
+<span class="text-on-surface">EULER-A CINETECH (30 STEPS)</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Timeline Ribbon & Sequencer Status -->
+<div class="w-full mt-space-xl bg-surface-container-lowest rounded-xl p-space-md shadow-2xl flex flex-col gap-space-sm">
+<!-- Timeline Header & Playhead Controller -->
+<div class="flex flex-wrap items-center justify-between gap-space-md pb-space-xs border-b border-surface-container-high/60">
+<div class="flex items-center gap-space-md">
+<!-- Playback transport controls -->
+<div class="flex items-center gap-1 bg-surface-container-low rounded-lg p-1">
+<button class="p-1 rounded text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[18px]">skip_previous</span>
+</button>
+<button class="p-1 rounded bg-primary-container text-on-primary-container">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<button class="p-1 rounded text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors">
+<span class="material-symbols-outlined text-[18px]">skip_next</span>
+</button>
+</div>
+<!-- Playhead Timecode -->
+<div class="flex items-center gap-space-xs font-label-mono text-body-md font-semibold">
+<span class="text-primary-container">00:00:00</span>
+<span class="text-outline">/</span>
+<span class="text-on-surface-variant">00:45:00</span>
+</div>
+<!-- Frame Rate Chip -->
+<span class="font-label-mono text-[10px] px-space-xs py-0.5 rounded bg-surface-container-high text-outline uppercase">
+          24.000 FPS CINEMATIC
+        </span>
+</div>
+<!-- Zoom & Layout Options -->
+<div class="flex items-center gap-space-sm font-label-mono text-[11px] text-outline">
+<div class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">zoom_out</span>
+<div class="w-16 h-1.5 bg-surface-container-high rounded-full overflow-hidden">
+<div class="w-1/2 h-full bg-on-surface-variant"></div>
+</div>
+<span class="material-symbols-outlined text-[16px]">zoom_in</span>
+</div>
+<div class="h-4 w-px bg-surface-container-high"></div>
+<button class="hover:text-on-surface transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[16px]">fit_screen</span>
+<span>Fit Timeline</span>
+</button>
+</div>
+</div>
+<!-- Empty Sequencer Track Lanes -->
+<div class="flex flex-col gap-1.5 relative py-space-xs">
+<!-- Timecode Marker Ruler -->
+<div class="flex items-center justify-between font-label-mono text-[9px] text-outline/60 px-24 select-none">
+<span>00:00</span>
+<span>00:05</span>
+<span>00:10</span>
+<span>00:15</span>
+<span>00:20</span>
+<span>00:25</span>
+<span>00:30</span>
+<span>00:35</span>
+<span>00:40</span>
+<span>00:45</span>
+</div>
+<!-- Track 01: Video Track -->
+<div class="flex items-center h-12 rounded bg-surface-container-low overflow-hidden">
+<div class="w-24 px-space-sm h-full bg-surface-container-high flex items-center justify-between text-outline border-r border-surface-container">
+<span class="font-label-mono text-[10px] uppercase font-bold tracking-wider">Video 01</span>
+<span class="material-symbols-outlined text-[14px]">videocam</span>
+</div>
+<div class="flex-1 h-full flex items-center justify-center px-space-md">
+<span class="font-label-mono text-[11px] text-outline/70 italic flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[15px] animate-pulse text-primary-container">auto_fix_high</span>
+            Storyboard timeline will automatically populate upon AI generation
+          </span>
+</div>
+</div>
+<!-- Track 02: Audio & SFX Track -->
+<div class="flex items-center h-10 rounded bg-surface-container-low overflow-hidden">
+<div class="w-24 px-space-sm h-full bg-surface-container-high flex items-center justify-between text-outline border-r border-surface-container">
+<span class="font-label-mono text-[10px] uppercase font-bold tracking-wider">SFX / Score</span>
+<span class="material-symbols-outlined text-[14px]">volume_up</span>
+</div>
+<div class="flex-1 h-full flex items-center px-space-md">
+<div class="w-full h-1 bg-surface-container-high/40 rounded-full"></div>
+</div>
+</div>
+<!-- Track 03: Voiceover Track -->
+<div class="flex items-center h-10 rounded bg-surface-container-low overflow-hidden">
+<div class="w-24 px-space-sm h-full bg-surface-container-high flex items-center justify-between text-outline border-r border-surface-container">
+<span class="font-label-mono text-[10px] uppercase font-bold tracking-wider">Voiceover</span>
+<span class="material-symbols-outlined text-[14px]">mic</span>
+</div>
+<div class="flex-1 h-full flex items-center px-space-md">
+<div class="w-full h-1 bg-surface-container-high/40 rounded-full"></div>
+</div>
+</div>
+</div>
+</div>
+<script>
+    (function() {
+      const textarea = document.getElementById('script-input');
+      const counter = document.getElementById('token-counter');
+      if (textarea && counter) {
+        textarea.addEventListener('input', function() {
+          const len = this.value.length;
+          const tokens = Math.round(len / 4.8);
+          counter.textContent = `${len} chars • ~${tokens} tokens`;
+        });
+      }
+    })();
+  </script>
+</div></main></div></body></html>

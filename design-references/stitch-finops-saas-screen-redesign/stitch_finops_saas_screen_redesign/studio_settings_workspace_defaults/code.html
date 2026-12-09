@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full pb-space-xl">
+<!-- Sub-Navigation & Header Header Shell -->
+<div class="w-full flex flex-col gap-space-lg pt-space-md pb-space-lg">
+<!-- Eyebrow & Primary Action Bar -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs text-outline">
+<span class="inline-block w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+<span class="font-label-mono-bold text-label-mono uppercase tracking-wider text-outline">STUDIO SETTINGS // ENVIRONMENT CONFIGURATION · SPEC V2.4.8</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Studio Settings</h1>
+</div>
+<!-- Action Buttons -->
+<div class="flex items-center gap-space-sm">
+<button class="px-space-md py-1.5 rounded bg-surface-container-high text-on-surface-variant hover:text-on-surface hover:bg-surface-variant transition-colors font-headline-sm text-body-sm flex items-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[16px]">restart_alt</span>
+<span>Discard Changes</span>
+</button>
+<button class="px-space-md py-1.5 rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.35)]" type="button">
+<span class="material-symbols-outlined text-[16px]">save</span>
+<span>Save Workspace Config (⌘S)</span>
+</button>
+</div>
+</div>
+<!-- Navigation Tabs Bar -->
+<div class="flex items-center gap-space-xs overflow-x-auto pb-space-xs">
+<a class="px-space-md py-space-sm rounded bg-surface-container-high text-on-surface font-headline-sm text-body-sm flex items-center gap-space-xs flex-shrink-0" href="#">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_6px_#ff516a]"></span>
+<span>Workspace &amp; Defaults</span>
+</a>
+<a class="px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors font-headline-sm text-body-sm flex items-center gap-space-xs flex-shrink-0" href="#">
+<span>Brand Kits</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-label-mono text-label-mono text-outline">3 KITS</span>
+</a>
+<a class="px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors font-headline-sm text-body-sm flex items-center gap-space-xs flex-shrink-0" href="#">
+<span>Team &amp; Access</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-label-mono text-label-mono text-outline">5 SEATS</span>
+</a>
+<a class="px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors font-headline-sm text-body-sm flex items-center gap-space-xs flex-shrink-0" href="#">
+<span>API &amp; Webhooks</span>
+</a>
+<a class="px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container-low transition-colors font-headline-sm text-body-sm flex items-center gap-space-xs flex-shrink-0" href="#">
+<span>Storage &amp; Security</span>
+</a>
+</div>
+</div>
+<!-- Primary 2-Column Responsive Layout Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg w-full">
+<!-- Left Column (6 Cols) -->
+<div class="lg:col-span-6 flex flex-col gap-space-lg min-w-0">
+<!-- Card 1: Studio Identity & Domain -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-lg">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">corporate_fare</span>
+<div class="flex flex-col">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Studio Identity &amp; Domain</h2>
+<span class="font-label-mono text-label-mono text-outline">WORKSPACE PROFILE METRICS &amp; PUBLIC ROUTING</span>
+</div>
+</div>
+<span class="px-space-sm py-0.5 rounded bg-surface-container font-label-mono text-label-mono text-tertiary flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>LIVE CLUSTER
+          </span>
+</div>
+<!-- Crest / Avatar Row -->
+<div class="flex flex-col sm:flex-row items-start sm:items-center gap-space-md p-space-md rounded bg-surface-container-low">
+<div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-lg overflow-hidden bg-surface-container-high flex-shrink-0 flex items-center justify-center group shadow-md">
+<div class="bg-cover bg-center w-full h-full" data-alt="A cinematic glowing minimalist geometric insignia crest of Infinite Studio, hyper-refined holographic ruby vector on deep obsidian black glass, octane render, 8k" style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuCxNN2eBT4rqPrbqBu6JoBcsg93AsPMzH52y7YsCkJCNLbHLUwTWP9ySezQKmbrFIEL-2sQR6E7btK7HQfdeosXfNkhQWd0ES5MZMp-5RvvZJxST-Z0qA5XToIyPJigZUkKeo30ILZcYRHyUocNCVpsgeIymGqKEBOW4mcysAmOZKS9RPDP5Wjok7Z2H8a4k6327gMXWEehOK1uqQxdv_wcMzfHsq109Qkakq0LfrM')"></div>
+<div class="absolute inset-0 bg-surface-container-lowest/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity backdrop-blur-sm cursor-pointer">
+<span class="material-symbols-outlined text-on-surface text-[24px]">photo_camera</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs flex-1">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-headline-sm text-on-surface">Infinite Studio Crest</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high font-label-mono text-label-mono text-primary-fixed-dim">VFX PRO</span>
+</div>
+<p class="font-body-sm text-body-sm text-outline">Rasterized SVG or PNG (up to 4096×4096). Synchronized across watermarked cuts, export meta headers, and client presentation decks.</p>
+<div class="flex items-center gap-space-xs pt-space-xs">
+<button class="px-space-md py-1 rounded bg-surface-container-high text-on-surface font-headline-sm text-body-sm hover:bg-surface-variant transition-colors flex items-center gap-1" type="button">
+<span class="material-symbols-outlined text-[14px]">upload</span>
+<span>Change Crest</span>
+</button>
+<button class="px-space-sm py-1 rounded text-outline hover:text-on-surface font-headline-sm text-body-sm transition-colors" type="button">Reset</button>
+</div>
+</div>
+</div>
+<!-- Workspace Name & Slug Row -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Workspace Name</label>
+<div class="relative flex items-center">
+<input class="w-full bg-surface-container-low rounded px-space-md py-2 font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container" type="text" value="Infinite Studio - Production Tier"/>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Cluster Slug / ID</label>
+<div class="flex items-center bg-surface-container-low rounded px-space-md py-2 justify-between">
+<span class="font-label-mono text-body-md text-on-surface-variant">production_01</span>
+<button class="text-outline hover:text-on-surface transition-colors" title="Copy Slug" type="button">
+<span class="material-symbols-outlined text-[16px]">content_copy</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Custom Vanity Domain -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Custom Vanity Domain</label>
+<span class="font-label-mono text-label-mono text-tertiary flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+<span>TLS/SSL ACTIVE (EXP. 312D)</span>
+</span>
+</div>
+<div class="flex items-center bg-surface-container-low rounded overflow-hidden">
+<span class="px-space-md py-2 font-label-mono text-body-md text-outline bg-surface-container">https://</span>
+<input class="w-full bg-transparent px-space-md py-2 font-label-mono text-body-md text-on-surface focus:outline-none" type="text" value="studio.infinitestudio.vividgen.io"/>
+<button class="px-space-md py-2 text-outline hover:text-on-surface font-label-mono text-label-mono uppercase transition-colors" type="button">Test</button>
+</div>
+</div>
+<!-- Studio Description -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Studio Mission / Render Log Header</label>
+<textarea class="w-full bg-surface-container-low rounded p-space-md font-body-md text-body-md text-on-surface focus:outline-none focus:bg-surface-container resize-none" rows="2">High-compute cinematic science-fiction video generation and VFX worldbuilding pipeline.</textarea>
+<div class="flex justify-between items-center text-outline">
+<span class="font-label-mono text-label-mono">Injected into ACES metadata sidecars</span>
+<span class="font-label-mono text-label-mono">87 / 240</span>
+</div>
+</div>
+</section>
+<!-- Card 2: Default Generative Engine & Model Routing -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-lg">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">tune</span>
+<div class="flex flex-col">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Generative Engine &amp; Model Routing</h2>
+<span class="font-label-mono text-label-mono text-outline">DEFAULT RENDER TOPOLOGY &amp; CAMERA PIPELINES</span>
+</div>
+</div>
+<span class="font-label-mono text-label-mono text-outline">WORKSPACE DEFAULT</span>
+</div>
+<!-- Neural Video Engine Selector -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Default Neural Video Engine</label>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-sm">
+<!-- Selected Card -->
+<div class="p-space-md rounded bg-surface-container-low relative cursor-pointer flex flex-col justify-between gap-space-sm shadow-[inset_0_0_0_1.5px_#ff516a]">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-sm text-body-md font-medium text-on-surface">Wan 2.1 Cine Ultra</span>
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+</div>
+<span class="font-label-mono text-label-mono text-primary-fixed-dim">Dedicated Modal Cluster</span>
+</div>
+<span class="material-symbols-outlined text-primary-container text-[18px]">check_circle</span>
+</div>
+<div class="pt-space-xs">
+<span class="px-1.5 py-0.5 rounded bg-surface-container font-label-mono text-label-mono text-outline">RECOMMENDED FOR 2.39:1 CINEMA</span>
+</div>
+</div>
+<!-- Alternative Card -->
+<div class="p-space-md rounded bg-surface-container-low hover:bg-surface-container cursor-pointer flex flex-col justify-between gap-space-sm transition-colors">
+<div class="flex items-start justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md font-medium text-on-surface-variant">SDXL Turbo</span>
+<span class="font-label-mono text-label-mono text-outline">Fast Iteration &amp; Animatics</span>
+</div>
+<span class="w-4 h-4 rounded-full bg-surface-container-high"></span>
+</div>
+<div class="pt-space-xs">
+<span class="font-label-mono text-label-mono text-outline">LOW LATENCY PRE-VIS</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Frame Rate & Aspect Ratio Group -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<!-- Frame Rate -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Frame Rate (FPS)</label>
+<span class="font-label-mono text-label-mono text-primary">24 FPS CINEMATIC</span>
+</div>
+<div class="grid grid-cols-3 gap-space-xs p-1 bg-surface-container-low rounded">
+<button class="py-1 rounded bg-surface-container-high text-on-surface font-label-mono text-body-sm font-medium" type="button">24 FPS</button>
+<button class="py-1 rounded text-outline hover:text-on-surface font-label-mono text-body-sm transition-colors" type="button">30 FPS</button>
+<button class="py-1 rounded text-outline hover:text-on-surface font-label-mono text-body-sm transition-colors" type="button">60 FPS</button>
+</div>
+</div>
+<!-- Color Pipeline -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Default Color Pipeline</label>
+<div class="flex items-center bg-surface-container-low rounded px-space-md py-2 justify-between">
+<span class="font-body-md text-body-md text-on-surface">ACEScc Linear Log</span>
+<span class="font-label-mono text-label-mono text-outline">REC.709 FALLBACK</span>
+</div>
+</div>
+</div>
+<!-- Default Aspect Ratio Selector -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Default Project Aspect Ratio</label>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-space-xs">
+<button class="p-space-sm rounded bg-surface-container-high flex flex-col items-center gap-1 shadow-[inset_0_0_0_1px_#ff516a]" type="button">
+<div class="w-9 h-4 bg-primary-container/20 rounded-sm flex items-center justify-center">
+<span class="w-7 h-2.5 bg-primary-container rounded-[1px]"></span>
+</div>
+<span class="font-label-mono text-label-mono text-on-surface font-medium">2.39:1 Anamorphic</span>
+</button>
+<button class="p-space-sm rounded bg-surface-container-low hover:bg-surface-container flex flex-col items-center gap-1 transition-colors" type="button">
+<div class="w-8 h-4.5 bg-surface-container-highest rounded-sm flex items-center justify-center">
+<span class="w-6 h-3.5 bg-outline rounded-[1px]"></span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">16:9 Cinema</span>
+</button>
+<button class="p-space-sm rounded bg-surface-container-low hover:bg-surface-container flex flex-col items-center gap-1 transition-colors" type="button">
+<div class="w-5 h-7 bg-surface-container-highest rounded-sm flex items-center justify-center">
+<span class="w-3.5 h-5 bg-outline rounded-[1px]"></span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">9:16 Vertical</span>
+</button>
+<button class="p-space-sm rounded bg-surface-container-low hover:bg-surface-container flex flex-col items-center gap-1 transition-colors" type="button">
+<div class="w-6 h-6 bg-surface-container-highest rounded-sm flex items-center justify-center">
+<span class="w-4 h-4 bg-outline rounded-[1px]"></span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">1:1 Square</span>
+</button>
+</div>
+</div>
+<!-- Master Export Resolution & Proxy Flag -->
+<div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md p-space-md rounded bg-surface-container-low">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-medium">Default Master Export Resolution</span>
+<span class="font-label-mono text-label-mono text-outline">4K UHD (3840×2160) · PRORES 4444 XQ</span>
+</div>
+<label class="flex items-center gap-space-sm cursor-pointer select-none">
+<input checked="" class="w-4 h-4 accent-[#ff516a] rounded" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Auto pre-render 1080p proxy</span>
+</label>
+</div>
+</section>
+</div>
+<!-- Right Column (6 Cols) -->
+<div class="lg:col-span-6 flex flex-col gap-space-lg min-w-0">
+<!-- Card 3: Compute Safeguards & Auto-Pause Policies -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-lg">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">shield</span>
+<div class="flex flex-col">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Compute Safeguards &amp; Auto-Pause</h2>
+<span class="font-label-mono text-label-mono text-outline">BUDGET CAPS, DUAL SIGNATURES &amp; OVERDRAFT</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-outline text-[18px]">lock_reset</span>
+</div>
+<!-- Monthly Studio Hard Ceiling Slider & Metric -->
+<div class="flex flex-col gap-space-sm p-space-md rounded bg-surface-container-low">
+<div class="flex items-center justify-between">
+<span class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Monthly Hard Ceiling</span>
+<span class="font-label-mono text-body-md text-on-surface font-medium">25,000 cr / month</span>
+</div>
+<!-- Custom Track Visualization -->
+<div class="w-full flex flex-col gap-1.5">
+<div class="w-full h-2 rounded bg-surface-container-high overflow-hidden flex">
+<div class="h-full bg-primary-container rounded" style="width: 59.4%;"></div>
+</div>
+<div class="flex items-center justify-between text-label-mono font-label-mono">
+<span class="text-primary-fixed-dim">14,850 cr burned (59.4%)</span>
+<span class="text-outline">10,150 cr reserve remaining</span>
+</div>
+</div>
+</div>
+<!-- Policy Toggles -->
+<div class="flex flex-col gap-space-md">
+<!-- Toggle 1: Dual Approval Gate -->
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface">High-Compute Dual Approval Gate</span>
+<p class="font-body-sm text-body-sm text-outline">Require Studio Owner dual-signature for single render jobs exceeding 500 cr.</p>
+</div>
+<label class="relative inline-flex items-center cursor-pointer flex-shrink-0 pt-1">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[6px] after:left-[2px] after:bg-on-surface after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+<!-- Toggle 2: Auto-Pause Generations -->
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface">Auto-Pause Low-Reserve Queue</span>
+<p class="font-body-sm text-body-sm text-outline">Halt scheduled background jobs if pool reserve drops below 1,000 cr to prevent fail-drops.</p>
+</div>
+<label class="relative inline-flex items-center cursor-pointer flex-shrink-0 pt-1">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[6px] after:left-[2px] after:bg-on-surface after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+</div>
+<!-- Overdraft Protection Mode -->
+<div class="flex flex-col gap-space-xs pt-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Overdraft Protection Behavior</label>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-xs">
+<div class="p-space-md rounded bg-surface-container-low flex items-start gap-space-xs cursor-pointer shadow-[inset_0_0_0_1px_#ff516a]">
+<span class="material-symbols-outlined text-primary-container text-[18px]">radio_button_checked</span>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-medium">Hard Block (Default)</span>
+<span class="font-label-mono text-label-mono text-outline">Queues pause until renewal</span>
+</div>
+</div>
+<div class="p-space-md rounded bg-surface-container-low hover:bg-surface-container flex items-start gap-space-xs cursor-pointer transition-colors">
+<span class="material-symbols-outlined text-outline text-[18px]">radio_button_unchecked</span>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-medium">Auto-Topup +5k cr</span>
+<span class="font-label-mono text-label-mono text-outline">$175 billed via Stripe</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Card 4: Media Storage, Retention & Ingest Lifecycles -->
+<section class="bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-lg">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-primary text-[20px]">cloud_sync</span>
+<div class="flex flex-col">
+<h2 class="font-headline-sm text-headline-sm text-on-surface">Storage &amp; Asset Lifecycles</h2>
+<span class="font-label-mono text-label-mono text-outline">S3 BUCKET MOUNT &amp; RETENTION POLICIES</span>
+</div>
+</div>
+<span class="px-space-sm py-0.5 rounded bg-surface-container font-label-mono text-label-mono text-tertiary">KMS SSE-S3</span>
+</div>
+<!-- S3 Target Readout -->
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Primary Storage Target</label>
+<div class="flex items-center justify-between p-space-md rounded bg-surface-container-low">
+<div class="flex items-center gap-space-sm truncate">
+<span class="material-symbols-outlined text-outline text-[18px]">dns</span>
+<span class="font-label-mono text-body-md text-on-surface truncate">AWS S3 Private (us-east-1 / vividgen-prod-media)</span>
+</div>
+<span class="font-label-mono text-label-mono text-tertiary flex items-center gap-1 flex-shrink-0">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>VERIFIED
+            </span>
+</div>
+</div>
+<!-- Retention Settings Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">Interim Assets Retention</label>
+<div class="flex items-center justify-between bg-surface-container-low rounded px-space-md py-2">
+<span class="font-body-md text-body-md text-on-surface">30 Days Auto-Purge</span>
+<span class="material-symbols-outlined text-outline text-[16px]">expand_more</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono-bold text-label-mono text-outline uppercase tracking-wider">ProRes Master Archival</label>
+<div class="flex items-center justify-between bg-surface-container-low rounded px-space-md py-2">
+<span class="font-body-md text-body-md text-on-surface">Indefinite (Cold Glacier)</span>
+<span class="material-symbols-outlined text-outline text-[16px]">lock</span>
+</div>
+</div>
+</div>
+<!-- Watermark on Draft Proxies -->
+<div class="flex flex-col gap-space-xs p-space-md rounded bg-surface-container-low">
+<div class="flex items-start justify-between gap-space-md">
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface">Draft Watermarking</span>
+<span class="font-body-sm text-body-sm text-outline">Render overlay banner on non-master MP4 proxies</span>
+</div>
+<label class="relative inline-flex items-center cursor-pointer flex-shrink-0 pt-1">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-9 h-5 bg-surface-container-high peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[6px] after:left-[2px] after:bg-on-surface after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-container"></div>
+</label>
+</div>
+<div class="pt-space-xs">
+<div class="px-space-md py-1.5 rounded bg-surface-container font-label-mono text-label-mono text-outline flex items-center justify-between">
+<span>PATTERN: VIVIDGEN_DRAFT_WATERMARK_PREVIEW</span>
+<span class="text-primary-fixed-dim">45° DIAGONAL OPACITY: 14%</span>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+<!-- Full Width Bottom Section: Danger Zone (Card 5) -->
+<section class="mt-space-lg w-full bg-surface-container-lowest rounded-xl p-space-lg flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-error text-[20px]">warning</span>
+<div class="flex flex-col">
+<h2 class="font-headline-sm text-headline-sm text-error">Danger Zone / Workspace Lifecycle</h2>
+<span class="font-label-mono text-label-mono text-outline">IRREVERSIBLE WORKSPACE DECOMMISSIONING ACTIONS</span>
+</div>
+</div>
+<span class="px-space-sm py-0.5 rounded bg-error-container text-on-error-container font-label-mono text-label-mono">ADMIN ONLY</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-lg items-center pt-space-xs">
+<div class="flex flex-col gap-space-xs">
+<span class="font-headline-sm text-body-md text-on-surface">Transfer Ownership or Archive Cluster</span>
+<p class="font-body-sm text-body-sm text-outline">Archiving shuts down active neural generation clusters, releases custom vanity domains, and packages all project timelines into cold S3 storage.</p>
+</div>
+<div class="flex items-center justify-start md:justify-end gap-space-md">
+<button class="px-space-md py-2 rounded bg-surface-container-high text-on-surface font-headline-sm text-body-sm hover:bg-surface-variant transition-colors flex items-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[16px]">person_pin</span>
+<span>Transfer Ownership</span>
+</button>
+<button class="px-space-md py-2 rounded bg-error-container text-on-error-container font-headline-sm text-body-sm font-medium hover:bg-error-container/80 transition-colors flex items-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[16px]">archive</span>
+<span>Archive Workspace...</span>
+</button>
+</div>
+</div>
+</section>
+</div></main></div></body></html>

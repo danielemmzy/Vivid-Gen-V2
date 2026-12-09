@@ -20,10 +20,11 @@ import {
 import VideoDropzone from "../video-dropzone";
 import {
   changeVideoAudio,
-  getPresignedUrl,
 } from "~/actions/generation";
 import { useAudioPlayer } from "~/hooks/use-audio-player";
+import { uploadDirectFileOnce } from "~/hooks/use-direct-upload";
 import AudioUploadModal from "../audio-upload-modal";
+import { beginIdempotentAction, completeIdempotentAction } from "~/lib/idempotency-key";
 
 export function ChangeVideoAudioModal({
   open,
@@ -68,29 +69,20 @@ export function ChangeVideoAudioModal({
 
     setLoading(true);
 
-    const [videoUpload, audioUpload] = await Promise.all([
-      getPresignedUrl(videoFile.name, videoFile.type, "cvaVideo"),
-      getPresignedUrl(audioFile.name, audioFile.type, "cvaAudio"),
+    const [videoKey, audioKey] = await Promise.all([
+      uploadDirectFileOnce(videoFile, "cvaVideo"),
+      uploadDirectFileOnce(audioFile, "cvaAudio"),
     ]);
 
-    await Promise.all([
-      fetch(videoUpload.url, {
-        method: "PUT",
-        headers: { "Content-Type": videoFile.type },
-        body: videoFile,
-      }),
-      fetch(audioUpload.url, {
-        method: "PUT",
-        headers: { "Content-Type": audioFile.type },
-        body: audioFile,
-      }),
-    ]);
-
-    await changeVideoAudio({
-      sourceVideoS3Key: videoUpload.key,
-      newAudioS3Key: audioUpload.key,
+    const request = {
+      sourceVideoS3Key: videoKey,
+      newAudioS3Key: audioKey,
       videoName: videoFile.name,
-    });
+    };
+    const scope = "generation:change-video-audio-modal";
+    const idempotencyKey = await beginIdempotentAction(scope, request);
+    await changeVideoAudio(request, idempotencyKey);
+    completeIdempotentAction(scope, idempotencyKey);
 
     toast.success(
       "Translation job queued! You will be notified upon completion.",

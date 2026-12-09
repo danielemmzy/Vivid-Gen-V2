@@ -269,8 +269,101 @@ async def concat_clips(clip_paths: list[str], output_path: str) -> None:
     await asyncio.to_thread(_run)
 
 
-# --- render pipeline primitives (used by services/media/renderer.py and
-# jobs/production.py's run_render_task) ---
+async def concat_clips_with_fades(
+    clip_paths: list[str], output_path: str, *,
+    transitions: list[float],
+    fade_in_seconds: float = 0.0,
+    fade_out_seconds: float = 0.0,
+    frame_rate: int = 24,
+) -> None:
+    """Join normalized clips with real xfade/acrossfade transitions.
+
+    `transitions[i]` is the fade after clip `i` (length ``len(clip_paths)-1``).
+    The offsets are re-derived from the actual normalized durations so a
+    container's AAC padding cannot desynchronise the filter graph. Validation
+    limits (0.5 s; 45% of either neighbour) live in
+    services/media/fade_schedule.py and are re-checked here because these are
+    the durations FFmpeg will actually see.
+    """
+    from app.services.media.fade_schedule import build_fade_schedule
+
+    if not clip_paths:
+        raise FfmpegError("No clips to assemble")
+    expected = max(0, len(clip_paths) - 1)
+    if len(transitions) != expected:
+        raise FfmpegError(
+            f"Expected {expected} transition(s) for {len(clip_paths)} clips, got {len(transitions)}"
+        )
+
+    durations = [await probe_duration_seconds(path) for path in clip_paths]
+    schedule = build_fade_schedule(durations, transitions)
+    fade_in = max(0.0, min(float(fade_in_seconds), durations[0]))
+    fade_out = max(0.0, min(float(fade_out_seconds), durations[-1]))
+
+    def _run() -> None:
+        inputs: list[str] = []
+        for path in clip_paths:
+            inputs += ["-i", path]
+
+        filters: list[str] = []
+        for index in range(len(clip_paths)):
+            # xfade rejects variable-rate inputs ("current rate of 1/0 is
+            # invalid"), so pin every input to the output rate/format even
+            # though the normalizer usually already did.
+            video_chain = ["setpts=PTS-STARTPTS", f"fps={frame_rate}", "setsar=1"]
+            audio_chain = ["asetpts=PTS-STARTPTS"]
+            if index == 0 and fade_in > 0.001:
+                video_chain.append(f"fade=t=in:st=0:d={fade_in:.3f}")
+                audio_chain.append(f"afade=t=in:st=0:d={fade_in:.3f}")
+            filters.append(f"[{index}:v]{','.join(video_chain)}[v{index}]")
+            filters.append(f"[{index}:a]{','.join(audio_chain)}[a{index}]")
+
+        last_video = "v0"
+        last_audio = "a0"
+        for index, transition in enumerate(schedule.transitions):
+            next_video = f"vx{index}"
+            next_audio = f"ax{index}"
+            if transition.duration > 0.001:
+                filters.append(
+                    f"[{last_video}][v{index + 1}]xfade=transition=fade:"
+                    f"duration={transition.duration:.3f}:offset={transition.offset:.3f}[{next_video}]"
+                )
+                filters.append(
+                    f"[{last_audio}][a{index + 1}]acrossfade=d={transition.duration:.3f}:"
+                    f"c1=tri:c2=tri[{next_audio}]"
+                )
+            else:
+                filters.append(
+                    f"[{last_video}][v{index + 1}]concat=n=2:v=1:a=0[{next_video}]"
+                )
+                filters.append(
+                    f"[{last_audio}][a{index + 1}]concat=n=2:v=0:a=1[{next_audio}]"
+                )
+            last_video, last_audio = next_video, next_audio
+
+        total = schedule.output_duration
+        if fade_out > 0.001:
+            start = max(0.0, total - fade_out)
+            filters.append(f"[{last_video}]fade=t=out:st={start:.3f}:d={fade_out:.3f}[vfinal]")
+            filters.append(f"[{last_audio}]afade=t=out:st={start:.3f}:d={fade_out:.3f}[afinal]")
+            last_video, last_audio = "vfinal", "afinal"
+
+        result = subprocess.run(
+            [
+                settings.ffmpeg_bin, "-y", *inputs,
+                "-filter_complex", ";".join(filters),
+                "-map", f"[{last_video}]", "-map", f"[{last_audio}]",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-r", str(frame_rate),
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                "-t", f"{total:.3f}", "-movflags", "+faststart", output_path,
+            ],
+            capture_output=True, text=True, timeout=settings.movie_assembly_max_seconds,
+        )
+        if result.returncode != 0:
+            raise FfmpegError(result.stderr[:1200])
+
+    await asyncio.to_thread(_run)
 #
 # The core trim/concat/audio-pad/normalization filter graphs have been
 # exercised with synthetic FFmpeg clips in the implementation workspace.
@@ -350,9 +443,18 @@ async def burn_captions(
 async def overlay_image(
     video_path: str, image_path: str, output_path: str, *,
     position: str = "bottom_right", opacity: float = 0.85, margin_px: int = 24,
+    output_width: int | None = None, output_height: int | None = None,
+    scale: str | None = None, fit: str = "contain",
+    start_seconds: float = 0.0, duration_seconds: float | None = None,
 ) -> None:
-    """Overlays a logo/watermark image (BrandKit.logo_s3_key or
-    watermark_s3_key) at a corner of the video."""
+    """Overlays a logo/watermark/image at a corner of the video.
+
+    `scale=None` keeps the legacy behaviour (draw the image at its own size).
+    Editor asset layers pass ``sm``/``md``/``lg`` (18/28/42 % of output width)
+    or ``full`` with ``fit="cover"`` for a full-frame layer. Timing uses an
+    FFmpeg `enable` window so a layer visible for only part of the timeline is
+    not burned in for the whole video.
+    """
     positions = {
         "bottom_right": f"main_w-overlay_w-{margin_px}:main_h-overlay_h-{margin_px}",
         "bottom_left": f"{margin_px}:main_h-overlay_h-{margin_px}",
@@ -361,8 +463,47 @@ async def overlay_image(
     }
     overlay_xy = positions.get(position, positions["bottom_right"])
 
+    width = output_width
+    height = output_height
+    if scale is not None and (width is None or height is None):
+        width, height = await probe_video_dimensions(video_path)
+
+    if scale is None:
+        size_chain = None
+    elif scale == "full":
+        if not width or not height:
+            raise FfmpegError("Full-frame overlays need the output dimensions")
+        if fit == "cover":
+            size_chain = (
+                f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+                f"crop={width}:{height}"
+            )
+        else:
+            size_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease"
+        overlay_xy = "0:0" if fit == "cover" else "(main_w-overlay_w)/2:(main_h-overlay_h)/2"
+    else:
+        ratios = {"sm": 0.18, "md": 0.28, "lg": 0.42}
+        ratio = ratios.get(scale)
+        if ratio is None:
+            raise FfmpegError(f"Unsupported overlay scale: {scale}")
+        if not width:
+            raise FfmpegError("Scaled overlays need the output width")
+        target_width = max(2, int(round(width * ratio / 2) * 2))
+        size_chain = f"scale={target_width}:-2:force_original_aspect_ratio=decrease"
+
+    enable = ""
+    if duration_seconds is not None and duration_seconds > 0:
+        end = max(0.0, float(start_seconds)) + float(duration_seconds)
+        enable = f":enable='between(t\\,{max(0.0, float(start_seconds)):.3f}\\,{end:.3f})'"
+    elif start_seconds > 0:
+        enable = f":enable='gte(t\\,{float(start_seconds):.3f})'"
+
     def _run() -> None:
-        filter_complex = f"[1:v]format=rgba,colorchannelmixer=aa={opacity}[logo];[0:v][logo]overlay={overlay_xy}"
+        chain = f"{size_chain}," if size_chain else ""
+        filter_complex = (
+            f"[1:v]{chain}format=rgba,colorchannelmixer=aa={opacity}[logo];"
+            f"[0:v][logo]overlay={overlay_xy}{enable}"
+        )
         result = subprocess.run(
             [settings.ffmpeg_bin, "-y", "-i", video_path, "-i", image_path,
              "-filter_complex", filter_complex, "-c:a", "copy", output_path],
@@ -467,22 +608,27 @@ async def reframe_video(source_path: str, output_path: str, *, target_aspect_rat
 async def add_text_overlay(
     video_path: str, output_path: str, *, text: str, video_duration_seconds: float,
     show_for_seconds: float, position: str = "bottom_center", start_seconds: float | None = None,
+    size: str = "md", output_height: int | None = None,
 ) -> None:
-    """gap-closure: BrandKit.cta_text was stored but never rendered
-    anywhere in the render path — this burns it in as a simple text card
-    over the last `show_for_seconds` of the video via ffmpeg's drawtext
-    filter. `video_duration_seconds` must be probed by the caller
-    (services/media/ffmpeg.py::probe_duration_seconds) beforehand — the
-    drawtext filter's `enable` expression only has access to the current
-    frame's own timestamp (`t`), not the whole stream's total duration, so
-    the "last N seconds" window has to be computed as an absolute
-    start-time here rather than relative to an in-filter `duration` value.
-    Deliberately simple (no animation/fade) to match this project's
-    existing overlay primitives."""
+    """Burn a simple text card into the video via ffmpeg's drawtext filter.
+
+    `size` maps to 24/36/52 px at a 720p canvas and scales with the real output
+    height (plan 6.3), so the same timeline renders proportionally at 420p.
+    `video_duration_seconds` must be probed by the caller — the drawtext
+    filter's `enable` expression only has access to the current frame's
+    timestamp (`t`), not the whole stream's total duration.
+    """
+    font_sizes = {"sm": 24, "md": 36, "lg": 52}
+    base_size = font_sizes.get(size, font_sizes["md"])
+    font_size = base_size if not output_height else max(8, round(base_size * output_height / 720))
     positions = {
         "bottom_center": "x=(w-text_w)/2:y=h-text_h-60",
         "top_center": "x=(w-text_w)/2:y=60",
         "center": "x=(w-text_w)/2:y=(h-text_h)/2",
+        "top_left": "x=48:y=48",
+        "top_right": "x=w-text_w-48:y=48",
+        "bottom_left": "x=48:y=h-text_h-60",
+        "bottom_right": "x=w-text_w-48:y=h-text_h-60",
     }
     xy = positions.get(position, positions["bottom_center"])
     escaped_text = text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
@@ -492,7 +638,7 @@ async def add_text_overlay(
     def _run() -> None:
         enable = f"gte(t\\,{start_at})" if start_seconds is None else f"between(t\\,{start_at}\\,{end_at})"
         drawtext = (
-            f"drawtext=text='{escaped_text}':fontcolor=white:fontsize=36:box=1:boxcolor=black@0.55:boxborderw=16:"
+            f"drawtext=text='{escaped_text}':fontcolor=white:fontsize={font_size}:box=1:boxcolor=black@0.55:boxborderw=16:"
             f"{xy}:enable='{enable}'"
         )
         result = subprocess.run(

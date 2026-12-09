@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { completeUpload } from "~/actions/generation";
 import type { Shot } from "~/actions/projects";
 import {
   getProjectAssetUploadUrl,
@@ -217,10 +218,16 @@ export function StudioEditor({
   aspectRatio: string;
   initialTimeline?: EditorTimeline | null;
 }) {
-  const [state, setState] = useState<StudioState>(() => ({
-    ...defaults(shots, aspectRatio),
-    ...((initialTimeline as Partial<StudioState> | null) ?? {}),
-  }));
+  const [state, setState] = useState<StudioState>(() => {
+    const merged = {
+      ...defaults(shots, aspectRatio),
+      ...((initialTimeline as Partial<StudioState> | null) ?? {}),
+    } as StudioState & { revision?: number };
+    // `revision` is server-owned: keep it out of the editable state so an
+    // autosave can never echo a stale value back as if it were current.
+    delete merged.revision;
+    return merged;
+  });
   const [history, setHistory] = useState<StudioState[]>([]);
   const [future, setFuture] = useState<StudioState[]>([]);
   const [tool, setTool] = useState<ToolId>("scenes");
@@ -241,6 +248,23 @@ export function StudioEditor({
   const videoRef = useRef<HTMLVideoElement>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
+  // Server-owned revision (§4.3). Saves are serialized so two autosaves can
+  // never send the same base revision and turn a normal edit into a 409.
+  const revisionRef = useRef<number>(initialTimeline?.revision ?? 0);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const persistTimeline = useCallback(() => {
+    const next = saveChainRef.current.then(async () => {
+      const response = await saveEditorTimeline(
+        projectId,
+        stateRef.current as EditorTimeline,
+        revisionRef.current,
+      );
+      revisionRef.current = response.revision;
+    });
+    // Keep the chain usable after a failed save; the caller still sees it.
+    saveChainRef.current = next.catch(() => undefined);
+    return next;
+  }, [projectId]);
   useEffect(() => {
     setState((current) => {
       const knownShotIds = new Set(current.clips.map((clip) => clip.shotId));
@@ -515,10 +539,7 @@ export function StudioEditor({
       void (async () => {
         setSaveStatus("saving");
         try {
-          await saveEditorTimeline(
-            projectId,
-            stateRef.current as EditorTimeline,
-          );
+          await persistTimeline();
           setSaveStatus("saved");
         } catch {
           setSaveStatus("error");
@@ -526,7 +547,7 @@ export function StudioEditor({
       })();
     }, 650);
     return () => window.clearTimeout(timer);
-  }, [projectId, state]);
+  }, [projectId, state, persistTimeline]);
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -558,13 +579,18 @@ export function StudioEditor({
     }
     setUploadingAsset(true);
     try {
-      const { url, key } = await getProjectAssetUploadUrl(file.name, file.type);
+      const { url, key, upload_id: uploadId } = await getProjectAssetUploadUrl(
+        file.name,
+        file.type,
+        file.size,
+      );
       const response = await fetch(url, {
         method: "PUT",
         headers: { "Content-Type": file.type },
         body: file,
       });
       if (!response.ok) throw new Error("The audio upload failed.");
+      await completeUpload(uploadId);
       await registerProjectAsset(projectId, {
         key,
         file_name: file.name,
@@ -590,7 +616,7 @@ export function StudioEditor({
     setRenderingEdited(true);
     try {
       setSaveStatus("saving");
-      await saveEditorTimeline(projectId, stateRef.current as EditorTimeline);
+      await persistTimeline();
       setSaveStatus("saved");
       await renderEditorTimeline(projectId);
       toast.success(

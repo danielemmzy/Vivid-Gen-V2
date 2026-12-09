@@ -25,14 +25,18 @@ research (ImagineArt, Storyboard Creator AI, invideo) does: pin a
 reference, reuse it, let the user regenerate one shot at a time instead of
 the whole project when a shot doesn't match.
 """
+import hashlib
+import json
 from uuid import uuid4
 import tempfile
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import GenerationStatus, GenerationType, ProjectStatus, ShotStatus
 from app.core.exceptions import (
     CharacterNotFoundError,
+    IdempotencyConflictError,
     InvalidGenerationParamsError,
     ProjectLimitExceededError,
     ProjectNotCancellableError,
@@ -71,11 +75,89 @@ class MovieService:
         self.generations = GenerationService(session)
         self.credits = CreditService(session)
 
-    async def create_project(self, user_id: str, title: str, description: str | None, aspect_ratio: str, resolution: str) -> Project:
-        project = Project(id="proj_" + uuid4().hex, user_id=user_id, title=title, description=description, aspect_ratio=aspect_ratio, resolution=resolution)
+    async def create_project(
+        self,
+        user_id: str,
+        title: str,
+        description: str | None,
+        aspect_ratio: str,
+        resolution: str,
+        *,
+        idempotency_key: str | None = None,
+    ) -> Project:
+        if not idempotency_key:
+            project = Project(
+                id="proj_" + uuid4().hex,
+                user_id=user_id,
+                title=title,
+                description=description,
+                aspect_ratio=aspect_ratio,
+                resolution=resolution,
+            )
+            self.repo.add(project)
+            await self.session.commit()
+            return project
+
+        request = {
+            "title": title,
+            "description": description,
+            "aspect_ratio": aspect_ratio,
+            "resolution": resolution,
+        }
+        request_fingerprint = hashlib.sha256(
+            json.dumps(request, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        key_hash = hashlib.sha256(idempotency_key.encode()).hexdigest()
+        # The existing primary key supplies the cross-process uniqueness
+        # guarantee without adding a competing idempotency table or migration.
+        project_id = "proj_" + hashlib.sha256(f"{user_id}\0{key_hash}".encode()).hexdigest()
+
+        existing = await self.repo.get_by_id(project_id)
+        if existing:
+            return self._project_create_replay(existing, user_id, key_hash, request_fingerprint)
+
+        project = Project(
+            id=project_id,
+            user_id=user_id,
+            title=title,
+            description=description,
+            aspect_ratio=aspect_ratio,
+            resolution=resolution,
+            metadata_json={
+                "_project_create_identity": {
+                    "key_hash": key_hash,
+                    "request_fingerprint": request_fingerprint,
+                }
+            },
+        )
         self.repo.add(project)
-        await self.session.commit()
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            await self.session.rollback()
+            existing = await self.repo.get_by_id(project_id)
+            if not existing:
+                raise
+            return self._project_create_replay(existing, user_id, key_hash, request_fingerprint)
         return project
+
+    @staticmethod
+    def _project_create_replay(
+        existing: Project,
+        user_id: str,
+        key_hash: str,
+        request_fingerprint: str,
+    ) -> Project:
+        identity = (existing.metadata_json or {}).get("_project_create_identity") or {}
+        if (
+            existing.user_id != user_id
+            or identity.get("key_hash") != key_hash
+            or identity.get("request_fingerprint") != request_fingerprint
+        ):
+            raise IdempotencyConflictError(
+                "Idempotency-Key was already used with different project data"
+            )
+        return existing
 
     async def create_character(self, user_id: str, project_id: str, name: str, description: str | None, reference_s3_keys: list[str], voice_id: str | None) -> Character:
         project = await self.repo.get_owned(project_id, user_id)
@@ -142,18 +224,27 @@ class MovieService:
             await self.session.flush()
         return shot
 
-    async def submit_shot(self, user_id: str, project_id: str, shot_id: str) -> Shot:
+    async def submit_shot(
+        self, user_id: str, project_id: str, shot_id: str, *, idempotency_key: str,
+    ) -> Shot:
         """Submits one shot for generation, conditioning on its first pinned
         character's locked reference image when present — this is the
         continuity mechanism described in the module docstring."""
-        shot = await self.repo.get_shot_owned(shot_id, project_id)
+        shot = await self.repo.get_shot_owned_for_update(shot_id, project_id)
         if not shot:
             raise InvalidGenerationParamsError("Shot not found", details={"shot_id": shot_id})
-        await self._submit_generation_for(user_id, project_id, shot)
+        if shot.generation_id and shot.status in (ShotStatus.QUEUED, ShotStatus.PROCESSING):
+            return shot
+        await self._submit_generation_for(
+            user_id, project_id, shot, idempotency_key=idempotency_key,
+        )
         await self.session.commit()
         return shot
 
-    async def regenerate_shot(self, user_id: str, project_id: str, shot_id: str, *, prompt: str | None = None) -> Shot:
+    async def regenerate_shot(
+        self, user_id: str, project_id: str, shot_id: str, *,
+        prompt: str | None = None, idempotency_key: str,
+    ) -> Shot:
         """V2 (B08 — scene versioning): creates a NEW Generation for an
         already-generated shot instead of overwriting it. The previous
         `generation_id` moves into `generation_history` — nothing is
@@ -162,21 +253,41 @@ class MovieService:
         one later. Only allowed once the shot has actually reached a
         terminal state (completed/failed) — regenerating something still
         mid-flight would race with its own webhook completion."""
-        shot = await self.repo.get_shot_owned(shot_id, project_id)
+        shot = await self.repo.get_shot_owned_for_update(shot_id, project_id)
         if not shot:
             raise InvalidGenerationParamsError("Shot not found", details={"shot_id": shot_id})
+        if shot.generation_id and shot.status in (ShotStatus.QUEUED, ShotStatus.PROCESSING):
+            current_generation = await self.session.get(Generation, shot.generation_id)
+            if current_generation and current_generation.idempotency_key == idempotency_key:
+                previous_prompt = shot.prompt
+                if prompt is not None:
+                    shot.prompt = prompt
+                try:
+                    await self._submit_generation_for(
+                        user_id, project_id, shot, idempotency_key=idempotency_key,
+                    )
+                except IdempotencyConflictError:
+                    shot.prompt = previous_prompt
+                    raise
+                await self.session.commit()
+            return shot
         if shot.status not in (ShotStatus.COMPLETED, ShotStatus.FAILED):
             raise InvalidGenerationParamsError(
                 "Can only regenerate a shot that has completed or failed",
                 details={"shot_id": shot_id, "current_status": shot.status},
             )
 
-        if shot.generation_id:
-            shot.generation_history = [*shot.generation_history, shot.generation_id]
-        if prompt:
+        previous_prompt = shot.prompt
+        if prompt is not None:
             shot.prompt = prompt
 
-        await self._submit_generation_for(user_id, project_id, shot)
+        try:
+            await self._submit_generation_for(
+                user_id, project_id, shot, idempotency_key=idempotency_key,
+            )
+        except IdempotencyConflictError:
+            shot.prompt = previous_prompt
+            raise
         await self.session.commit()
         return shot
 
@@ -212,7 +323,9 @@ class MovieService:
         await self.session.commit()
         return shot
 
-    async def _submit_generation_for(self, user_id: str, project_id: str, shot: Shot) -> None:
+    async def _submit_generation_for(
+        self, user_id: str, project_id: str, shot: Shot, *, idempotency_key: str | None = None,
+    ) -> None:
         """Shared by submit_shot and regenerate_shot — the actual
         character-conditioning + GenerationService.create() call. Kept in
         one place so the two entry points can never drift out of sync.
@@ -227,6 +340,8 @@ class MovieService:
         through the real dependency graph rather than only updating the
         task's own row in isolation."""
         previous_generation_id = shot.generation_id
+        previous_generation_history = list(shot.generation_history or [])
+        previous_shot_status = shot.status
         try:
             reference_key = None
             referenced_shot = await self.session.get(Shot, shot.reference_shot_id) if shot.reference_shot_id else None
@@ -266,12 +381,27 @@ class MovieService:
             project = await self.repo.get_owned(project_id, user_id)
             requested_resolution = project.resolution if project and project.resolution in ("420p", "720p") else "720p"
             requested_aspect_ratio = project.aspect_ratio if project and project.aspect_ratio in ("16:9", "9:16", "1:1", "4:3", "3:4") else "16:9"
+            candidate_generation_id = "gen_" + uuid4().hex
+
+            def link_created_generation(created_id: str) -> None:
+                if previous_generation_id and previous_generation_id not in previous_generation_history:
+                    shot.generation_history = [*previous_generation_history, previous_generation_id]
+                shot.generation_id = created_id
+                shot.status = ShotStatus.PROCESSING
+
             response = await self.generations.create(
                 user_id=user_id, generation_type=generation_type, model_id=shot.model_id, prompt=shot.prompt,
                 input_s3_key=reference_key, duration_seconds=shot.duration_seconds, resolution=requested_resolution,
                 aspect_ratio=requested_aspect_ratio, project_id=project_id, shot_id=shot.id, production_id=shot.production_id,
                 character_id=shot.character_ids[0] if shot.character_ids else None,
+                idempotency_key=idempotency_key, generation_id=candidate_generation_id,
+                after_create_flush=link_created_generation,
             )
+        except IdempotencyConflictError:
+            shot.generation_id = previous_generation_id
+            shot.generation_history = previous_generation_history
+            shot.status = previous_shot_status
+            raise
         except Exception as exc:
             shot.status = ShotStatus.FAILED
             if hasattr(exc, "generation_id"):
@@ -279,6 +409,9 @@ class MovieService:
                 if previous_generation_id and previous_generation_id != failed_generation_id and previous_generation_id not in shot.generation_history:
                     shot.generation_history = [*shot.generation_history, previous_generation_id]
                 shot.generation_id = failed_generation_id
+            else:
+                shot.generation_id = previous_generation_id
+                shot.generation_history = previous_generation_history
             await self.session.commit()
             from app.core.constants import ProductionTaskStatus
             from app.orchestration import dag, scheduler
@@ -295,10 +428,14 @@ class MovieService:
                 await self.session.commit()
                 await scheduler.on_task_completed(self.session, task.id, success=False, error=task.error)
             raise
-        if previous_generation_id and previous_generation_id != response.id and previous_generation_id not in shot.generation_history:
-            shot.generation_history = [*shot.generation_history, previous_generation_id]
+        shot.generation_history = previous_generation_history
+        if previous_generation_id and previous_generation_id != response.id:
+            shot.generation_history = [*previous_generation_history, previous_generation_id]
         shot.generation_id = response.id
-        shot.status = ShotStatus.PROCESSING
+        # A retried scene dispatch may find an existing generation through the
+        # idempotency key instead of creating a new one; reflect that row's real
+        # state rather than assuming every return value is freshly queued.
+        shot.status = _to_shot_status(response.status)
 
     async def add_user_asset_shot(
         self, user_id: str, project_id: str, *, s3_key: str, prompt: str,

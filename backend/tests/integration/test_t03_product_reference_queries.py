@@ -12,6 +12,8 @@ from app.orchestration.plan_validator import _load_owned_product_references
 from tests.integration.conftest import new_id
 from tests.query_counter import capture_queries
 
+pytestmark = pytest.mark.integration
+
 
 def _user() -> str:
     return f"user_t03_{uuid4().hex[:20]}"

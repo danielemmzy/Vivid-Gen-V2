@@ -74,6 +74,40 @@ export interface ProductionBudgetLedgerEntry {
   created_at: string | null;
 }
 
+export interface ProductionSettlement {
+  id: string;
+  status: string;
+  reason: string;
+  original_quote_credits: number;
+  charged_credits: number;
+  refund_credits: number;
+  partial_quote_available: boolean;
+  unavailable_reason: string | null;
+  usable_outputs: Array<{ generation_id: string; shot_id: string; scene_number: number | null }>;
+  failed_scenes: Array<{ task_id: string; scene_number: number | null; type: string; reason: string }>;
+  response_deadline: string;
+  user_decision: string | null;
+  last_refund_error: string | null;
+  reminders: Array<{ action: "user_reminder_day_3" | "user_reminder_day_6"; created_at: string }>;
+}
+
+export async function getProductionSettlement(productionId: string) {
+  const uid = await userId();
+  return backendFetch<{ settlement: ProductionSettlement | null }>(
+    uid, `/productions/${productionId}/settlement`, { method: "GET" },
+  );
+}
+
+export async function requestProductionSettlementRefund(productionId: string) {
+  const uid = await userId();
+  return backendFetch<{
+    settlement_id: string;
+    status: string;
+    refund_credits: number;
+    message: string;
+  }>(uid, `/productions/${productionId}/settlement/refund`, { method: "POST" });
+}
+
 export interface GenerationAttemptResult {
   id: string;
   generation_id: string;

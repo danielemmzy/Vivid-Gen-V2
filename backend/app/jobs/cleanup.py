@@ -1,20 +1,278 @@
-"""Scheduled housekeeping jobs — expired presigned-upload orphans and old
-webhook_event rows. Run by scheduler/tasks.py, not by user-triggered
-requests."""
-from datetime import datetime, timedelta, timezone
+"""Scheduled housekeeping jobs — expired presigned-upload orphans, old
+webhook_event rows, and preview retention. Run by scheduler/tasks.py, not by
+user-triggered requests."""
+from collections import defaultdict
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete
+import asyncio
+
+from sqlalchemy import delete, func, or_, select
 
 from app.core.database import system_session
 from app.core.logging import get_logger
+from app.models.render_job import RenderJob
+from app.models.asset import Asset
+from app.models.export import ContentVariant, Export
+from app.models.generation import Generation
+from app.models.project import Character, Project, Shot
+from app.models.brand_kit import BrandKit
+from app.models.production_plan import ProductionPlanRecord
+from app.models.temporary_upload import TemporaryUpload
 from app.models.webhook_event import WebhookEvent
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
+from app.services.production.settlement_service import (
+    _add_event, _record_refund_failure, _set_session_scope, settle_full_refund,
+)
+from app.core.config import settings
+from app.services.storage.s3 import delete_object, object_exists
 
 logger = get_logger(__name__)
 
 
+async def process_due_production_settlements(*, limit: int = 50) -> int:
+    """Start expired full refunds and retry persisted refunds on schedule.
+
+    This is database-only: no provider, object-store, or email call is made.
+    A case is locked and its user choice is committed before ledger settlement.
+    """
+    processed = 0
+    async with system_session() as session:
+        now = (await session.execute(select(func.now()))).scalar_one()
+        cases = (await session.execute(
+            select(ProductionSettlementCase)
+            .where(
+                or_(
+                    (ProductionSettlementCase.status == "awaiting_user_choice") &
+                    (ProductionSettlementCase.response_deadline <= now),
+                    (ProductionSettlementCase.status == "refund_processing") &
+                    (ProductionSettlementCase.next_refund_retry_at.is_not(None)) &
+                    (ProductionSettlementCase.next_refund_retry_at <= now),
+                    (ProductionSettlementCase.status == "awaiting_user_choice") &
+                    (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=3)),
+                )
+            )
+            .order_by(ProductionSettlementCase.response_deadline.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )).scalars().all()
+
+        for case in cases:
+            await _set_session_scope(session, user_id=None, system=True)
+            if case.status == "awaiting_user_choice" and case.response_deadline > now:
+                existing_reminders = set((await session.execute(
+                    select(ProductionSettlementEvent.action).where(
+                        ProductionSettlementEvent.case_id == case.id,
+                        ProductionSettlementEvent.action.in_(("user_reminder_day_3", "user_reminder_day_6")),
+                    )
+                )).scalars().all())
+                age = now - case.prompt_saved_at
+                for day, action in ((3, "user_reminder_day_3"), (6, "user_reminder_day_6")):
+                    if age >= timedelta(days=day) and action not in existing_reminders:
+                        _add_event(
+                            session, case, actor_id="system", actor_role="system", action=action,
+                            details={"response_deadline": case.response_deadline.isoformat()},
+                        )
+                if age >= timedelta(days=3) and not {"user_reminder_day_3", "user_reminder_day_6"}.issubset(existing_reminders):
+                    await session.commit()
+                    processed += 1
+                else:
+                    # Commit the row lock without expiring other locked cases;
+                    # SessionLocal uses expire_on_commit=False in the worker.
+                    await session.commit()
+                continue
+            if case.status == "awaiting_user_choice":
+                case.status = "refund_processing"
+                case.user_decision = "automatic_full_refund_after_expiry"
+                case.user_decision_at = now
+                case.refund_started_at = now
+                case.refund_attempts = 1
+                case.next_refund_retry_at = None
+                _add_event(
+                    session, case, actor_id="system", actor_role="system",
+                    action="offer_expired_refund_started",
+                    details={"deadline": case.response_deadline.isoformat()},
+                )
+            else:
+                started = case.refund_started_at or now
+                if now - started >= timedelta(minutes=15):
+                    case.status = "escalated"
+                    case.escalated_at = now
+                    case.next_refund_retry_at = None
+                    _add_event(
+                        session, case, actor_id="system", actor_role="system",
+                        action="refund_escalated",
+                        details={"attempts": case.refund_attempts, "reason": "retry_window_elapsed"},
+                    )
+                    await session.commit()
+                    processed += 1
+                    continue
+                # The first attempt happened synchronously when the user chose
+                # refund. This is the next scheduled attempt (2, then 3, then 4).
+                case.refund_attempts += 1
+                case.next_refund_retry_at = None
+                _add_event(
+                    session, case, actor_id="system", actor_role="system",
+                    action="refund_retry_started", details={"attempt": case.refund_attempts},
+                )
+            case_ids = [(case.id, case.user_id)]
+            await session.commit()
+
+            for case_id, user_id in case_ids:
+                try:
+                    await settle_full_refund(session, case_id=case_id, system=True)
+                except Exception as exc:  # noqa: BLE001 - durable state is retried/escalated
+                    await _record_refund_failure(session, case_id=case_id, user_id=None, error=exc)
+                processed += 1
+    return processed
+
+
 async def purge_old_webhook_events(retention_days: int = 30) -> int:
-    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
     async with system_session() as session:
         result = await session.execute(delete(WebhookEvent).where(WebhookEvent.received_at < cutoff))
         await session.commit()
         return result.rowcount or 0
+
+
+async def purge_old_previews(*, keep_per_project: int = 3, retention_days: int = 7) -> int:
+    """Delete preview artefacts outside the retention window.
+
+    Keeps the newest `keep_per_project` previews per project and anything newer
+    than `retention_days`. Only keys under `previews/{owner}/` are ever removed;
+    the job row stays for observability but its output key is cleared after the
+    object is confirmed deleted (or already absent).
+    """
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
+    deleted = 0
+    async with system_session() as session:
+        rows = (
+            await session.execute(
+                select(RenderJob)
+                .where(RenderJob.render_purpose == "preview")
+                .order_by(RenderJob.project_id, RenderJob.created_at.desc())
+            )
+        ).scalars().all()
+        by_project: dict[str, list[RenderJob]] = defaultdict(list)
+        for row in rows:
+            by_project[row.project_id].append(row)
+
+        for project_rows in by_project.values():
+            for row in project_rows[keep_per_project:]:
+                key = row.output_s3_key
+                if not key:
+                    continue
+                if row.created_at is not None and row.created_at > cutoff:
+                    continue
+                if not key.startswith(f"previews/{row.user_id}/"):
+                    logger.warning(
+                        "preview_cleanup_foreign_key_skipped",
+                        render_job_id=row.id,
+                    )
+                    continue
+                try:
+                    # boto3 is synchronous; deleting inline stalled the API
+                    # process's event loop once per artefact.
+                    await asyncio.to_thread(delete_object, key)
+                except Exception as exc:  # noqa: BLE001 - retry next sweep
+                    logger.warning(
+                        "preview_cleanup_delete_failed",
+                        render_job_id=row.id,
+                        error=str(exc),
+                    )
+                    continue
+                row.output_s3_key = None
+                deleted += 1
+        await session.commit()
+    return deleted
+
+
+def _json_contains(value, needle: str) -> bool:
+    if isinstance(value, str):
+        return value == needle
+    if isinstance(value, dict):
+        return any(_json_contains(item, needle) for item in value.values())
+    if isinstance(value, list):
+        return any(_json_contains(item, needle) for item in value)
+    return False
+
+
+async def _temporary_upload_is_referenced(session, upload: TemporaryUpload) -> bool:
+    key = upload.object_key
+    reference_queries = (
+        select(Asset.id).where(Asset.s3_key == key),
+        select(Generation.id).where(or_(
+            Generation.input_s3_key == key,
+            Generation.secondary_input_s3_key == key,
+            Generation.output_s3_key == key,
+            Generation.thumbnail_s3_key == key,
+        )),
+        select(Project.id).where(Project.output_s3_key == key),
+        select(Shot.id).where(or_(Shot.reference_frame_s3_key == key, Shot.reference_image_s3_key == key)),
+        select(BrandKit.id).where(or_(
+            BrandKit.logo_s3_key == key,
+            BrandKit.watermark_s3_key == key,
+            BrandKit.default_music_s3_key == key,
+        )),
+        select(RenderJob.id).where(RenderJob.output_s3_key == key),
+        select(ContentVariant.id).where(ContentVariant.s3_key == key),
+        select(Export.id).where(Export.s3_key == key),
+    )
+    for stmt in reference_queries:
+        if (await session.execute(stmt.limit(1))).scalar_one_or_none() is not None:
+            return True
+
+    character_refs = (await session.execute(select(Character.reference_s3_keys))).scalars().all()
+    if any(_json_contains(refs, key) for refs in character_refs):
+        return True
+    plans = (await session.execute(
+        select(ProductionPlanRecord.director_input, ProductionPlanRecord.plan_json)
+    )).all()
+    return any(_json_contains(value, key) for row in plans for value in row)
+
+
+async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
+    """Delete expired, unreferenced direct uploads after checking every owner.
+
+    Rows ever attached to a project remain user-controlled. A storage or DB
+    uncertainty preserves the row/object so a later sweep can retry safely.
+    """
+    cutoff = datetime.now(UTC)
+    deleted = 0
+    allowed_statuses = ("reserved", "validated", "invalid", "failed", "expired")
+    async with system_session() as session:
+        rows = (await session.execute(
+            select(TemporaryUpload)
+            .where(
+                TemporaryUpload.expires_at <= cutoff,
+                TemporaryUpload.status.in_(allowed_statuses),
+                TemporaryUpload.attached_at.is_(None),
+                TemporaryUpload.attached_project_id.is_(None),
+            )
+            .order_by(TemporaryUpload.expires_at.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )).scalars().all()
+
+        for row in rows:
+            owned_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{row.user_id}/direct/"
+            if not row.object_key.startswith(owned_prefix) or ".." in row.object_key.split("/"):
+                row.status = "reference_review"
+                continue
+            try:
+                if await _temporary_upload_is_referenced(session, row):
+                    row.status = "referenced"
+                    continue
+                exists = await asyncio.to_thread(object_exists, row.object_key)
+                if exists:
+                    await asyncio.to_thread(delete_object, row.object_key)
+                    exists = await asyncio.to_thread(object_exists, row.object_key)
+                if exists:
+                    logger.warning("temporary_upload_delete_unconfirmed", upload_id=row.id)
+                    continue
+            except Exception as exc:  # noqa: BLE001 - preserve and retry on the next sweep
+                logger.warning("temporary_upload_cleanup_deferred", upload_id=row.id, error=type(exc).__name__)
+                continue
+            row.status = "deleted"
+            deleted += 1
+        await session.commit()
+    return deleted

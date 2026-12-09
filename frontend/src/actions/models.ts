@@ -23,6 +23,8 @@ export interface CatalogModel {
   supports_movie_shots: boolean;
   credits_per_unit: number;
   provider_configured: boolean;
+  // Cheapest plan that unlocks this model ("free" when any user may pay for it).
+  required_plan?: "free" | "creator" | "studio";
   cost_estimate_basis: string;
   example_estimate_credits?: number;
   capabilities: {

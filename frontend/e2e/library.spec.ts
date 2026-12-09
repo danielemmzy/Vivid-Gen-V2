@@ -1,0 +1,354 @@
+import { expect, test } from "@playwright/test";
+import { execFileSync } from "node:child_process";
+
+/**
+ * Generations library paging, against the real backend and database.
+ *
+ * The fixture is the same namespaced editor user, but the rows are a separate
+ * `gen_e2e_page_*` namespace so cleanup can never touch real work. Gated like
+ * the editor suite:
+ *   PLAYWRIGHT_E2E=1 npm run test:e2e
+ */
+const projectId = process.env.E2E_EDITOR_PROJECT_ID;
+const email = process.env.E2E_EDITOR_EMAIL;
+const password = process.env.E2E_EDITOR_PASSWORD;
+const dbContainer = process.env.E2E_EDITOR_DB_CONTAINER ?? "backend-postgres-1";
+const enabled = Boolean(projectId && email && password);
+
+test.skip(
+  !enabled,
+  "Set E2E_EDITOR_PROJECT_ID, E2E_EDITOR_EMAIL, and E2E_EDITOR_PASSWORD to run the library journey.",
+);
+
+test.setTimeout(120_000);
+
+function sql(query: string): string[][] {
+  const output = execFileSync(
+    "docker",
+    [
+      "exec",
+      dbContainer,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "vividgen",
+      "-t",
+      "-A",
+      "-F",
+      "|",
+      "-c",
+      query,
+    ],
+    { encoding: "utf8" },
+  );
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.split("|"));
+}
+
+function firstRow(query: string): string[] {
+  return sql(query)[0] ?? [];
+}
+
+const PAGE_TOTAL = 55;
+
+async function signIn(
+  request: import("@playwright/test").APIRequestContext,
+  origin: string,
+) {
+  // Better Auth rate-limits /sign-in/email, so retry a burst briefly.
+  let last = "";
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const response = await request.post(`${origin}/api/auth/sign-in/email`, {
+      data: { email, password },
+      headers: { Origin: origin },
+    });
+    if (response.ok()) return;
+    last = `${response.status()} ${await response.text()}`;
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+  }
+  throw new Error(`sign-in failed: ${last}`);
+}
+
+function cleanup(userId: string) {
+  sql(
+    `delete from core.generation where user_id = '${userId}' and id like 'gen_e2e_page_%'`,
+  );
+}
+
+function cleanupProjects(userId: string) {
+  sql(
+    `delete from core.project where user_id = '${userId}' and id like 'proj_e2e_page_%'`,
+  );
+}
+
+test("the generation library loads older pages and keeps filters honest", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL ?? "http://localhost:3001";
+  await signIn(context.request, origin);
+
+  const [userId = ""] = firstRow(
+    `select user_id from core.project where id = '${projectId}'`,
+  );
+  expect(userId).not.toBe("");
+
+  cleanup(userId);
+  const totalBefore = Number(
+    firstRow(
+      `select count(*) from core.generation where user_id = '${userId}'`,
+    )[0],
+  );
+
+  // Future timestamps make these rows deterministically newer than the seeded
+  // fixture, so the first page is a stable slice of this namespace.
+  sql(
+    `insert into core.generation (
+        id, user_id, title, type, status, model_id,
+        estimated_provider_cost_usd, credits_reserved, credits_charged,
+        retry_count, attempted_model_ids, created_at, updated_at
+     )
+     select
+        'gen_e2e_page_' || lpad(i::text, 2, '0'),
+        '${userId}',
+        'E2E paged generation ' || lpad(i::text, 2, '0'),
+        'text_to_image', 'completed', 'wan-2.2-ti2v-5b-i2v',
+        0, 0, 0, 0, '[]'::json,
+        now() + interval '1 hour' - (i || ' seconds')::interval,
+        now()
+     from generate_series(0, ${PAGE_TOTAL - 1}) as i`,
+  );
+
+  const expectedTotal = totalBefore + PAGE_TOTAL;
+
+  try {
+    await page.goto("/generations");
+    await expect(
+      page.getByRole("heading", { name: "Generations" }),
+    ).toBeVisible();
+
+    const cards = page.locator('a[href^="/generations/"]');
+    const loadMore = page.getByRole("button", {
+      name: "Load older generations",
+    });
+
+    await expect(cards).toHaveCount(Math.min(50, expectedTotal));
+    await expect(loadMore).toBeVisible();
+
+    let loaded = await cards.count();
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      if (!(await loadMore.isVisible())) break;
+      await loadMore.click();
+      await expect
+        .poll(() => cards.count(), { timeout: 20_000 })
+        .toBeGreaterThan(loaded);
+      loaded = await cards.count();
+    }
+
+    await expect(cards).toHaveCount(expectedTotal);
+    await expect(loadMore).toHaveCount(0);
+
+    // Filters apply to the loaded documents, and the empty state says so
+    // instead of claiming the library is empty.
+    const search = page.getByLabel("Search generations");
+    await search.fill("E2E paged generation 54");
+    await expect(cards).toHaveCount(1);
+    await expect(page.getByText("E2E paged generation 54")).toBeVisible();
+
+    await search.fill("no such generation title xyz");
+    await expect(cards).toHaveCount(0);
+    await expect(page.getByText("No generations match your filters.")).toBeVisible();
+  } finally {
+    cleanup(userId);
+  }
+});
+
+test("the project library loads older pages without hiding the cap", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL ?? "http://localhost:3001";
+  await signIn(context.request, origin);
+
+  const [userId = ""] = firstRow(
+    `select user_id from core.project where id = '${projectId}'`,
+  );
+  expect(userId).not.toBe("");
+
+  cleanupProjects(userId);
+  const totalBefore = Number(
+    firstRow(`select count(*) from core.project where user_id = '${userId}'`)[0],
+  );
+
+  // Future timestamps make these rows deterministically newer than the seeded
+  // fixture, so the first page is a stable slice of this namespace.
+  sql(
+    `insert into core.project (
+        id, user_id, title, description, status, aspect_ratio, resolution,
+        created_at, updated_at
+     )
+     select
+        'proj_e2e_page_' || lpad(i::text, 2, '0'),
+        '${userId}',
+        'E2E paged project ' || lpad(i::text, 2, '0'),
+        'Paging fixture',
+        'draft', '16:9', '1080p',
+        now() + interval '1 hour' - (i || ' seconds')::interval,
+        now()
+     from generate_series(0, ${PAGE_TOTAL - 1}) as i`,
+  );
+
+  const expectedTotal = totalBefore + PAGE_TOTAL;
+
+  try {
+    await page.goto("/projects");
+    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+
+    const cards = page.locator('a[href^="/projects/"]');
+    const loadMore = page.getByRole("button", {
+      name: "Load older projects",
+    });
+
+    await expect(cards).toHaveCount(Math.min(50, expectedTotal));
+    await expect(loadMore).toBeVisible();
+
+    let loaded = await cards.count();
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      if (!(await loadMore.isVisible())) break;
+      await loadMore.click();
+      await expect
+        .poll(() => cards.count(), { timeout: 20_000 })
+        .toBeGreaterThan(loaded);
+      loaded = await cards.count();
+    }
+
+    await expect(cards).toHaveCount(expectedTotal);
+    await expect(loadMore).toHaveCount(0);
+
+    const search = page.getByLabel("Search projects");
+    await search.fill("E2E paged project 54");
+    await expect(cards).toHaveCount(1);
+    await expect(page.getByText("E2E paged project 54")).toBeVisible();
+
+    await search.fill("no such project title xyz");
+    await expect(cards).toHaveCount(0);
+    await expect(page.getByText("No projects match those filters.")).toBeVisible();
+  } finally {
+    cleanupProjects(userId);
+  }
+});
+
+test("login loads the workspace and sidebar navigation reaches each studio section", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL ?? "http://localhost:3001";
+  await signIn(context.request, origin);
+
+  await page.goto("/dashboard");
+  await expect(page.getByRole("heading", { name: "Start creating" })).toBeVisible();
+  await expect(page.getByText("Recent projects")).toBeVisible();
+  await expect(page.getByText("Recent generations")).toBeVisible();
+
+  const nav = [
+    { link: "Projects", heading: "Projects", path: "/projects" },
+    { link: "Generations", heading: "Generations", path: "/generations" },
+    { link: "Credits", heading: "Credits", path: "/credits" },
+  ];
+
+  for (const { link, heading, path } of nav) {
+    await page.getByRole("link", { name: link, exact: true }).first().click();
+    await page.waitForURL(`**${path}`);
+    await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  }
+});
+
+test("core pages render real punctuation instead of escape sequences", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL ?? "http://localhost:3001";
+  await signIn(context.request, origin);
+
+  const pages: Array<{ path: string; heading: string }> = [
+    { path: "/credits", heading: "Credits" },
+    { path: "/create/youtube", heading: "YouTube" },
+    { path: "/create/shorts", heading: "Video → Shorts" },
+    { path: "/create/text-to-image", heading: "Text → Image" },
+    { path: "/create/podcast", heading: "Podcast → Video" },
+  ];
+
+  for (const { path, heading } of pages) {
+    await page.goto(path);
+    // A `\uXXXX` written as JSX text renders literally, which is how these
+    // pages used to ship "Video \u2192 Shorts" to users.
+    await expect(page.locator("body")).not.toContainText(/\\u[0-9a-fA-F]{4}/);
+    await expect(
+      page.getByRole("heading", { name: heading, exact: true }),
+    ).toBeVisible();
+  }
+
+  // The credits page used to show a literal "\u2248" and "\u00b7" in the
+  // balance and ledger rows.
+  await page.goto("/credits");
+  await expect(page.getByText("Current balance")).toBeVisible();
+  await expect(page.locator("body")).toContainText("≈ $");
+});
+
+test("a project can be renamed from its page and the change persists", async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  const origin = baseURL ?? "http://localhost:3001";
+  await signIn(context.request, origin);
+
+  function restoreFixtureTitle() {
+    sql(
+      `update core.project set title = 'E2E editor project' where id = '${projectId}'`,
+    );
+  }
+
+  try {
+    await page.goto(`/projects/${projectId}`);
+    await expect(
+      page.getByRole("heading", { name: "E2E editor project" }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Rename project" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: "Rename project" }),
+    ).toBeVisible();
+
+    const titleInput = dialog.getByLabel("Title");
+    await titleInput.fill("E2E renamed project");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+
+    await expect(page.getByText("Project updated")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "E2E renamed project" }),
+    ).toBeVisible();
+
+    // Reload so this proves the row changed, not just the client state.
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "E2E renamed project" }),
+    ).toBeVisible();
+
+    const [storedTitle = ""] = firstRow(
+      `select title from core.project where id = '${projectId}'`,
+    );
+    expect(storedTitle).toBe("E2E renamed project");
+  } finally {
+    restoreFixtureTitle();
+  }
+});

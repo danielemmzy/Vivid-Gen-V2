@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -13,7 +13,18 @@ class ProjectRepository:
         stmt = select(Project).where(Project.id == project_id, Project.user_id == user_id)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def list_for_user(self, user_id: str, *, limit: int = 50, offset: int = 0) -> list[Project]:
+    async def get_by_id(self, project_id: str) -> Project | None:
+        return await self.session.get(Project, project_id)
+
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        query: str | None = None,
+        status: str | None = None,
+    ) -> list[Project]:
         stmt = (
             select(Project).options(
                 load_only(
@@ -37,6 +48,17 @@ class ProjectRepository:
             .limit(limit)
             .offset(offset)
         )
+        if query and query.strip():
+            escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            stmt = stmt.where(
+                or_(
+                    Project.title.ilike(pattern, escape="\\"),
+                    Project.description.ilike(pattern, escape="\\"),
+                )
+            )
+        if status:
+            stmt = stmt.where(Project.status == status)
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_for_user(self, user_id: str) -> int:
@@ -59,6 +81,15 @@ class ProjectRepository:
 
     async def get_shot_owned(self, shot_id: str, project_id: str) -> Shot | None:
         stmt = select(Shot).where(Shot.id == shot_id, Shot.project_id == project_id)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_shot_owned_for_update(self, shot_id: str, project_id: str) -> Shot | None:
+        stmt = (
+            select(Shot)
+            .where(Shot.id == shot_id, Shot.project_id == project_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     def add_shot(self, shot: Shot) -> None:

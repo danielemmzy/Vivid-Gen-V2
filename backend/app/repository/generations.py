@@ -2,7 +2,7 @@
 `sqlalchemy.select` directly for Generation rows — that's the boundary this
 layer exists to enforce, so swapping storage engines later only touches
 this file."""
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -17,7 +17,18 @@ class GenerationRepository:
         return await self.session.get(Generation, generation_id)
 
     async def get_for_update(self, generation_id: str) -> Generation | None:
-        stmt = select(Generation).where(Generation.id == generation_id).with_for_update()
+        # `populate_existing` is required, not an optimization: sessions are
+        # created with expire_on_commit=False, so without it a second locking
+        # read in the same session returns the already-loaded (stale) instance
+        # instead of the committed row. Settlement code depends on this read to
+        # see a cancellation or webhook that committed while the provider call
+        # was in flight; stale attributes would silently overwrite that outcome.
+        stmt = (
+            select(Generation)
+            .where(Generation.id == generation_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def get_owned(self, generation_id: str, user_id: str) -> Generation | None:
@@ -37,10 +48,26 @@ class GenerationRepository:
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def get_by_provider_request_id_for_update(self, provider_request_id: str) -> Generation | None:
-        stmt = select(Generation).where(Generation.provider_request_id == provider_request_id).with_for_update()
+        # Same identity-map caveat as `get_for_update`: a webhook handler must
+        # observe the committed row, not a cached pre-callback copy.
+        stmt = (
+            select(Generation)
+            .where(Generation.provider_request_id == provider_request_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
-    async def list_for_user(self, user_id: str, *, limit: int = 50, offset: int = 0) -> list[Generation]:
+    async def list_for_user(
+        self,
+        user_id: str,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        query: str | None = None,
+        generation_type: str | None = None,
+        status: str = "all",
+    ) -> list[Generation]:
         stmt = (
             select(Generation).options(
                 load_only(
@@ -70,6 +97,26 @@ class GenerationRepository:
             .limit(limit)
             .offset(offset)
         )
+        if query and query.strip():
+            escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            stmt = stmt.where(
+                or_(
+                    Generation.title.ilike(pattern, escape="\\"),
+                    Generation.type.ilike(pattern, escape="\\"),
+                    Generation.model_id.ilike(pattern, escape="\\"),
+                )
+            )
+        if generation_type:
+            stmt = stmt.where(Generation.type == generation_type)
+        if status == "processing":
+            stmt = stmt.where(
+                Generation.status.in_(("queued", "reserving_credits", "processing", "postprocessing", "cancellation_requested"))
+            )
+        elif status == "completed":
+            stmt = stmt.where(Generation.status == "completed")
+        elif status == "failed":
+            stmt = stmt.where(Generation.status.in_(("failed", "refunded")))
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def list_stuck(self, cutoff) -> list[Generation]:
@@ -83,7 +130,7 @@ class GenerationRepository:
         stmt = (
             select(Generation)
             .where(
-                Generation.status.in_(("queued", "processing", "postprocessing")),
+                Generation.status.in_(("queued", "processing", "postprocessing", "cancellation_requested")),
                 Generation.created_at < cutoff,
             )
             .order_by(Generation.created_at)
@@ -96,7 +143,12 @@ class GenerationRepository:
         # with prompt/metadata) just to call len(). Runs on every submission.
         stmt = select(func.count(Generation.id)).where(
             Generation.user_id == user_id,
-            Generation.status.in_(("queued", "reserving_credits", "processing", "postprocessing")),
+            # `cancellation_requested` still holds a reservation and may still
+            # run, so it consumes a concurrency slot until a confirmed outcome
+            # settles it (T06).
+            Generation.status.in_((
+                "queued", "reserving_credits", "processing", "postprocessing", "cancellation_requested",
+            )),
         )
         return int((await self.session.execute(stmt)).scalar_one())
 

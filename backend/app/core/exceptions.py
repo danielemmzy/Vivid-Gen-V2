@@ -40,9 +40,29 @@ class InvalidGenerationParamsError(VividGenError):
     code = "INVALID_GENERATION_PARAMS"
 
 
+class IdempotencyConflictError(VividGenError):
+    http_status = 409
+    code = "IDEMPOTENCY_KEY_REUSED"
+
+
+class StoredFileConflictError(VividGenError):
+    http_status = 409
+    code = "STORED_FILE_CONFLICT"
+
+
 class ProviderSubmissionError(VividGenError):
     http_status = 502
     code = "PROVIDER_SUBMISSION_FAILED"
+
+
+class ProviderOutcomeUnknownError(ProviderSubmissionError):
+    """Submission may have reached the provider, so credits must stay held."""
+    code = "PROVIDER_OUTCOME_UNKNOWN"
+    outcome_unknown = True
+
+    def __init__(self, message: str, *, request_id: str | None = None):
+        super().__init__(message)
+        self.request_id = request_id
 
 
 class ProviderTimeoutError(VividGenError):
@@ -90,6 +110,16 @@ class ProjectNotFoundError(VividGenError):
     code = "PROJECT_NOT_FOUND"
 
 
+class PlanningJobNotFoundError(VividGenError):
+    """A status poll for a job id that does not exist under this project —
+    expired, mistyped, or another user's. Separate from ProjectNotFoundError
+    so the client can tell "your storyboard is gone" from "that poll is
+    stale" and stop polling the right thing."""
+
+    http_status = 404
+    code = "PLANNING_JOB_NOT_FOUND"
+
+
 class CharacterNotFoundError(VividGenError):
     http_status = 404
     code = "CHARACTER_NOT_FOUND"
@@ -114,6 +144,14 @@ class RenderJobNotFoundError(VividGenError):
     code = "RENDER_JOB_NOT_FOUND"
 
 
+class ShotNotFoundError(VividGenError):
+    """A shot id that does not exist under the authorized project. Separate
+    from ProjectNotFoundError so the editor can stop retrying one version
+    list without treating the whole project as gone."""
+    http_status = 404
+    code = "SHOT_NOT_FOUND"
+
+
 class ExportNotFoundError(VividGenError):
     http_status = 404
     code = "EXPORT_NOT_FOUND"
@@ -129,6 +167,11 @@ class ProjectNotRenderableError(VividGenError):
 class UnsupportedUploadTypeError(VividGenError):
     http_status = 400
     code = "UNSUPPORTED_UPLOAD_TYPE"
+
+
+class UploadValidationUnavailableError(VividGenError):
+    http_status = 503
+    code = "UPLOAD_VALIDATION_UNAVAILABLE"
 
 
 class GenerationNotCancellableError(VividGenError):
@@ -204,3 +247,117 @@ class AssetResolutionError(VividGenError):
 class CaptionTrackNotFoundError(VividGenError):
     http_status = 404
     code = "CAPTION_TRACK_NOT_FOUND"
+
+
+# --- V1 editor + assets library (Phase 0 contracts) ---
+
+class EditorTimelineInvalid(VividGenError):
+    """Raised when an editor timeline document fails structural validation.
+
+    `details["errors"]` carries every problem found as
+    `{"path": "clips.2.duration", "message": "..."}` so the editor can point at
+    the exact field instead of showing a single generic message.
+    """
+    http_status = 422
+    code = "EDITOR_TIMELINE_INVALID"
+
+
+class EditorTimelineConflict(VividGenError):
+    """Raised when a save's `base_revision` is stale.
+
+    `details` carries the stored `current_revision` and `current_timeline` so
+    the client can show the conflict and let the user rebase; no write occurs.
+    """
+    http_status = 409
+    code = "EDITOR_TIMELINE_CONFLICT"
+
+
+class EditorRenderBlocked(VividGenError):
+    """A master render cannot start (unfinished tasks, one already running, a
+    stale locked asset, or no renderable clips). `details["reason"]` is a
+    stable machine-readable value, not prose."""
+    http_status = 409
+    code = "EDITOR_RENDER_BLOCKED"
+
+
+class PreviewRenderConflict(VividGenError):
+    """A preview render is already queued/running for this project. Preview
+    renders are single-flight so one project cannot queue unbounded renders."""
+    http_status = 409
+    code = "PREVIEW_RENDER_CONFLICT"
+
+
+class PreviewRenderUnavailable(VividGenError):
+    """The preview render job is not wired yet (Phase 2).
+
+    The endpoint still performs the real authorization, timeline, entitlement,
+    and single-flight checks first; only the renderer/worker is missing. A
+    clear, machine-readable 503 is preferable to queueing a job no worker
+    consumes or pretending an approximate preview exists.
+    """
+    http_status = 503
+    code = "PREVIEW_RENDER_UNAVAILABLE"
+
+
+class ExportPricingUnavailable(VividGenError):
+    """Fail closed until full-quality export pricing can be quoted and approved."""
+    http_status = 503
+    code = "EXPORT_PRICING_UNAVAILABLE"
+
+
+class AssetEntitlementRequired(VividGenError):
+    """A premium library asset is requested by a plan without `premium_assets`.
+    Enforced identically at catalog listing, timeline save, and render build."""
+    http_status = 403
+    code = "ASSET_ENTITLEMENT_REQUIRED"
+
+
+class BrandKitPricingUnavailable(VividGenError):
+    """An extra brand kit needs a quoted, confirmed credit purchase."""
+    http_status = 503
+    code = "BRAND_KIT_PRICING_UNAVAILABLE"
+
+
+class AssetNotFoundError(VividGenError):
+    http_status = 404
+    code = "ASSET_NOT_FOUND"
+
+
+class AssetFileMissingError(VividGenError):
+    """The manifest references media that is not present in the library
+    bucket, or a project asset's object no longer exists. Render fails loudly
+    rather than silently dropping the layer."""
+    http_status = 424
+    code = "ASSET_FILE_MISSING"
+
+
+class StorageAccessDeniedError(VividGenError):
+    """Object storage refused the request (403 / expired or invalid keys).
+
+    Distinct from `AssetFileMissingError` on purpose: an operator-fixable
+    credential or bucket-policy problem must never be reported to a user as
+    "your media is missing" or "the scene is not ready"."""
+    http_status = 503
+    code = "STORAGE_ACCESS_DENIED"
+
+
+class StorageUnavailableError(VividGenError):
+    """Object storage could not be reached, or returned an unexpected error."""
+    http_status = 503
+    code = "STORAGE_UNAVAILABLE"
+
+
+class InvalidAssetQuery(VividGenError):
+    """An unknown asset-library category or tier was requested."""
+    http_status = 422
+    code = "INVALID_ASSET_QUERY"
+
+
+class MediaCapabilityMissing(VividGenError):
+    """The deployment image lacks a required FFmpeg filter, encoder, or font.
+
+    Raised by `services/media/preflight.py` at startup/CI time with
+    `details["missing"]` and `details["remedy"]`, so a broken image fails fast
+    with an actionable message instead of mid-render."""
+    http_status = 503
+    code = "MEDIA_CAPABILITY_MISSING"

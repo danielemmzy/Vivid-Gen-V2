@@ -164,6 +164,9 @@ class GenerationResponse(BaseModel):
     thumbnail_url: str | None = None
     error_code: str | None = None
     error_message: str | None = None
+    cancellation_status: str | None = None
+    provider_cancel_status: str | None = None
+    cancellation_under_review_at: datetime | None = None
     created_at: datetime | None = None
 
 
@@ -175,3 +178,7 @@ class GenerationListResponse(BaseModel):
     generations: list[GenerationResponse]
     limit: int
     offset: int
+    # True when the user has at least one older generation beyond this page.
+    # The list is ordered newest-first, so the client appends by increasing
+    # `offset` rather than guessing from `len(generations) == limit`.
+    has_more: bool = False

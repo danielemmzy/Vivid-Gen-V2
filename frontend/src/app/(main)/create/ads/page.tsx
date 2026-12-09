@@ -6,7 +6,7 @@ export default function AdsPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold">Ad Studio</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Tell the Director about your product \u2014 it plans the hook, script, and shots.
+          Tell the Director about your product — it plans the hook, script, and shots.
         </p>
       </div>
       <AdsForm />

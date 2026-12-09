@@ -43,17 +43,19 @@ export function useProjectPoll(
     // title/description, so a `router.refresh()` used to leave the heading
     // showing the old name until a full page load.
     setProject(initial);
-  }, [initial.id, initial.status, initial.title, initial.description]);
+  }, [
+    initial.id,
+    initial.status,
+    initial.title,
+    initial.description,
+    initial.shots,
+    initial.characters,
+  ]);
 
   useEffect(() => {
     if (!enabled) return;
 
-    if (
-      !shouldPollProject(
-        project.status,
-        project.shots,
-      )
-    ) {
+    if (!shouldPollProject(project.status, project.shots)) {
       return;
     }
 

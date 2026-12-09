@@ -51,6 +51,7 @@ from app.orchestration import provider_health
 from app.orchestration.asset_fetch import StockAssetFetchError, fetch_stock_asset
 from app.services.media.ffmpeg import FfmpegError, extract_final_frame, probe_duration_seconds
 from app.services.providers.stock.registry import get_stock_provider
+from app.services.storage.inventory import register_stored_file
 from app.services.storage.s3 import download_to_path, upload_from_path
 
 logger = get_logger(__name__)
@@ -174,6 +175,18 @@ async def resolve_reference_image(
         upload_from_path(local_frame, output_key, "image/jpeg")
         referenced_shot.reference_frame_s3_key = output_key
         referenced_shot.reference_frame_generation_id = generation.id
+        await register_stored_file(
+            session,
+            user_id=generation.user_id,
+            project_id=referenced_shot.project_id,
+            storage_key=output_key,
+            category="derivative",
+            source_record_type="shot_reference_frame",
+            source_record_id=referenced_shot.id,
+            content_type="image/jpeg",
+            size_bytes=Path(local_frame).stat().st_size,
+            metadata={"generation_id": generation.id},
+        )
         await session.flush()
         return output_key
 

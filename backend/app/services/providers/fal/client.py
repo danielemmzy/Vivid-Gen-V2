@@ -5,25 +5,24 @@ Critical fix vs. the original implementation: `fal_client.submit()` is a
 inside an `async def` route handler, which blocks the entire event loop —
 under load that stalls every other request on the process, not just the
 one doing the fal call. Every submit_* method here runs the blocking SDK
-call in a worker thread via `asyncio.to_thread`, and wraps it with a short
-retry for transient network errors (fal is occasionally flaky on submit,
-per community reports) so one blip doesn't fail a user-facing request
-that already reserved credits.
+call in a worker thread via `asyncio.to_thread`. Submission is deliberately
+single-attempt: a timeout or server error may follow provider acceptance, so
+the caller must preserve the reservation and reconcile instead of replaying.
 """
 import asyncio
 from typing import Any
 
 import fal_client
+import fal_client.client as fal_sdk_client
+import httpx
 
 from app.core.config import settings
-from app.core.exceptions import ProviderSubmissionError
-from app.core.logging import get_logger
+from app.core.exceptions import ProviderOutcomeUnknownError
 from app.services.providers.base import ProviderSubmission
 
-logger = get_logger(__name__)
-
-_TRANSIENT_RETRIES = 2
-_RETRY_BACKOFF_SECONDS = 1.5
+# The SDK retries POST requests internally. A timeout or 5xx can happen after
+# Fal accepted the job, so a transparent replay could create billable duplicates.
+fal_sdk_client.MAX_ATTEMPTS = 1
 
 
 class FalProvider:
@@ -37,22 +36,31 @@ class FalProvider:
             )
 
     async def _submit(self, provider_model_id: str, arguments: dict[str, Any]) -> ProviderSubmission:
-        last_error: Exception | None = None
-        for attempt in range(_TRANSIENT_RETRIES + 1):
-            try:
-                handler = await asyncio.to_thread(
-                    fal_client.submit, provider_model_id, arguments=arguments, webhook_url=settings.fal_webhook_url
-                )
-                return ProviderSubmission(provider_request_id=handler.request_id, raw={"model": provider_model_id})
-            except Exception as exc:  # noqa: BLE001 - fal_client raises a mix of httpx/custom errors
-                last_error = exc
-                if attempt < _TRANSIENT_RETRIES:
-                    logger.warning("fal_submit_retry", model=provider_model_id, attempt=attempt, error=str(exc))
-                    await asyncio.sleep(_RETRY_BACKOFF_SECONDS * (attempt + 1))
-        logger.error("fal_submit_failed", model=provider_model_id, error=str(last_error))
-        raise ProviderSubmissionError(
-            "fal.ai rejected the generation request", details={"provider": "fal", "model": provider_model_id}
-        ) from last_error
+        try:
+            handler = await asyncio.to_thread(
+                fal_client.submit, provider_model_id, arguments=arguments, webhook_url=settings.fal_webhook_url
+            )
+        except httpx.ConnectError:
+            # No connection was established, so the caller may apply its
+            # bounded transient retry policy without risking duplicate work.
+            raise
+        except fal_sdk_client.FalClientHTTPError as exc:
+            if 400 <= exc.status_code < 500 and exc.status_code != 408:
+                raise
+            raise ProviderOutcomeUnknownError(
+                "Fal did not confirm whether the generation was accepted",
+                request_id=getattr(exc, "request_id", None),
+            ) from exc
+        except Exception as exc:  # Unknown SDK failures may follow acceptance.
+            raise ProviderOutcomeUnknownError(
+                "Fal did not confirm whether the generation was accepted",
+                request_id=getattr(exc, "request_id", None),
+            ) from exc
+        return ProviderSubmission(provider_request_id=handler.request_id, raw={"model": provider_model_id})
+
+    async def cancel(self, provider_model_id: str, request_id: str) -> None:
+        """Ask Fal to cancel; only its later callback can settle the credits."""
+        await asyncio.to_thread(fal_client.cancel, provider_model_id, request_id)
 
     async def submit_text_to_image(self, provider_model_id: str, prompt: str, **kwargs: Any) -> ProviderSubmission:
         return await self._submit(provider_model_id, {"prompt": prompt, **kwargs})

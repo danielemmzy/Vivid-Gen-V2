@@ -58,7 +58,7 @@ export function ProductionProgress({ status, shots }: { status: string; shots: S
         </div>
       ))}
       {inProgress > 0 && (
-        <p className="text-muted-foreground pt-1 text-xs">This updates automatically \u2014 no need to refresh.</p>
+        <p className="text-muted-foreground pt-1 text-xs">This updates automatically — no need to refresh.</p>
       )}
     </div>
   );

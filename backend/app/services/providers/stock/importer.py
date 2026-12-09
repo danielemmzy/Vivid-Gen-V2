@@ -6,8 +6,8 @@ from uuid import uuid4
 from app.core.config import settings
 from app.core.exceptions import InvalidGenerationParamsError
 from app.core.safe_fetch import download_url_to_path
-from app.services.storage.s3 import upload_from_path
 from app.services.providers.stock.base import StockCandidate
+from app.services.storage.s3 import upload_from_path
 
 
 async def import_stock_candidate(candidate: StockCandidate, *, user_id: str, kind: str) -> dict:
@@ -26,9 +26,11 @@ async def import_stock_candidate(candidate: StockCandidate, *, user_id: str, kin
             "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
             "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
         }.get(content_type, ".mp4" if kind == "video" else ".jpg")
+        size_bytes = Path(local_path).stat().st_size
         key = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/media-reference/{uuid4().hex}{extension}"
         upload_from_path(local_path, key, content_type)
     return {"s3_key": key, "kind": kind, "content_type": content_type,
+            "size_bytes": size_bytes,
             "license": candidate.license, "attribution": candidate.attribution,
             "provider": "pexels", "external_id": candidate.external_id,
             "width": candidate.width, "height": candidate.height,

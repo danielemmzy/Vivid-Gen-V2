@@ -9,7 +9,7 @@ regenerate a shot (not the whole project) when someone edits one panel."""
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, Numeric, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -60,6 +60,12 @@ class Project(Base, TimestampMixin):
     # have multiple Productions; see models/production.py). Anything
     # needing full history queries `production` by project_id directly.
     current_production_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("production.id", ondelete="SET NULL"))
+    # --- 0017: last promoted master render (editor) ---
+    # Nullable pointer metadata; output_s3_key above remains the authoritative
+    # URL. PROMOTION is guarded in services/editor/render_state.py so a failed,
+    # preview, or older render can never replace the last good master.
+    rendered_render_job_id: Mapped[str | None] = mapped_column(String(128))
+    rendered_revision: Mapped[int | None] = mapped_column(Integer)
 
 
 class Shot(Base, TimestampMixin):

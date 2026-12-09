@@ -73,6 +73,7 @@ def _patch_sweep(monkeypatch, on_sweep) -> None:
     # be absent when this file is run against a version without them.
     monkeypatch.setattr(scheduler_module, "purge_old_webhook_events", noop, raising=False)
     monkeypatch.setattr(scheduler_module, "purge_old_previews", noop, raising=False)
+    monkeypatch.setattr(scheduler_module, "purge_expired_temporary_uploads", noop, raising=False)
     monkeypatch.setattr(
         scheduler_module,
         "settings",

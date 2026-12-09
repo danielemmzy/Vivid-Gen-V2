@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, Calculator, Cpu, Info, Wallet } from "lucide-react";
+import { BadgeCheck, Calculator, Info, Wallet } from "lucide-react";
 import type { GenerationEstimate } from "~/actions/generation";
 
 export function GenerationEstimateCard({
@@ -45,45 +45,21 @@ export function GenerationEstimateCard({
           </div>
         ) : estimate ? (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="bg-muted/65 rounded-xl p-3">
-                <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs">
-                  <Wallet className="size-3.5" /> Credits to reserve
-                </div>
-                <p className="font-display text-primary text-2xl font-semibold tracking-tight">
-                  {estimate.credits_to_reserve.toLocaleString()}
-                </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">
-                  Estimated; final charge is reconciled after completion
-                </p>
+            <div className="bg-muted/65 rounded-xl p-3">
+              <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs">
+                <Wallet className="size-3.5" /> Credits to reserve
               </div>
-              <div className="bg-muted/65 rounded-xl p-3">
-                <div className="text-muted-foreground mb-1 flex items-center gap-1.5 text-xs">
-                  <Cpu className="size-3.5" /> Provider cost estimate
-                </div>
-                <p className="font-display text-2xl font-semibold tracking-tight">
-                  ${estimate.estimated_provider_cost_usd.toFixed(3)}
-                </p>
-                <p className="text-muted-foreground mt-1 text-[11px]">
-                  Internal cost estimate, not a customer charge
-                </p>
-                {estimate.estimated_reservation_cost_usd >
-                estimate.estimated_provider_cost_usd ? (
-                  <p className="text-foreground mt-2 text-[11px] font-medium">
-                    Reservation allowance: $
-                    {estimate.estimated_reservation_cost_usd.toFixed(3)}
-                  </p>
-                ) : null}
-              </div>
+              <p className="font-display text-primary text-2xl font-semibold tracking-tight">
+                {estimate.credits_to_reserve.toLocaleString()}
+              </p>
+              <p className="text-muted-foreground mt-1 text-[11px]">
+                This amount is reserved before generation. The final charge
+                cannot exceed it; confirmed refunds appear in credit history.
+              </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="border-border rounded-full border px-2.5 py-1 font-medium">
                 {estimate.model_name}
-              </span>
-              <span className="border-border text-muted-foreground rounded-full border px-2.5 py-1">
-                {estimate.provider === "modal"
-                  ? "Self-hosted · Modal"
-                  : estimate.provider}
               </span>
               {estimate.duration_seconds ? (
                 <span className="border-border text-muted-foreground rounded-full border px-2.5 py-1">
@@ -111,7 +87,11 @@ export function GenerationEstimateCard({
             </div>
             <div className="border-border/80 text-muted-foreground flex gap-2 rounded-xl border p-3 text-xs leading-relaxed">
               <Info className="text-primary mt-0.5 size-4 shrink-0" />
-              <span>{estimate.note ?? estimate.cost_estimate_basis}</span>
+              <span>
+                {estimate.resolution
+                  ? `Output resolution is included in this estimate: ${estimate.resolution}. Review the amount before you start.`
+                  : "Review the selected model and settings before you start."}
+              </span>
             </div>
           </>
         ) : (

@@ -174,8 +174,9 @@ async def execute_plan(
     production = await session.get(Production, project.current_production_id)
     plan_record = await load_plan_record(session, production.id)
 
-    from app.services.entitlements import enforce_project_entitlement
+    from app.services.entitlements import enforce_project_entitlement, get_user_entitlement, has_premium_model_access
     await enforce_project_entitlement(session, user_id, plan.duration_seconds, exclude_project_id=project.id)
+    entitled_premium = has_premium_model_access(await get_user_entitlement(session, user_id))
 
     movie = MovieService(session)
     existing_project_shots = await movie.repo.get_shots(project.id)
@@ -274,7 +275,7 @@ async def execute_plan(
             continue
 
         character_ids = [scene.character_id] if scene.character_id else []
-        first_model_id = await _route_scene(session, scene, plan)
+        first_model_id = await _route_scene(session, scene, plan, entitled_premium=entitled_premium)
         first_uses_reference = bool(
             scene.continuity_mode != "none" or reference_number is not None or scene.character_id or scene.product_id or scene.reference_image_s3_key
         )
@@ -288,7 +289,7 @@ async def execute_plan(
                 "continuity_mode": "none", "reference_scene_number": None,
                 "character_id": None, "product_id": None, "reference_image_s3_key": None,
             })
-            first_model_id = await _route_scene(session, text_only_scene, plan)
+            first_model_id = await _route_scene(session, text_only_scene, plan, entitled_premium=entitled_premium)
             if first_model_id:
                 first_uses_reference = False
                 effective_continuity_mode = "none"
@@ -315,7 +316,7 @@ async def execute_plan(
             active_reference_number_by_scene[scene.scene_number] = reference_number
 
         continuation_scene = scene.model_copy(update={"continuity_mode": "previous_final_frame", "reference_scene_number": None})
-        continuation_model_id = await _route_scene(session, continuation_scene, plan)
+        continuation_model_id = await _route_scene(session, continuation_scene, plan, entitled_premium=entitled_premium)
         continuation_reference_mode = "previous_final_frame" if continuation_model_id else None
         first_model = get_model(first_model_id)
         first_options = sorted(set((get_capabilities(first_model).get("duration_options") or [])))
@@ -348,7 +349,7 @@ async def execute_plan(
                     "continuity_mode": "none", "reference_scene_number": None,
                     "character_id": None, "product_id": None, "reference_image_s3_key": None,
                 })
-                text_model_id = await _route_scene(session, text_only_scene, plan)
+                text_model_id = await _route_scene(session, text_only_scene, plan, entitled_premium=entitled_premium)
                 if text_model_id:
                     continuation_model_id = text_model_id
                     continuation_reference_mode = None
@@ -556,7 +557,7 @@ async def _estimate_production_credits(session: AsyncSession, production_id: str
     return total
 
 
-async def _route_scene(session, scene: ScenePlan, plan: ProductionPlan) -> str | None:
+async def _route_scene(session, scene: ScenePlan, plan: ProductionPlan, *, entitled_premium: bool = True) -> str | None:
     capability = "image_to_video" if (
         scene.character_id or scene.product_id or scene.reference_scene_number or scene.reference_image_s3_key
         or scene.continuity_mode in ("character", "previous_final_frame", "scene_reference")
@@ -573,11 +574,18 @@ async def _route_scene(session, scene: ScenePlan, plan: ProductionPlan) -> str |
         preferred_id = "kling-2.5-turbo-pro-i2v" if capability == "image_to_video" else "kling-2.5-turbo-pro"
     if preferred_id:
         preferred = MODELS.get(preferred_id)
+        from app.services.entitlements import required_plan_for_model
+        if preferred is not None and required_plan_for_model(preferred) and not entitled_premium:
+            # Subscription-only engine: treat it as unavailable and let the
+            # router choose the best model this plan actually includes.
+            preferred = None
         if preferred and preferred.get("enabled", True) and preferred.get("supports_movie_shots") and preferred["type"] == capability and provider_is_configured(preferred["provider"]):
             return preferred_id
 
     try:
-        model = await select_model(session, RoutingRequest(capability, plan.quality_mode, require_movie_shot_support=True))
+        model = await select_model(session, RoutingRequest(
+            capability, plan.quality_mode, require_movie_shot_support=True, entitled_premium=entitled_premium,
+        ))
     except NoRoutableModelError:
         return None
     return model["id"]

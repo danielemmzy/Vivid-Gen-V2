@@ -165,10 +165,11 @@ export async function createDubbingWorkflow(input: {
   source_video_s3_key: string;
   target_language: string;
   lip_sync?: boolean;
-}) {
+}, idempotencyKey: string) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/workflows/dubbing", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(input),
   });
 }

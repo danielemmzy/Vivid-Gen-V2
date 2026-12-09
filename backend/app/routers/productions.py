@@ -11,6 +11,7 @@ production's plan/budget/tasks/DAG/attempts directly by its own id,
 which the project-scoped endpoints don't expose.
 """
 from fastapi import APIRouter, Depends
+from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,8 @@ from app.orchestration.plan_validator import validate_plan
 from app.orchestration.scheduler import cancel_production, start_production
 from app.services.movie.service import MovieService
 from app.services.production.budget_service import ProductionBudgetService
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
+from app.services.production.settlement_service import request_full_refund
 
 router = APIRouter(tags=["productions"], dependencies=[Depends(require_verified_email)])
 
@@ -78,6 +81,75 @@ async def get_production(production_id: str, user_id: str = Depends(current_user
     return _production_dict(production)
 
 
+@router.get("/productions/{production_id}/settlement")
+async def get_production_settlement(
+    production_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Return the owning user's partial-failure choice and refund status."""
+    await _get_owned_production_or_404(session, production_id, user_id)
+    case = (await session.execute(select(ProductionSettlementCase).where(
+        ProductionSettlementCase.production_id == production_id,
+        ProductionSettlementCase.user_id == user_id,
+    ))).scalar_one_or_none()
+    if not case:
+        return {"settlement": None}
+    reminders = (await session.execute(
+        select(ProductionSettlementEvent).where(
+            ProductionSettlementEvent.case_id == case.id,
+            ProductionSettlementEvent.user_id == user_id,
+            ProductionSettlementEvent.action.in_(("user_reminder_day_3", "user_reminder_day_6")),
+        ).order_by(ProductionSettlementEvent.created_at.asc())
+    )).scalars().all()
+    return {"settlement": {
+        "id": case.id,
+        "status": case.status,
+        "reason": case.reason,
+        "original_quote_credits": case.original_quote_credits,
+        "charged_credits": case.charged_credits,
+        "refund_credits": case.refund_credits,
+        "partial_quote_available": bool(case.quote_snapshot_json.get("partial_quote_available")),
+        "unavailable_reason": case.quote_snapshot_json.get("unavailable_reason"),
+        "usable_outputs": [{
+            "generation_id": item["generation_id"],
+            "shot_id": item["shot_id"],
+            "scene_number": item["scene_number"],
+        } for item in case.usable_outputs_json],
+        "failed_scenes": case.failed_scenes_json,
+        "response_deadline": case.response_deadline.isoformat(),
+        "user_decision": case.user_decision,
+        "last_refund_error": case.last_refund_error,
+        "reminders": [{"action": item.action, "created_at": item.created_at.isoformat()} for item in reminders],
+    }}
+
+
+@router.post("/productions/{production_id}/settlement/refund")
+async def refund_production_settlement(
+    production_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Choose a full refund; completed scene records remain available."""
+    await _get_owned_production_or_404(session, production_id, user_id)
+    case = (await session.execute(select(ProductionSettlementCase).where(
+        ProductionSettlementCase.production_id == production_id,
+        ProductionSettlementCase.user_id == user_id,
+    ))).scalar_one_or_none()
+    if not case:
+        raise HTTPException(status_code=404, detail="No settlement choice is available for this production")
+    try:
+        case = await request_full_refund(session, case_id=case.id, user_id=user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {
+        "settlement_id": case.id,
+        "status": case.status,
+        "refund_credits": case.refund_credits,
+        "message": "Refund complete" if case.status == "settled" else "Refund processing",
+    }
+
+
 @router.get("/productions/{production_id}/plan")
 async def get_production_plan(production_id: str, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
     await _get_owned_production_or_404(session, production_id, user_id)
@@ -102,6 +174,8 @@ async def validate_production_plan(production_id: str, user_id: str = Depends(cu
         return {"errors": ["No plan exists for this production yet."]}
     from app.orchestration.production_plan import ProductionPlan
     plan = ProductionPlan.model_validate(record.plan_json)
+    from app.orchestration.plan_normalizer import normalize_plan_for_render
+    plan = normalize_plan_for_render(plan)
     errors = await validate_plan(session, user_id, production.project_id, plan)
     return {"errors": errors, "valid": len(errors) == 0}
 
@@ -123,6 +197,8 @@ async def approve_production(production_id: str, user_id: str = Depends(current_
     record = await executor.load_plan_record(session, production_id)
     from app.orchestration.production_plan import ProductionPlan
     plan = ProductionPlan.model_validate(record.plan_json)
+    from app.orchestration.plan_normalizer import normalize_plan_for_render
+    plan = normalize_plan_for_render(plan)
 
     validation_errors = await validate_plan(session, user_id, production.project_id, plan)
     if validation_errors:
@@ -142,6 +218,8 @@ async def start_production_endpoint(production_id: str, user_id: str = Depends(c
             details={"production_id": production_id, "status": production.status},
         )
     from datetime import datetime, timezone
+    from app.services.entitlements import enforce_production_concurrency
+    await enforce_production_concurrency(session, user_id, production_id)
     await ProductionBudgetService(session).reserve(production_id)
     production.status = ProductionStatus.RUNNING
     production.execution_status = ProductionStatus.RUNNING

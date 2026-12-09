@@ -46,7 +46,7 @@ from app.orchestration import dag, scheduler
 from tests.query_counter import QueryLog, capture_queries
 from .conftest import new_id
 
-pytestmark = pytest.mark.asyncio
+pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
 
 USER_ID = f"user_sched_{uuid4().hex[:20]}"
 

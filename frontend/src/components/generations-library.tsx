@@ -1,11 +1,13 @@
 "use client";
 
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
-import { Play, Search } from "lucide-react";
+import { Loader2, Play, Search } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import type { GenerationResult } from "~/actions/generation";
+import { useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { listGenerations, type GenerationResult } from "~/actions/generation";
 import { GenerationStatusBadge } from "~/components/generation-status-badge";
+import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import {
   Select,
@@ -14,43 +16,126 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { isVideoType, TYPE_LABELS } from "~/lib/generation-types";
+import {
+  GENERATION_TYPES,
+  isVideoType,
+  TYPE_LABELS,
+} from "~/lib/generation-types";
 
 type StatusFilter = "all" | "processing" | "completed" | "failed";
 
-export function GenerationsLibrary({ generations }: { generations: GenerationResult[] }) {
+const PAGE_SIZE = 50;
+
+export function GenerationsLibrary({
+  generations,
+  initialHasMore = false,
+}: {
+  generations: GenerationResult[];
+  initialHasMore?: boolean;
+}) {
+  const [items, setItems] = useState(generations);
+  const [hasMore, setHasMore] = useState(initialHasMore);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [appliedFilters, setAppliedFilters] = useState<{
+    query?: string;
+    type?: string;
+    status: StatusFilter;
+  }>({ status: "all" });
+  const actionLock = useRef(false);
 
-  const types = useMemo(() => Array.from(new Set(generations.map((g) => g.type))), [generations]);
+  const knownTypes = [...GENERATION_TYPES, "movie_shot", "text_to_speech"];
+  const types = Array.from(
+    new Set([...knownTypes, ...items.map((g) => g.type)]),
+  );
 
-  const filtered = generations.filter((g) => {
-    if (typeFilter !== "all" && g.type !== typeFilter) return false;
-    if (statusFilter === "processing" && !["queued", "reserving_credits", "processing", "postprocessing"].includes(g.status)) return false;
-    if (statusFilter === "completed" && g.status !== "completed") return false;
-    if (statusFilter === "failed" && !["failed", "refunded"].includes(g.status)) return false;
-    if (query.trim()) {
-      const haystack = `${g.title ?? ""} ${TYPE_LABELS[g.type] ?? g.type} ${g.model_id}`.toLowerCase();
-      if (!haystack.includes(query.trim().toLowerCase())) return false;
+  async function applyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setFiltering(true);
+    setLoadError(null);
+    const nextFilters = {
+      query: query.trim() || undefined,
+      type: typeFilter === "all" ? undefined : typeFilter,
+      status: statusFilter,
+    };
+    try {
+      const page = await listGenerations(PAGE_SIZE, 0, nextFilters);
+      setItems(page.generations);
+      setHasMore(page.has_more);
+      setAppliedFilters(nextFilters);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Couldn’t apply filters. Try again.",
+      );
+    } finally {
+      actionLock.current = false;
+      setFiltering(false);
     }
-    return true;
-  });
+  }
+
+  async function loadMore() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setLoadingMore(true);
+    setLoadError(null);
+    try {
+      // Offset-paged, newest first. A generation created between pages can
+      // shift the offset, so results are de-duplicated by id before appending.
+      const next = await listGenerations(
+        PAGE_SIZE,
+        items.length,
+        appliedFilters,
+      );
+      setItems((current) => {
+        const seen = new Set(current.map((g) => g.id));
+        return [...current, ...next.generations.filter((g) => !seen.has(g.id))];
+      });
+      setHasMore(next.has_more);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Couldn\u2019t load more generations. Try again.",
+      );
+    } finally {
+      actionLock.current = false;
+      setLoadingMore(false);
+    }
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <form
+        onSubmit={(event) => void applyFilters(event)}
+        className="flex flex-col gap-2 sm:flex-row sm:items-center"
+      >
         <div className="relative flex-1">
-          <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+          <Search
+            aria-hidden="true"
+            className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+          />
           <Input
+            aria-label="Search generations"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by title, type, or model\u2026"
+            placeholder="Search by title, type, or model…"
+            maxLength={200}
             className="pl-9"
           />
         </div>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger
+            aria-label="Filter generations by type"
+            className="w-full sm:w-48"
+          >
             <SelectValue placeholder="All types" />
           </SelectTrigger>
           <SelectContent>
@@ -62,8 +147,14 @@ export function GenerationsLibrary({ generations }: { generations: GenerationRes
             ))}
           </SelectContent>
         </Select>
-        <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}>
-          <SelectTrigger className="w-full sm:w-40">
+        <Select
+          value={statusFilter}
+          onValueChange={(v) => setStatusFilter(v as typeof statusFilter)}
+        >
+          <SelectTrigger
+            aria-label="Filter generations by status"
+            className="w-full sm:w-40"
+          >
             <SelectValue placeholder="All statuses" />
           </SelectTrigger>
           <SelectContent>
@@ -73,32 +164,54 @@ export function GenerationsLibrary({ generations }: { generations: GenerationRes
             <SelectItem value="failed">Failed</SelectItem>
           </SelectContent>
         </Select>
-      </div>
+        <Button type="submit" disabled={filtering || loadingMore}>
+          {filtering ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            "Search"
+          )}
+        </Button>
+      </form>
 
-      {filtered.length === 0 ? (
+      {items.length === 0 ? (
         <div className="text-muted-foreground rounded-xl border py-16 text-center text-sm">
-          {generations.length === 0
+          {!appliedFilters.query &&
+          !appliedFilters.type &&
+          appliedFilters.status === "all"
             ? "Nothing here yet \u2014 start your first generation from Create."
             : "No generations match your filters."}
         </div>
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {filtered.map((g) => (
+          {items.map((g) => (
             <Link
               key={g.id}
               href={`/generations/${g.id}`}
-              className="group border-border bg-card overflow-hidden rounded-lg border transition-colors hover:border-foreground/30"
+              className="group border-border bg-card hover:border-foreground/30 overflow-hidden rounded-lg border transition-colors"
             >
               <div className="bg-muted relative aspect-square overflow-hidden">
                 {g.status === "completed" && g.thumbnail_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={g.thumbnail_url} alt="" className="size-full object-cover" />
-                ) : g.status === "completed" && g.output_url && !isVideoType(g.type) ? (
+                  <img
+                    src={g.thumbnail_url}
+                    alt=""
+                    className="size-full object-cover"
+                  />
+                ) : g.status === "completed" &&
+                  g.output_url &&
+                  !isVideoType(g.type) ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={g.output_url} alt="" className="size-full object-cover" />
+                  <img
+                    src={g.output_url}
+                    alt=""
+                    className="size-full object-cover"
+                  />
                 ) : (
                   <div className="flex size-full items-center justify-center">
-                    <GenerationStatusBadge status={g.status} />
+                    <GenerationStatusBadge
+                      status={g.status}
+                      errorCode={g.error_code}
+                    />
                   </div>
                 )}
                 {g.status === "completed" && isVideoType(g.type) && (
@@ -108,12 +221,18 @@ export function GenerationsLibrary({ generations }: { generations: GenerationRes
                 )}
               </div>
               <div className="space-y-1 p-2.5">
-                <p className="truncate text-sm font-medium">{g.title ?? TYPE_LABELS[g.type] ?? g.type}</p>
+                <p className="truncate text-sm font-medium">
+                  {g.title ?? TYPE_LABELS[g.type] ?? g.type}
+                </p>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground text-xs">{TYPE_LABELS[g.type] ?? g.type}</span>
+                  <span className="text-muted-foreground text-xs">
+                    {TYPE_LABELS[g.type] ?? g.type}
+                  </span>
                   {g.created_at && (
                     <span className="text-muted-foreground text-xs">
-                      {formatDistanceToNow(new Date(g.created_at), { addSuffix: true })}
+                      {formatDistanceToNow(new Date(g.created_at), {
+                        addSuffix: true,
+                      })}
                     </span>
                   )}
                 </div>
@@ -122,6 +241,47 @@ export function GenerationsLibrary({ generations }: { generations: GenerationRes
           ))}
         </div>
       )}
+
+      {hasMore || loadError ? (
+        <div
+          className="flex flex-col items-center gap-2 pt-2"
+          role="status"
+          aria-live="polite"
+        >
+          {loadError ? (
+            <p role="alert" className="text-destructive text-sm">
+              {loadError}
+            </p>
+          ) : null}
+          {hasMore ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+              aria-label="Load older generations"
+            >
+              {loadingMore ? (
+                <>
+                  <Loader2
+                    aria-hidden="true"
+                    className="size-4 animate-spin motion-reduce:animate-none"
+                  />
+                  Loading…
+                </>
+              ) : (
+                "Load more"
+              )}
+            </Button>
+          ) : null}
+          {!loadError && hasMore ? (
+            <p className="text-muted-foreground text-xs">
+              Showing {items.length} loaded generation
+              {items.length === 1 ? "" : "s"}.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

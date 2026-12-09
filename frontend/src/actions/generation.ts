@@ -16,15 +16,35 @@ export async function getPresignedUrl(
   fileName: string,
   fileType: string,
   purpose: string,
+  fileSizeBytes: number,
 ) {
   const uid = await userId();
-  return backendFetch<{ url: string; key: string }>(uid, "/uploads/presign", {
+  return backendFetch<{ url: string; key: string; upload_id: string }>(
+    uid,
+    "/uploads/presign",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        file_name: fileName,
+        content_type: fileType,
+        file_size_bytes: fileSizeBytes,
+        purpose,
+      }),
+    },
+  );
+}
+
+export async function completeUpload(uploadId: string) {
+  const uid = await userId();
+  return backendFetch<{
+    upload_id: string;
+    key: string;
+    status: string;
+    size_bytes: number;
+    content_type: string;
+  }>(uid, "/uploads/complete", {
     method: "POST",
-    body: JSON.stringify({
-      file_name: fileName,
-      content_type: fileType,
-      purpose,
-    }),
+    body: JSON.stringify({ upload_id: uploadId }),
   });
 }
 
@@ -50,6 +70,9 @@ export interface GenerationResult {
   thumbnail_url: string | null;
   error_code: string | null;
   error_message: string | null;
+  cancellation_status: string | null;
+  provider_cancel_status: string | null;
+  cancellation_under_review_at: string | null;
   created_at: string | null;
 }
 
@@ -67,11 +90,15 @@ export interface GenerateRequest {
   model?: string;
 }
 
-export async function photoToVideo(request: GenerateRequest) {
+export async function photoToVideo(
+  request: GenerateRequest,
+  idempotencyKey: string,
+) {
   const uid = await userId();
   if (!request.audioS3Key) {
     return backendFetch<GenerationResult>(uid, "/generations/image-to-video", {
       method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
       body: JSON.stringify({
         prompt:
           request.script ??
@@ -90,6 +117,7 @@ export async function photoToVideo(request: GenerateRequest) {
   }
   return backendFetch<GenerationResult>(uid, "/generations/avatar", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({
       image_s3_key: request.photoS3Key,
       audio_s3_key: request.audioS3Key,
@@ -99,29 +127,37 @@ export async function photoToVideo(request: GenerateRequest) {
   });
 }
 
-export async function textToImage(request: {
-  prompt: string;
-  model?: string;
-  quality_mode?: "low" | "medium" | "high";
-  aspect_ratio?: string;
-  num_images?: number;
-}) {
+export async function textToImage(
+  request: {
+    prompt: string;
+    model?: string;
+    quality_mode?: "low" | "medium" | "high";
+    aspect_ratio?: string;
+    num_images?: number;
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/text-to-image", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(request),
   });
 }
 
-export async function imageToImage(request: {
-  prompt: string;
-  input_s3_key: string;
-  model?: string;
-  quality_mode?: "low" | "medium" | "high";
-}) {
+export async function imageToImage(
+  request: {
+    prompt: string;
+    input_s3_key: string;
+    model?: string;
+    quality_mode?: "low" | "medium" | "high";
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/image-to-image", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(request),
   });
 }
@@ -183,33 +219,41 @@ export async function estimateGeneration(request: GenerationEstimateRequest) {
   });
 }
 
-export async function textToVideo(request: {
-  prompt: string;
-  model?: string;
-  quality_mode?: "low" | "medium" | "high";
-  duration_seconds?: number;
-  resolution?: "420p" | "720p";
-  aspect_ratio?: string;
-}) {
+export async function textToVideo(
+  request: {
+    prompt: string;
+    model?: string;
+    quality_mode?: "low" | "medium" | "high";
+    duration_seconds?: number;
+    resolution?: "420p" | "720p";
+    aspect_ratio?: string;
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/text-to-video", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(request),
   });
 }
 
-export async function imageToVideo(request: {
-  prompt: string;
-  input_s3_key: string;
-  model?: string;
-  quality_mode?: "low" | "medium" | "high";
-  duration_seconds?: number;
-  resolution?: "420p" | "720p";
-  aspect_ratio?: string;
-}) {
+export async function imageToVideo(
+  request: {
+    prompt: string;
+    input_s3_key: string;
+    model?: string;
+    quality_mode?: "low" | "medium" | "high";
+    duration_seconds?: number;
+    resolution?: "420p" | "720p";
+    aspect_ratio?: string;
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/image-to-video", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(request),
   });
 }
@@ -218,15 +262,19 @@ export async function imageToVideo(request: {
 // photoToVideo() above also reaches this endpoint as an implicit branch when
 // audio is present; this is the explicit, schema-accurate entry point for a
 // dedicated Avatar workflow page.
-export async function createAvatar(request: {
-  image_s3_key: string;
-  audio_s3_key: string;
-  duration_seconds?: number;
-  model?: string;
-}) {
+export async function createAvatar(
+  request: {
+    image_s3_key: string;
+    audio_s3_key: string;
+    duration_seconds?: number;
+    model?: string;
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/avatar", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify(request),
   });
 }
@@ -252,13 +300,31 @@ export async function cancelGeneration(id: string) {
   return result;
 }
 
-export async function listGenerations(limit = 50, offset = 0) {
+export async function listGenerations(
+  limit = 50,
+  offset = 0,
+  filters: {
+    query?: string;
+    type?: string;
+    status?: "all" | "processing" | "completed" | "failed";
+  } = {},
+) {
   const uid = await userId();
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (filters.query?.trim()) params.set("q", filters.query.trim());
+  if (filters.type) params.set("type", filters.type);
+  if (filters.status && filters.status !== "all")
+    params.set("status", filters.status);
   return backendFetch<{
     generations: GenerationResult[];
     limit: number;
     offset: number;
-  }>(uid, `/generations?limit=${limit}&offset=${offset}`, { method: "GET" });
+    /** True when at least one older generation exists beyond this page. */
+    has_more: boolean;
+  }>(uid, `/generations?${params.toString()}`, { method: "GET" });
 }
 
 export interface TranslateRequest {
@@ -269,10 +335,14 @@ export interface TranslateRequest {
   model?: string;
 }
 
-export async function translateVideo(request: TranslateRequest) {
+export async function translateVideo(
+  request: TranslateRequest,
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/video-translation", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({
       video_s3_key: request.sourceVideoS3Key,
       target_language: request.targetLanguage,
@@ -291,10 +361,14 @@ export interface ChangeVideoAudioRequest {
   model?: string;
 }
 
-export async function changeVideoAudio(request: ChangeVideoAudioRequest) {
+export async function changeVideoAudio(
+  request: ChangeVideoAudioRequest,
+  idempotencyKey: string,
+) {
   const uid = await userId();
   return backendFetch<GenerationResult>(uid, "/generations/audio-replace", {
     method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({
       video_s3_key: request.sourceVideoS3Key,
       audio_s3_key: request.newAudioS3Key,

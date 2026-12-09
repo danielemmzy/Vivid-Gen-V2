@@ -24,6 +24,10 @@ export interface UsageSummary {
   max_project_duration_seconds: number;
   credits_balance: number;
   credit_usd_value: number;
+  // The backend reports video seconds for analytics/support only; credits are
+  // the spend gate (see backend/app/services/entitlements.py).
+  analytics_only?: boolean;
+  note?: string;
 }
 
 export async function getUsageSummary() {

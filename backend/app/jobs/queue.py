@@ -93,6 +93,18 @@ async def enqueue_generation_finalize(generation_id: str) -> None:
     await _enqueue(pool, "finalize_generation", generation_id, expires=3600)
 
 
+async def enqueue_provider_cancellation(generation_id: str) -> None:
+    """Request provider cancellation with one stable ARQ identity per job."""
+    pool = await get_queue()
+    await _enqueue(
+        pool,
+        "cancel_generation_provider",
+        generation_id,
+        expires=3600,
+        job_id=f"cancel-generation:{generation_id}",
+    )
+
+
 async def enqueue_production_task(job_name: str, task_id: str) -> None:
     """gap-closure (0007): the DAG scheduler's actual dispatch mechanism
     — orchestration/scheduler.py::enqueue_task calls this with whichever
@@ -101,3 +113,35 @@ async def enqueue_production_task(job_name: str, task_id: str) -> None:
     trigger, removed this round along with jobs/media.py)."""
     pool = await get_queue()
     await _enqueue(pool, job_name, task_id, expires=settings.movie_assembly_max_seconds)
+
+
+async def enqueue_preview_render(render_job_id: str, *, attempt: int = 1) -> None:
+    """Hand a preview RenderJob to the worker pool (jobs/preview.py).
+
+    Each attempt has a deterministic queue identity. The approved single
+    transient retry reuses the same RenderJob and changes only the attempt ID.
+    """
+    pool = await get_queue()
+    await _enqueue(
+        pool,
+        "run_preview_render",
+        render_job_id,
+        expires=settings.movie_assembly_max_seconds,
+        job_id=f"preview:{render_job_id}" if attempt == 1 else f"preview:{render_job_id}:attempt:{attempt}",
+    )
+
+
+async def enqueue_planning_job(job_id: str) -> None:
+    """Hand a durable planning job to the worker pool.
+
+    `_job_id` is derived from the row id, so enqueueing the same job twice is
+    a no-op in ARQ rather than a second Director call.
+    """
+    pool = await get_queue()
+    await _enqueue(
+        pool,
+        "run_planning_job",
+        job_id,
+        expires=settings.planning_job_stale_seconds,
+        job_id=f"planning:{job_id}",
+    )

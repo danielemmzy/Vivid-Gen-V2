@@ -27,6 +27,7 @@ from app.monitoring.sentry import init_sentry
 from app.routers import (
     account,
     admin,
+    assets_library,
     brand_kits,
     credits,
     exports,
@@ -213,6 +214,7 @@ app.include_router(models.router, prefix=settings.api_prefix)
 app.include_router(webhooks.router, prefix=settings.api_prefix)
 app.include_router(media.router, prefix=settings.api_prefix)
 app.include_router(projects.router, prefix=settings.api_prefix)
+app.include_router(assets_library.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(workflows.router, prefix=settings.api_prefix)
 app.include_router(brand_kits.router, prefix=settings.api_prefix)

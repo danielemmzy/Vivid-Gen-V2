@@ -1,12 +1,21 @@
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { auth } from "~/lib/auth";
 import { listGenerations } from "~/actions/generation";
 import { GenerationsLibrary } from "~/components/generations-library";
+import { VerificationNotice } from "~/components/account/verification-notice";
+
+const PAGE_SIZE = 50;
 
 export default async function GenerationsPage() {
-  // Backend only supports limit/offset pagination on GET /generations — no
-  // server-side type/status filter or search (see
-  // VIVID_GEN_FRONTEND_PROGRESS.md "Backend gaps"). We fetch a page and
-  // filter client-side rather than pretending the server can do it.
-  const { generations } = await listGenerations(100, 0);
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/auth/sign-in");
+
+  // GET /generations is gated by require_verified_email on the backend. Show the
+  // verification path instead of letting the 403 crash the page.
+  const page = session.user.emailVerified
+    ? await listGenerations(PAGE_SIZE, 0)
+    : { generations: [], has_more: false };
 
   return (
     <div className="mx-auto max-w-5xl p-6">
@@ -16,7 +25,15 @@ export default async function GenerationsPage() {
           Everything you&apos;ve created, across every workflow.
         </p>
       </div>
-      <GenerationsLibrary generations={generations} />
+      {!session.user.emailVerified ? (
+        <div className="mb-6">
+          <VerificationNotice context="start generations and see their results" />
+        </div>
+      ) : null}
+      <GenerationsLibrary
+        generations={page.generations}
+        initialHasMore={page.has_more}
+      />
     </div>
   );
 }

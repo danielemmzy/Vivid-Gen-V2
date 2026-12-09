@@ -3,6 +3,7 @@ idempotency+audit -> map payload -> update generation state -> enqueue the
 finalize job -> return fast. Kept out of app/routers/ entirely per the
 architecture plan ("separate webhook routing from webhook business
 logic") — the router just calls `handle_fal_webhook`."""
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,6 +58,41 @@ async def handle_fal_webhook(session: AsyncSession, payload: dict) -> dict:
         await session.commit()
         return {"ok": True, "idempotent": True}
 
+    # Better Auth owns account lifecycle. If the auth row is gone, consume the
+    # event for audit/reconciliation but never publish a new accessible output.
+    from sqlalchemy import text
+    owner_exists = await session.execute(
+        text('SELECT 1 FROM auth."user" WHERE id = :user_id'), {"user_id": row.user_id}
+    )
+    if owner_exists.scalar_one_or_none() is None:
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "reconciliation": {
+                **((row.metadata_json or {}).get("reconciliation") or {}),
+                "status": "required",
+                "reason": "account_deleted_before_callback",
+            },
+        }
+        row.error_code = "ACCOUNT_DELETED_CALLBACK_IGNORED"
+        event_row.processed = True
+        await session.commit()
+        return {"ok": True, "ignored": True}
+
+    # Only an explicit provider cancellation outcome may release the
+    # reservation. A user request, timeout, or generic error is not enough.
+    payload_status = str(payload.get("status") or "").upper()
+    payload_data = payload.get("payload") or {}
+    provider_cancelled = payload_status in {"CANCELLED", "CANCELED"} or (
+        isinstance(payload_data, dict) and payload_data.get("cancelled") is True
+    )
+    if provider_cancelled:
+        settled = await GenerationService(session).confirm_provider_cancellation(
+            row.id, reason="Provider confirmed cancellation"
+        )
+        event_row.processed = True
+        await session.commit()
+        return {"ok": True, "cancelled": True} if settled else {"ok": True, "idempotent": True}
+
     if payload.get("status") == "ERROR":
         # gap-closure: previously this always refunded immediately,
         # regardless of whether the failure was transient (worth retrying
@@ -90,8 +126,25 @@ async def handle_fal_webhook(session: AsyncSession, payload: dict) -> dict:
         webhook_failed_total.labels(provider="fal", reason="unrecognized_payload").inc()
         return {"ok": False, "error": "unrecognized_payload"}
 
+    metadata = {
+        **(row.metadata_json or {}),
+        "provider_output_url": output["url"],
+        "provider_content_type": output.get("content_type"),
+    }
+    # T06: a completion is authoritative even after a user asked to cancel —
+    # the provider did the work and the normal charge path settles it. Record
+    # the request as superseded instead of silently dropping it (or refunding
+    # a job that actually ran).
+    if GenerationStatus(row.status) == GenerationStatus.CANCELLATION_REQUESTED:
+        cancellation = (row.metadata_json or {}).get("cancellation")
+        if isinstance(cancellation, dict):
+            metadata["cancellation"] = {
+                **cancellation,
+                "status": "superseded_by_completion",
+                "superseded_at": datetime.now(UTC).isoformat(),
+            }
     row.status = GenerationStatus.POSTPROCESSING
-    row.metadata_json = {**(row.metadata_json or {}), "provider_output_url": output["url"], "provider_content_type": output.get("content_type")}
+    row.metadata_json = metadata
     event_row.processed = True
     await session.commit()
     generation_id = row.id

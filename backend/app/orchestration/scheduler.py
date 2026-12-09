@@ -105,6 +105,10 @@ async def enqueue_task(session: AsyncSession, task: ProductionTask) -> None:
     status != READY and no-ops instead of double-executing."""
     from app.jobs.queue import enqueue_production_task
 
+    # READY -> RUNNING must be an atomic check-and-set. Two starters can both
+    # have read the same task as READY; the second refresh below blocks on the
+    # row lock, then re-reads RUNNING and skips instead of dispatching twice.
+    await session.refresh(task, with_for_update=True)
     if task.status != ProductionTaskStatus.READY:
         logger.warning("enqueue_task_skipped_not_ready", task_id=task.id, status=task.status)
         return
@@ -290,6 +294,11 @@ async def _maybe_finalize_production(session: AsyncSession, production_id: str |
         if project and non_render_failures:
             project.status = "failed"
             project.error_message = (error or "Production task failed")[:2000]
+        # Freeze a user-visible settlement record in the same transaction as
+        # terminal production status. The service only offers a full refund
+        # until a versioned per-scene price catalog exists.
+        from app.services.production.settlement_service import open_partial_settlement_case
+        await open_partial_settlement_case(session, production_id=production_id)
     await session.commit()
 
     # Budget reconciliation on failure: refund whatever was reserved but

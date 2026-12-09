@@ -18,7 +18,9 @@ import {
   SelectValue,
 } from "../ui/select";
 import VideoDropzone from "../video-dropzone";
-import { getPresignedUrl, translateVideo } from "~/actions/generation";
+import { translateVideo } from "~/actions/generation";
+import { beginIdempotentAction, completeIdempotentAction } from "~/lib/idempotency-key";
+import { uploadDirectFileOnce } from "~/hooks/use-direct-upload";
 
 const languages = [
   { value: "english", label: "🇺🇸 English" },
@@ -65,22 +67,16 @@ export function VideoTranslationModal({
     setLoading(true);
 
     try {
-      const { url, key } = await getPresignedUrl(
-        videoFile.name,
-        videoFile.type,
-        "videoTranslationSource",
-      );
+      const key = await uploadDirectFileOnce(videoFile, "videoTranslationSource");
 
-      await fetch(url, {
-        method: "PUT",
-        headers: { "Content-Type": videoFile.type },
-        body: videoFile,
-      });
-
-      await translateVideo({
+      const request = {
         sourceVideoS3Key: key,
         targetLanguage: targetLanguage,
-      });
+      };
+      const scope = "generation:video-translation-modal";
+      const idempotencyKey = await beginIdempotentAction(scope, request);
+      await translateVideo(request, idempotencyKey);
+      completeIdempotentAction(scope, idempotencyKey);
 
       toast.success(
         "Translation job queued! You will be notified upon completion.",

@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a aria-current="page" class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg transition-all bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full pb-space-xl">
+<!-- Page Header & Context -->
+<section class="flex flex-col gap-space-md py-space-lg">
+<div class="flex flex-wrap items-center justify-between gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline">
+<span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span>
+<span>/</span>
+<span class="hover:text-on-surface transition-colors cursor-pointer">Settings</span>
+<span>/</span>
+<span class="text-primary font-medium">Brand Kits &amp; Workspace</span>
+</div>
+<div class="flex items-baseline gap-space-md mt-space-xs">
+<h1 class="font-headline-lg text-headline-lg font-semibold tracking-tight text-on-surface">Studio Settings</h1>
+<span class="font-label-mono text-label-mono px-space-sm py-0.5 rounded bg-surface-container-high text-on-surface-variant">SPEC V2.4.8</span>
+</div>
+<p class="font-body-md text-body-md text-outline max-w-2xl">
+          Manage your neural studio preferences, custom identity kits, API integrations, compute pipelines, and default generation parameters.
+        </p>
+</div>
+<!-- Quick Action Utilities -->
+<div class="flex items-center gap-space-sm">
+<button class="h-9 px-space-md rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-body-sm font-medium transition-all flex items-center gap-space-xs shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-outline">file_download</span>
+<span>Export Config</span>
+</button>
+<button class="h-9 px-space-md rounded bg-primary-container text-on-primary-container font-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span>Create Brand Kit</span>
+</button>
+</div>
+</div>
+<!-- Navigation Tabs Bar -->
+<div class="flex items-center justify-between mt-space-md p-1 bg-surface-container-lowest rounded-lg">
+<nav class="flex items-center gap-1 overflow-x-auto">
+<a class="flex items-center gap-space-xs px-space-md py-space-sm rounded bg-surface-container text-on-surface font-headline-sm text-body-sm font-medium transition-all shadow-sm" href="#brand-kits">
+<span class="material-symbols-outlined text-[16px] text-primary">palette</span>
+<span>Brand Kits</span>
+<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-label-mono bg-primary-container/20 text-primary font-medium">3 KITS</span>
+</a>
+<a class="flex items-center gap-space-xs px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container/50 font-body-sm transition-all" href="#workspace">
+<span class="material-symbols-outlined text-[16px]">tune</span>
+<span>Workspace &amp; Defaults</span>
+</a>
+<a class="flex items-center gap-space-xs px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container/50 font-body-sm transition-all" href="#api">
+<span class="material-symbols-outlined text-[16px]">webhook</span>
+<span>API &amp; Webhooks</span>
+</a>
+<a class="flex items-center gap-space-xs px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container/50 font-body-sm transition-all" href="#team">
+<span class="material-symbols-outlined text-[16px]">group</span>
+<span>Team &amp; Access</span>
+</a>
+<a class="flex items-center gap-space-xs px-space-md py-space-sm rounded text-outline hover:text-on-surface hover:bg-surface-container/50 font-body-sm transition-all" href="#storage">
+<span class="material-symbols-outlined text-[16px]">shield</span>
+<span>Storage &amp; Security</span>
+</a>
+</nav>
+<div class="hidden lg:flex items-center gap-space-sm pr-space-sm font-label-mono text-label-mono text-outline">
+<span class="w-2 h-2 rounded-full bg-tertiary animate-pulse"></span>
+<span>WORKSPACE: PRODUCTION_01</span>
+</div>
+</div>
+</section>
+<!-- Filter & Sub-Action Bar -->
+<section class="flex flex-wrap items-center justify-between gap-space-md py-space-sm mb-space-md">
+<div class="flex items-center gap-space-sm flex-1 max-w-md">
+<div class="relative w-full">
+<span class="material-symbols-outlined absolute left-space-sm top-1/2 -translate-y-1/2 text-outline text-[16px]">search</span>
+<input class="w-full h-9 pl-8 pr-space-md rounded bg-surface-container-lowest text-on-surface placeholder:text-outline font-body-sm focus:outline-none focus:bg-surface-container-low transition-all" placeholder="Filter brand identities, audio watermarks, or color tokens..." type="text"/>
+</div>
+<button class="h-9 px-space-sm rounded bg-surface-container-high text-on-surface hover:bg-surface-bright flex items-center justify-center transition-all" title="Filter attributes">
+<span class="material-symbols-outlined text-[16px]">filter_list</span>
+</button>
+</div>
+<div class="flex items-center gap-space-sm text-outline font-label-mono text-label-mono">
+<span>SORT BY:</span>
+<button class="text-on-surface font-medium hover:text-primary transition-colors flex items-center gap-0.5">
+        RECENTLY APPLIED
+        <span class="material-symbols-outlined text-[14px]">expand_more</span>
+</button>
+</div>
+</section>
+<!-- Brand Kits Grid -->
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-space-md mb-space-xl">
+<!-- CARD 1: Cyberpunk Noir (Default) -->
+<div class="group relative flex flex-col justify-between p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all shadow-md">
+<div class="flex flex-col gap-space-md">
+<!-- Header & Badges -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="px-space-xs py-0.5 rounded bg-primary-container text-on-primary-container font-label-mono text-[10px] font-semibold tracking-wider flex items-center gap-1 shadow-sm">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+              ACTIVE DEFAULT
+            </span>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded hover:bg-surface-container-high text-outline hover:text-on-surface flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+</div>
+</div>
+<h2 class="font-headline-sm text-headline-sm font-semibold text-on-surface mt-1">Cyberpunk Noir Production</h2>
+<div class="flex flex-wrap gap-1 mt-0.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">4K CINEMATIC</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">3 WATERMARKS</span>
+</div>
+</div>
+<!-- Color Swatches Bar -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-[10px] text-outline uppercase tracking-wider">Palette Harmonics</span>
+<div class="grid grid-cols-4 gap-1.5 p-1 rounded-lg bg-surface-container-lowest">
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#f43f5e] transition-transform group-hover/c:scale-95 shadow-inner" title="Neon Crimson #f43f5e"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#f43f5e</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#06b6d4] transition-transform group-hover/c:scale-95 shadow-inner" title="Cyan Glow #06b6d4"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#06b6d4</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#0e0e10] border border-outline-variant/30 transition-transform group-hover/c:scale-95 shadow-inner" title="Obsidian #0e0e10"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#0e0e10</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#eab308] transition-transform group-hover/c:scale-95 shadow-inner" title="Gold Accent #eab308"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#eab308</span>
+</div>
+</div>
+</div>
+<!-- Typography & Voice Spec -->
+<div class="space-y-space-xs p-space-sm rounded-lg bg-surface-container-lowest font-body-sm">
+<div class="flex items-center justify-between text-outline">
+<span class="font-label-mono text-[10px]">TYPOGRAPHY</span>
+<span class="text-on-surface font-medium truncate max-w-[150px]">Geist + Bricolage</span>
+</div>
+<div class="flex items-center justify-between text-outline">
+<span class="font-label-mono text-[10px]">VOICE LORA</span>
+<span class="text-on-surface-variant font-label-mono text-[10px] flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+              Aura Synth (98%)
+            </span>
+</div>
+</div>
+<!-- Audio Waveform Telemetry -->
+<div class="flex flex-col gap-1.5 p-space-sm rounded-lg bg-surface-container-lowest">
+<div class="flex items-center justify-between font-label-mono text-[10px]">
+<span class="text-outline uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-primary">graphic_eq</span>
+              Sound Bed
+            </span>
+<span class="text-on-surface truncate">Cyber-Drone 48kHz</span>
+</div>
+<!-- Sparkline Waveform (Inline SVG) -->
+<svg class="w-full h-8 text-primary/70" fill="none" viewbox="0 0 200 32">
+<path d="M0 16 L10 16 L15 6 L20 26 L25 10 L30 22 L35 14 L40 18 L50 16 L60 8 L65 24 L70 12 L75 20 L80 15 L90 16 L100 4 L105 28 L110 8 L115 22 L120 16 L130 16 L140 10 L145 22 L150 14 L160 16 L175 16 L180 8 L185 24 L190 16 L200 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path>
+</svg>
+<div class="flex items-center justify-between font-label-mono text-[9px] text-outline">
+<span>BUMP: Glitch (0:03)</span>
+<span>OUTRO: Fade-Black (0:02)</span>
+</div>
+</div>
+</div>
+<!-- Actions Footer -->
+<div class="flex items-center gap-space-xs mt-space-md pt-space-sm border-t border-surface-container-high/40">
+<button class="flex-1 h-8 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-body-sm font-medium transition-all flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[14px]">edit</span>
+<span>Edit</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-bright text-outline hover:text-on-surface transition-all flex items-center justify-center" title="Duplicate Kit">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+</button>
+<button class="h-8 px-space-sm rounded bg-surface-container-high hover:bg-surface-bright text-outline hover:text-on-surface transition-all flex items-center justify-center" title="Asset Previews">
+<span class="material-symbols-outlined text-[14px]">visibility</span>
+</button>
+</div>
+</div>
+<!-- CARD 2: Commercial Product Reel -->
+<div class="group relative flex flex-col justify-between p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all shadow-md">
+<div class="flex flex-col gap-space-md">
+<!-- Header & Badges -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px] font-semibold tracking-wider">
+              STANDBY
+            </span>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded hover:bg-surface-container-high text-outline hover:text-on-surface flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+</div>
+</div>
+<h2 class="font-headline-sm text-headline-sm font-semibold text-on-surface mt-1">Commercial Product Reel</h2>
+<div class="flex flex-wrap gap-1 mt-0.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">9:16 VERTICAL</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">E-COMMERCE READY</span>
+</div>
+</div>
+<!-- Color Swatches Bar -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-[10px] text-outline uppercase tracking-wider">Palette Harmonics</span>
+<div class="grid grid-cols-4 gap-1.5 p-1 rounded-lg bg-surface-container-lowest">
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#111113] border border-outline-variant/30 transition-transform group-hover/c:scale-95 shadow-inner" title="Obsidian #111113"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#111113</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#fbfbf8] transition-transform group-hover/c:scale-95 shadow-inner" title="Warm Cream #fbfbf8"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#fbfbf8</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#e63946] transition-transform group-hover/c:scale-95 shadow-inner" title="Vivid Coral #e63946"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#e63946</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#94a3b8] transition-transform group-hover/c:scale-95 shadow-inner" title="Slate Silver #94a3b8"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#94a3b8</span>
+</div>
+</div>
+</div>
+<!-- Watermark / Positioning Spec -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Overlay Watermark</span>
+<span class="font-label-mono text-[10px] text-primary">BOTTOM RIGHT (15%)</span>
+</div>
+<!-- Watermark Visual Canvas Mockup -->
+<div class="w-full h-16 rounded bg-surface-container-high relative flex items-center justify-center overflow-hidden">
+<span class="font-label-mono text-[9px] text-outline/40">1080 x 1920 CANVAS SAFE ZONE</span>
+<div class="absolute bottom-1.5 right-2 px-1 py-0.5 rounded bg-surface/80 flex items-center gap-1">
+<span class="material-symbols-outlined text-[10px] text-primary">token</span>
+<span class="font-label-mono text-[8px] text-on-surface">BRAND_ICON.SVG</span>
+</div>
+</div>
+</div>
+<!-- Subtitles Preset -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest font-body-sm flex flex-col gap-1">
+<span class="font-label-mono text-[10px] text-outline uppercase">Dynamic Caption Preset</span>
+<span class="text-on-surface text-[12px] truncate">Subrip Sans · <span class="text-[#eab308] font-medium">Yellow Highlight</span></span>
+</div>
+</div>
+<!-- Actions Footer -->
+<div class="flex items-center gap-space-xs mt-space-md pt-space-sm border-t border-surface-container-high/40">
+<button class="flex-1 h-8 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-body-sm font-medium transition-all flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[14px]">edit</span>
+<span>Edit</span>
+</button>
+<button class="h-8 px-space-md rounded bg-surface-container hover:bg-primary-container hover:text-on-primary-container text-on-surface font-body-sm font-medium transition-all flex items-center justify-center">
+<span>Make Active</span>
+</button>
+</div>
+</div>
+<!-- CARD 3: Documentary Nature & Science -->
+<div class="group relative flex flex-col justify-between p-space-md rounded-xl bg-surface-container-low hover:bg-surface-container transition-all shadow-md">
+<div class="flex flex-col gap-space-md">
+<!-- Header & Badges -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="px-space-xs py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px] font-semibold tracking-wider">
+              STANDBY
+            </span>
+<div class="flex items-center gap-1">
+<button class="w-7 h-7 rounded hover:bg-surface-container-high text-outline hover:text-on-surface flex items-center justify-center transition-colors">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+</div>
+</div>
+<h2 class="font-headline-sm text-headline-sm font-semibold text-on-surface mt-1">Nature &amp; Science Doc</h2>
+<div class="flex flex-wrap gap-1 mt-0.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">REC.709 / ACEScg</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-high text-outline font-label-mono text-[10px]">CINEMA GRADE</span>
+</div>
+</div>
+<!-- Color Swatches Bar -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-[10px] text-outline uppercase tracking-wider">Palette Harmonics</span>
+<div class="grid grid-cols-4 gap-1.5 p-1 rounded-lg bg-surface-container-lowest">
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#14281d] transition-transform group-hover/c:scale-95 shadow-inner" title="Deep Forest #14281d"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#14281d</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#b45309] transition-transform group-hover/c:scale-95 shadow-inner" title="Earth Ochre #b45309"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#b45309</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#78716c] transition-transform group-hover/c:scale-95 shadow-inner" title="Muted Stone #78716c"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#78716c</span>
+</div>
+<div class="group/c relative flex flex-col items-center gap-1">
+<div class="w-full h-8 rounded bg-[#e2e8f0] transition-transform group-hover/c:scale-95 shadow-inner" title="Mist #e2e8f0"></div>
+<span class="font-label-mono text-[9px] text-outline font-medium">#e2e8f0</span>
+</div>
+</div>
+</div>
+<!-- Audio Bed & Calibration -->
+<div class="flex flex-col gap-1.5 p-space-sm rounded-lg bg-surface-container-lowest">
+<div class="flex items-center justify-between font-label-mono text-[10px]">
+<span class="text-outline uppercase flex items-center gap-1">
+<span class="material-symbols-outlined text-[13px] text-tertiary">music_note</span>
+              Atmosphere Bed
+            </span>
+<span class="text-on-surface">Organic Cello</span>
+</div>
+<!-- Sparkline Waveform (Inline SVG) -->
+<svg class="w-full h-8 text-tertiary/70" fill="none" viewbox="0 0 200 32">
+<path d="M0 16 L20 16 L30 12 L40 20 L50 14 L60 18 L70 16 L80 10 L90 22 L100 12 L110 20 L120 16 L130 14 L140 18 L150 16 L160 12 L170 20 L180 16 L200 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"></path>
+</svg>
+<div class="flex items-center justify-between font-label-mono text-[9px] text-outline">
+<span>SUB-BASS: -4.2dB</span>
+<span>COLOR CURVE: ARRI-LOG</span>
+</div>
+</div>
+<!-- Color Profile Token -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest font-body-sm flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">LENS PROFILE</span>
+<span class="text-on-surface font-label-mono text-[11px]">Cooke Anamorphic /i</span>
+</div>
+</div>
+<!-- Actions Footer -->
+<div class="flex items-center gap-space-xs mt-space-md pt-space-sm border-t border-surface-container-high/40">
+<button class="flex-1 h-8 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-body-sm font-medium transition-all flex items-center justify-center gap-1">
+<span class="material-symbols-outlined text-[14px]">edit</span>
+<span>Edit</span>
+</button>
+<button class="h-8 px-space-md rounded bg-surface-container hover:bg-primary-container hover:text-on-primary-container text-on-surface font-body-sm font-medium transition-all flex items-center justify-center">
+<span>Make Active</span>
+</button>
+</div>
+</div>
+<!-- CARD 4: Quick Create Trigger / Dashed Container -->
+<div class="flex flex-col justify-between p-space-md rounded-xl bg-surface-container-lowest/60 hover:bg-surface-container-low transition-all border border-dashed border-outline-variant/40 hover:border-primary/50 group cursor-pointer">
+<div class="flex flex-col items-center justify-center text-center my-auto py-space-lg">
+<div class="w-12 h-12 rounded-full bg-surface-container-high flex items-center justify-center text-outline group-hover:text-primary group-hover:scale-110 transition-all shadow-md">
+<span class="material-symbols-outlined text-[24px]">add_circle</span>
+</div>
+<h3 class="font-headline-sm text-headline-sm font-medium text-on-surface mt-space-sm">New Brand Identity</h3>
+<p class="font-body-sm text-body-sm text-outline mt-1 max-w-[200px]">
+          Synthesize custom palettes, watermark positioning, subtitle rules, and intro cues.
+        </p>
+</div>
+<!-- Preset Starters -->
+<div class="flex flex-col gap-1.5 pt-space-sm border-t border-surface-container-high/40 font-label-mono text-[11px]">
+<span class="text-outline uppercase text-[10px]">Start with preset:</span>
+<div class="grid grid-cols-2 gap-1.5">
+<button class="px-space-xs py-1.5 rounded bg-surface-container text-left text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors truncate">
+            + Social Shorts
+          </button>
+<button class="px-space-xs py-1.5 rounded bg-surface-container text-left text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors truncate">
+            + Music Video
+          </button>
+</div>
+</div>
+</div>
+</section>
+<!-- LOWER SECTION: Global Studio Defaults & Generation Preferences -->
+<section class="flex flex-col gap-space-md mt-space-md">
+<div class="flex items-center justify-between pb-space-xs border-b border-surface-container-high">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-primary text-[20px]">tune</span>
+<h2 class="font-headline-md text-headline-md font-semibold text-on-surface">Global Generation &amp; Runtime Architecture</h2>
+</div>
+<span class="font-label-mono text-label-mono text-outline">APPLIES TO PROJECT: SCI-FI SHORT EP1</span>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-space-lg">
+<!-- LEFT COLUMN: Default Render Engines & Formats -->
+<div class="flex flex-col gap-space-md p-space-lg rounded-xl bg-surface-container-low shadow-md">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface">Render Engines &amp; Master Formats</h3>
+<p class="font-body-sm text-body-sm text-outline">Set factory fallback generation targets and frame timing.</p>
+</div>
+<span class="material-symbols-outlined text-outline">video_settings</span>
+</div>
+<!-- Setting 1: Default Model -->
+<div class="flex flex-col gap-1.5 pt-space-xs">
+<label class="font-label-mono text-label-mono uppercase text-outline flex items-center justify-between">
+<span>Primary Neural Engine</span>
+<span class="text-tertiary font-label-mono">GPU POOL READY</span>
+</label>
+<div class="relative">
+<select class="w-full h-10 px-space-md rounded bg-surface-container-lowest text-on-surface font-body-sm appearance-none focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer transition-all">
+<option selected="">Wan 2.1 Cine (Ultra) — 14B Native Anamorphic</option>
+<option>Flux Pro — High-Fidelity Photorealism V1.2</option>
+<option>SDXL Turbo Hyper-Latent (Low Latency Drafts)</option>
+<option>CogVideoX 5B Studio Master</option>
+</select>
+<span class="material-symbols-outlined absolute right-space-sm top-1/2 -translate-y-1/2 text-outline pointer-events-none text-[18px]">unfold_more</span>
+</div>
+</div>
+<!-- Setting 2: Resolution & Ratio Grid -->
+<div class="grid grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-1.5">
+<label class="font-label-mono text-label-mono uppercase text-outline">Default Canvas Resolution</label>
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-lowest">
+<span class="font-body-sm text-on-surface font-medium">4K UHD (3840x2160)</span>
+<!-- Toggle pill -->
+<div class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end cursor-pointer shadow-sm">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest shadow"></div>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="font-label-mono text-label-mono uppercase text-outline">Aspect Ratio Frame</label>
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-lowest">
+<span class="font-body-sm text-on-surface font-medium">2.39:1 Anamorphic</span>
+<span class="material-symbols-outlined text-primary text-[18px]">aspect_ratio</span>
+</div>
+</div>
+</div>
+<!-- Setting 3: Frame Rate & Sampling Steps -->
+<div class="grid grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-1.5">
+<label class="font-label-mono text-label-mono uppercase text-outline">Frame Cadence</label>
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-lowest">
+<span class="font-body-sm text-on-surface font-medium">24.000 fps (SMPTE)</span>
+<span class="font-label-mono text-[10px] text-outline">CINEMATIC</span>
+</div>
+</div>
+<div class="flex flex-col gap-1.5">
+<label class="font-label-mono text-label-mono uppercase text-outline">Diffusion Sampling Steps</label>
+<div class="flex items-center justify-between p-2 rounded bg-surface-container-lowest">
+<span class="font-body-sm text-on-surface font-medium">50 Euler-Ancestral</span>
+<span class="font-label-mono text-[10px] text-tertiary">HI-Q</span>
+</div>
+</div>
+</div>
+<!-- Quality Control Toggle Row -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-lowest mt-space-xs">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-outline text-[18px]">hdr_auto</span>
+<div class="flex flex-col">
+<span class="font-body-sm text-on-surface font-medium">DeepColor Rec.2020 HDR Export</span>
+<span class="font-label-mono text-[10px] text-outline">Generates 10-bit ProRes master sequences</span>
+</div>
+</div>
+<div class="w-10 h-5 rounded-full bg-primary-container p-0.5 flex items-center justify-end cursor-pointer shadow-sm">
+<div class="w-4 h-4 rounded-full bg-surface-container-lowest shadow"></div>
+</div>
+</div>
+</div>
+<!-- RIGHT COLUMN: API Integrations & Storage Lifecycle -->
+<div class="flex flex-col gap-space-md p-space-lg rounded-xl bg-surface-container-low shadow-md">
+<div class="flex items-center justify-between">
+<div class="flex flex-col">
+<h3 class="font-headline-sm text-headline-sm font-semibold text-on-surface">Cluster Telemetry &amp; Storage</h3>
+<p class="font-body-sm text-body-sm text-outline">Live cloud compute orchestration and encrypted presigned assets.</p>
+</div>
+<span class="material-symbols-outlined text-outline">cloud_sync</span>
+</div>
+<!-- Infrastructure Nodes Status -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Fal AI Dispatcher</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping"></span>
+                ONLINE
+              </span>
+</div>
+<span class="font-body-sm font-medium text-on-surface">142ms Latency</span>
+<span class="font-label-mono text-[9px] text-outline">FastAPI Orchestrated v3</span>
+</div>
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-1">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Modal Worker Wan</span>
+<span class="flex items-center gap-1 font-label-mono text-[10px] text-tertiary">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>
+                ACTIVE
+              </span>
+</div>
+<span class="font-body-sm font-medium text-on-surface">Pool: 8x H100 SXM</span>
+<span class="font-label-mono text-[9px] text-outline">Warm standby (Cold: 4.2s)</span>
+</div>
+</div>
+<!-- S3 Prefix Path Config -->
+<div class="flex flex-col gap-1">
+<label class="font-label-mono text-label-mono uppercase text-outline flex items-center justify-between">
+<span>S3 Media Target &amp; Presigned Bucket</span>
+<span class="text-outline font-label-mono text-[10px]">TTL: 3600s</span>
+</label>
+<div class="flex items-center gap-space-xs p-2 rounded bg-surface-container-lowest">
+<span class="material-symbols-outlined text-outline text-[16px]">folder_special</span>
+<span class="font-label-mono text-body-sm text-on-surface truncate flex-1 select-all">s3://vividgen-prod-media/usr-creator-pro/scifi-ep1/</span>
+<button class="text-outline hover:text-primary transition-colors p-1" title="Test Bucket Permission">
+<span class="material-symbols-outlined text-[16px]">network_check</span>
+</button>
+</div>
+</div>
+<!-- API Secrets & Masked Input -->
+<div class="flex flex-col gap-1">
+<label class="font-label-mono text-label-mono uppercase text-outline">Studio Webhook Secret &amp; Auth Header</label>
+<div class="flex items-center gap-space-xs p-1.5 rounded bg-surface-container-lowest">
+<span class="material-symbols-outlined text-outline text-[16px] pl-1">key</span>
+<input class="bg-transparent font-label-mono text-body-sm text-on-surface flex-1 px-1 focus:outline-none" readonly="" type="password" value="vvg_live_sec_89df2019aa14bc889e02c1149e"/>
+<button class="px-space-sm py-1 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-mono text-[11px] transition-all flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span>Copy</span>
+</button>
+<button class="px-space-sm py-1 rounded bg-surface-container-high hover:bg-surface-bright text-outline hover:text-error font-label-mono text-[11px] transition-all flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">sync</span>
+<span>Rotate</span>
+</button>
+</div>
+</div>
+<!-- JSON Export Link -->
+<div class="flex items-center justify-between pt-space-xs font-label-mono text-label-mono">
+<span class="text-outline">COMPLIANCE / DATA RIGHTS:</span>
+<a class="text-primary hover:underline flex items-center gap-1" href="/api/account/export">
+<span>/api/account/export (JSON)</span>
+<span class="material-symbols-outlined text-[12px]">open_in_new</span>
+</a>
+</div>
+</div>
+</div>
+</section>
+</div></main></div></body></html>

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Space+Mono:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#131315;}body{overscroll-behavior-y:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-container": "#ad0224", "on-surface": "#e5e1e4", "surface-container-high": "#2a2a2c", "on-tertiary-fixed-variant": "#005233", "secondary": "#ffb3b1", "on-primary": "#67001b", "on-secondary": "#680011", "on-secondary-container": "#ffb8b5", "on-primary-container": "#5b0017", "primary": "#ffb2b7", "surface-container-low": "#1b1b1d", "background": "#131315", "surface-container": "#201f21", "primary-fixed-dim": "#ffb2b7", "surface-bright": "#39393b", "on-secondary-fixed-variant": "#92001c", "inverse-on-surface": "#303032", "on-primary-fixed": "#40000d", "on-error-container": "#ffdad6", "surface-variant": "#353437", "surface-container-lowest": "#0e0e10", "outline": "#aa888a", "on-background": "#e5e1e4", "tertiary-container": "#1fa46d", "surface-dim": "#131315", "on-surface-variant": "#e3bdbf", "surface-container-highest": "#353437", "secondary-fixed": "#ffdad8", "on-tertiary-fixed": "#002112", "on-secondary-fixed": "#410007", "secondary-fixed-dim": "#ffb3b1", "on-error": "#690005", "surface": "#131315", "error": "#ffb4ab", "tertiary-fixed": "#82f9ba", "on-primary-fixed-variant": "#92002a", "tertiary": "#64dca0", "inverse-surface": "#e5e1e4", "primary-container": "#ff516a", "on-tertiary": "#003822", "primary-fixed": "#ffdadb", "outline-variant": "#5b4041", "surface-tint": "#ffb2b7", "on-tertiary-container": "#00311d", "tertiary-fixed-dim": "#64dca0", "error-container": "#93000a", "inverse-primary": "#bc0b3b" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-sm": "0.5rem", "margin-desktop": "2rem", "space-xs": "0.25rem", "margin": "1rem", "space-lg": "1.25rem", "gutter": "1rem", "space-md": "0.75rem", "space-xl": "2rem", "gutter-desktop": "1.5rem" }, "fontFamily": { "headline-lg-mobile": ["Geist"], "headline-sm": ["Geist"], "display-hero": ["Geist"], "label-mono-bold": ["Space Mono"], "display-hero-mobile": ["Geist"], "body-md": ["Geist"], "body-lg": ["Geist"], "headline-md": ["Geist"], "label-mono": ["Space Mono"], "headline-lg": ["Geist"], "body-sm": ["Geist"] }, "fontSize": { "headline-lg-mobile": ["24px", {"lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500"}], "headline-sm": ["16px", {"lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500"}], "display-hero": ["48px", {"lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600"}], "label-mono-bold": ["11px", {"lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700"}], "display-hero-mobile": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600"}], "body-md": ["13px", {"lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400"}], "body-lg": ["15px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400"}], "headline-md": ["20px", {"lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500"}], "label-mono": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400"}], "headline-lg": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400"}] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary"><header class="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl pt-safe"><div class="h-14 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="relative flex items-center justify-center"><div class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_10px_#ff516a]"></div></div><div class="flex items-baseline gap-1.5"><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface font-semibold">VividGen</span><span class="font-label-mono text-label-mono text-on-surface-variant font-bold tracking-wider">V2</span></div></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-high"><span class="material-symbols-outlined text-[14px] text-primary-container">bolt</span><span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-wider">1,420 CR</span></div><button class="w-11 h-11 flex items-center justify-center rounded text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-14 pb-20 bg-surface"><div class="flex flex-col w-full text-on-surface select-none pb-24">
+<!-- Vault Telemetry & Meta Bar -->
+<section class="px-gutter pt-space-md pb-space-sm flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile tracking-tight text-on-surface">Vault</h1>
+<div class="flex items-center gap-1.5 px-2 py-0.5 rounded bg-surface-container-high">
+<span class="w-1.5 h-1.5 rounded-full bg-tertiary shadow-[0_0_6px_#64dca0]"></span>
+<span class="font-label-mono text-[10px] uppercase text-on-surface-variant font-medium">S3 KMS</span>
+</div>
+</div>
+<div class="flex items-center gap-1">
+<button aria-label="Search Vault" class="w-9 h-9 flex items-center justify-center rounded bg-surface-container-low text-on-surface-variant active:text-primary-container active:scale-95 transition-transform" id="search-toggle">
+<span class="material-symbols-outlined text-[19px]">search</span>
+</button>
+<button aria-label="Batch Select" class="w-9 h-9 flex items-center justify-center rounded bg-surface-container-low text-on-surface-variant active:text-primary-container active:scale-95 transition-transform" id="select-mode">
+<span class="material-symbols-outlined text-[19px]">checklist</span>
+</button>
+<button aria-label="Upload Asset" class="w-9 h-9 flex items-center justify-center rounded bg-primary-container text-on-primary shadow-[0_0_12px_rgba(255,81,106,0.25)] active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[19px]">cloud_upload</span>
+</button>
+</div>
+</div>
+<!-- Storage Meter Bar (Precision Telemetry) -->
+<div class="p-space-sm rounded bg-surface-container-low flex flex-col gap-2">
+<div class="flex items-center justify-between font-label-mono text-[11px] text-on-surface-variant">
+<span class="flex items-center gap-1.5">
+<span class="text-on-surface font-semibold">42.8 GB</span>
+<span>/ 100 GB</span>
+</span>
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2">
+<span class="flex items-center gap-1 text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>28G</span>
+<span class="flex items-center gap-1 text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-primary"></span>10G</span>
+<span class="flex items-center gap-1 text-[10px]"><span class="w-1.5 h-1.5 rounded-full bg-tertiary"></span>4.8G</span>
+</div>
+<button aria-label="Purge cache" class="text-on-surface-variant hover:text-error active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[15px]">delete_sweep</span>
+</button>
+</div>
+</div>
+<!-- Segmented Track -->
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden flex">
+<div class="h-full bg-primary-container" style="width: 28%;"></div>
+<div class="h-full bg-primary" style="width: 10%;"></div>
+<div class="h-full bg-tertiary" style="width: 4.8%;"></div>
+</div>
+</div>
+</section>
+<!-- Filter Pills (Icon-First Kinetic Carousel) -->
+<section class="w-full overflow-x-auto no-scrollbar py-space-xs px-gutter flex items-center gap-2">
+<button class="filter-pill active flex items-center gap-1.5 px-3 py-1.5 rounded bg-secondary-container/20 text-primary font-label-mono text-label-mono font-medium transition-all shrink-0">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">video_camera_back</span>
+<span>All (142)</span>
+</button>
+<button class="filter-pill flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low text-on-surface-variant font-label-mono text-label-mono font-medium transition-all shrink-0">
+<span class="material-symbols-outlined text-[15px]">movie</span>
+<span>Renders (28)</span>
+</button>
+<button class="filter-pill flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low text-on-surface-variant font-label-mono text-label-mono font-medium transition-all shrink-0">
+<span class="material-symbols-outlined text-[15px]">photo_library</span>
+<span>Stills (64)</span>
+</button>
+<button class="filter-pill flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low text-on-surface-variant font-label-mono text-label-mono font-medium transition-all shrink-0">
+<span class="material-symbols-outlined text-[15px]">graphic_eq</span>
+<span>Audio (32)</span>
+</button>
+<button class="filter-pill flex items-center gap-1.5 px-3 py-1.5 rounded bg-surface-container-low text-on-surface-variant font-label-mono text-label-mono font-medium transition-all shrink-0">
+<span class="material-symbols-outlined text-[15px]">style</span>
+<span>Kits (18)</span>
+</button>
+</section>
+<!-- Masonry Grid View (2-Column Studio Deck) -->
+<section class="px-gutter pt-space-sm">
+<div class="grid grid-cols-2 gap-space-sm items-start">
+<!-- Card 1: 4K Video Render -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low overflow-hidden cursor-pointer active:scale-[0.985] transition-all">
+<div class="relative w-full aspect-[4/5] bg-surface-container overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Dark cinematic studio film frame of an obsidian humanoid android bathed in razor sharp coral neon side lighting against an ultra dark backdrop, cinematic hyper-detailed octane render 8k" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAdwO7F_0-az6ngs-oaX4h_zMcf9qCvnt28LhWx9TDLS1J6QTIcHhk_e7ZI1b4hPwndFo2EP-rTsbwKktfJImRhQPzWU1Q5FyJOPzyq-COSOzlrs3qM3e8GQJ_V18DbLxUBuE6lmnM5gyhoT7_VFx8nqB5JRFx2LVED6b5W3AvH9IGkRwvYc_yhlTMvv9LqgZbmpRrtl05-9MfPDk3Ie_Ok848EAqZwZ001_kL46fo"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-black/30"></div>
+<!-- Top Telemetry Chips -->
+<div class="absolute top-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md text-on-surface tracking-wider uppercase">ProRes</span>
+<button aria-label="Asset options" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-lowest/80 text-on-surface-variant active:text-on-surface">
+<span class="material-symbols-outlined text-[14px]">more_vert</span>
+</button>
+</div>
+<!-- Central Play Indicator -->
+<div class="absolute inset-0 flex items-center justify-center">
+<div class="w-9 h-9 rounded-full bg-surface-container-lowest/70 backdrop-blur-md text-primary flex items-center justify-center shadow-[0_0_12px_rgba(0,0,0,0.6)]">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</div>
+</div>
+<!-- Bottom Meta -->
+<div class="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-on-surface flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px] text-primary-container">timer</span>
+              00:15
+            </span>
+<button aria-label="Download" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-high/80 text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[13px]">arrow_downward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 2: AI High-Res Still -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low overflow-hidden cursor-pointer active:scale-[0.985] transition-all">
+<div class="relative w-full aspect-[3/4] bg-surface-container overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="High contrast brutalist architectural monolith interior, volumetric magenta-coral ambient mist rays piercing dark concrete ceiling, photorealistic architectural photography award winner" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCcxrzxSrKF2HJitZOI8vRsI2acUX9Cn6805AjMapL_nsbrgKtB-zQqSlBs6owbKb5zzG9JYtynG1Rr74YNHi_hYXONrsBsVR1pYC8RfMt8NFO1aOQwyIJ3wmP_TIDTtxAmWnzzWtbrPwbSMcX7hI-Z1o81hZPrRD9VO6pKEjgJmtcb1CM2cMrcaSsFic5Jbs-gEUFYr6fSdWNTDIfc907CERB7K74DhBaI_YSxWp4"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-black/30"></div>
+<!-- Badges -->
+<div class="absolute top-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md text-tertiary flex items-center gap-1">
+<span class="material-symbols-outlined text-[11px]">auto_awesome</span>
+              4K UPSCALE
+            </span>
+<button aria-label="Asset options" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-lowest/80 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]">more_vert</span>
+</button>
+</div>
+<!-- Bottom Specs -->
+<div class="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-on-surface-variant tracking-tight">4096×2160</span>
+<button aria-label="Download" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-high/80 text-on-surface-variant">
+<span class="material-symbols-outlined text-[13px]">arrow_downward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 3: Audio Stem / Visualizer -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low p-2.5 cursor-pointer active:scale-[0.985] transition-all">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant">WAV 96k</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">more_vert</span>
+</div>
+<!-- Stylized Kinetic Waveform Box -->
+<div class="w-full h-20 rounded bg-surface-container-lowest p-2 flex items-end justify-between gap-1 relative overflow-hidden">
+<div class="absolute inset-0 bg-gradient-to-r from-transparent via-primary-container/10 to-transparent pointer-events-none"></div>
+<span class="w-1 bg-primary-container rounded-full h-[40%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[75%]"></span>
+<span class="w-1 bg-primary rounded-full h-[100%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[55%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[85%]"></span>
+<span class="w-1 bg-tertiary rounded-full h-[35%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[65%]"></span>
+<span class="w-1 bg-primary rounded-full h-[90%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[45%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[25%]"></span>
+<span class="w-1 bg-primary-container rounded-full h-[60%]"></span>
+</div>
+<div class="mt-2.5 flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[12px] text-on-surface font-medium truncate max-w-[80px]">Dark_Amb_04</span>
+<span class="font-label-mono text-[9px] text-on-surface-variant">120 BPM • 01:24</span>
+</div>
+<button aria-label="Play Stem" class="w-7 h-7 rounded-full bg-primary-container text-on-primary flex items-center justify-center shadow-[0_0_8px_rgba(255,81,106,0.3)]">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+</article>
+<!-- Card 4: Brand Kit & Color LUT -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low overflow-hidden cursor-pointer active:scale-[0.985] transition-all">
+<div class="relative w-full aspect-square bg-surface-container-lowest flex items-center justify-center p-3">
+<!-- Stylized Isometric Color Cube Visual -->
+<svg class="w-16 h-16 text-primary" fill="none" viewbox="0 0 64 64" xmlns="http://www.w3.org/2000/svg">
+<polygon fill="#ff516a" fill-opacity="0.25" points="32,6 58,21 32,36 6,21"></polygon>
+<polygon fill="#ad0224" fill-opacity="0.35" points="32,36 58,21 58,51 32,64"></polygon>
+<polygon fill="#ffb2b7" fill-opacity="0.15" points="6,21 32,36 32,64 6,51"></polygon>
+<line stroke="#ffb2b7" stroke-width="1.2" x1="32" x2="32" y1="6" y2="36"></line>
+<line stroke="#ffb2b7" stroke-width="1.2" x1="6" x2="32" y1="21" y2="36"></line>
+<line stroke="#ffb2b7" stroke-width="1.2" x1="58" x2="32" y1="21" y2="36"></line>
+<circle cx="32" cy="36" fill="#64dca0" r="3"></circle>
+</svg>
+<!-- Top Chips -->
+<div class="absolute top-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high text-primary tracking-wide">.CUBE</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">more_vert</span>
+</div>
+<!-- Bottom Info -->
+<div class="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono text-[9px] text-on-surface truncate">ACEScc FilmGrade</span>
+<button aria-label="Download LUT" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-high/80 text-on-surface-variant">
+<span class="material-symbols-outlined text-[13px]">arrow_downward</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 5: Character LoRA Reference -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low overflow-hidden cursor-pointer active:scale-[0.985] transition-all">
+<div class="relative w-full aspect-[3/4] bg-surface-container overflow-hidden">
+<img class="w-full h-full object-cover" data-alt="Chiaroscuro studio profile portrait of a futuristic cybernetic model with chrome details on jawline, muted graphite background, cinematic high key rim light" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCGC_koCMqY8OFUIBxdp9rCNq2L3Xg7QeNaf5kt5rLmz9JXAFotSE9aT1TPggQY_kewP9pc85dheDKf5mY3Q5wHPnEYD-ATh7fYuEjfNEhoJei83Gcg88ZkdkJ3S5hmUx9r9UZzacu-78w4skv0diarY2Wh2ss8efYYsH1yHo3CGRSBZavX5IWw9kjqwSRMp9uzS2N_IYgDpXih-TubL1fKGhgPW1h-iaZK7rmAKEQ"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-black/30"></div>
+<!-- Privacy Lock & Model Tag -->
+<div class="absolute top-2 left-2 right-2 flex items-center justify-between">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant flex items-center gap-1">
+<span class="material-symbols-outlined text-[10px] text-primary">lock</span>
+              LoRA v4
+            </span>
+<button aria-label="Asset options" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-lowest/80 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]">more_vert</span>
+</button>
+</div>
+<div class="absolute bottom-2 left-2 right-2 flex items-center justify-between">
+<span class="font-headline-sm text-[11px] text-on-surface font-medium truncate">Aura_Prime</span>
+<button aria-label="Extend" class="w-6 h-6 flex items-center justify-center rounded bg-surface-container-high/80 text-on-surface-variant">
+<span class="material-symbols-outlined text-[13px]">fork_right</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 6: Studio Audio SFX Stems -->
+<article class="asset-card group relative flex flex-col rounded bg-surface-container-low p-2.5 cursor-pointer active:scale-[0.985] transition-all">
+<div class="flex items-center justify-between mb-2">
+<span class="font-label-mono-bold text-[9px] px-1.5 py-0.5 rounded bg-surface-container-high text-tertiary">SPATIAL 7.1</span>
+<span class="material-symbols-outlined text-[14px] text-on-surface-variant">more_vert</span>
+</div>
+<div class="w-full h-20 rounded bg-surface-container-lowest p-2 flex items-center justify-center relative overflow-hidden">
+<!-- Pulse Ring SVG Graphic -->
+<svg class="w-14 h-14 text-tertiary/60" viewbox="0 0 100 100">
+<circle cx="50" cy="50" fill="none" r="42" stroke="currentColor" stroke-dasharray="4 4" stroke-width="1.5"></circle>
+<circle cx="50" cy="50" fill="none" r="28" stroke="currentColor" stroke-width="1.5"></circle>
+<circle cx="50" cy="50" fill="#1fa46d" fill-opacity="0.4" r="12"></circle>
+<circle cx="50" cy="50" fill="#64dca0" r="4"></circle>
+</svg>
+</div>
+<div class="mt-2.5 flex items-center justify-between">
+<div class="flex flex-col">
+<span class="font-headline-sm text-[12px] text-on-surface font-medium truncate max-w-[80px]">SubDrop_Hertz</span>
+<span class="font-label-mono text-[9px] text-on-surface-variant">48kHz • 00:08</span>
+</div>
+<button aria-label="Play Stem" class="w-7 h-7 rounded-full bg-surface-container-high text-on-surface flex items-center justify-center active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[15px]" style="font-variation-settings: 'FILL' 1;">play_arrow</span>
+</button>
+</div>
+</article>
+</div>
+</section>
+<!-- Quick Ingest Studio Floating Dropzone & Command Strip -->
+<aside class="fixed bottom-[74px] left-0 w-full px-gutter z-40 pointer-events-none">
+<div class="max-w-md mx-auto pointer-events-auto">
+<div class="p-1.5 rounded-full bg-surface-container-high/90 backdrop-blur-xl shadow-[0_8px_24px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1">
+<!-- Dropzone Trigger Button -->
+<button class="flex-1 flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-surface-container-lowest text-on-surface-variant hover:text-on-surface active:bg-surface-container transition-all" id="quick-capture-btn">
+<span class="material-symbols-outlined text-primary-container text-[18px]">add_photo_alternate</span>
+<span class="font-label-mono text-[11px] text-on-surface tracking-tight truncate">Quick Ingest / Drop</span>
+</button>
+<div class="flex items-center gap-1">
+<!-- Audio Mic Dictate / SFX Ingest -->
+<button aria-label="Record SFX" class="w-8 h-8 rounded-full bg-surface-container-low text-on-surface flex items-center justify-center active:bg-primary-container active:text-on-primary transition-all">
+<span class="material-symbols-outlined text-[17px]">mic</span>
+</button>
+<!-- Cloud Import Hub -->
+<button aria-label="Cloud Sync" class="w-8 h-8 rounded-full bg-surface-container-low text-on-surface flex items-center justify-center active:bg-primary-container active:text-on-primary transition-all">
+<span class="material-symbols-outlined text-[17px]">sync</span>
+</button>
+</div>
+</div>
+</div>
+</aside>
+</div>
+<script>
+  // Filter Pill Activation Micro-Interaction
+  const pills = document.querySelectorAll('.filter-pill');
+  pills.forEach(pill => {
+    pill.addEventListener('click', () => {
+      pills.forEach(p => {
+        p.classList.remove('bg-secondary-container/20', 'text-primary');
+        p.classList.add('bg-surface-container-low', 'text-on-surface-variant');
+      });
+      pill.classList.remove('bg-surface-container-low', 'text-on-surface-variant');
+      pill.classList.add('bg-secondary-container/20', 'text-primary');
+    });
+  });
+
+  // Batch Select Toggle Delight Feedback
+  const selectBtn = document.getElementById('select-mode');
+  let isSelecting = false;
+  if(selectBtn) {
+    selectBtn.addEventListener('click', () => {
+      isSelecting = !isSelecting;
+      if (isSelecting) {
+        selectBtn.classList.add('text-primary-container', 'bg-surface-container-high');
+      } else {
+        selectBtn.classList.remove('text-primary-container', 'bg-surface-container-high');
+      }
+    });
+  }
+</script></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/85 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]"><div class="flex items-center justify-around h-16 px-gutter"><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="renders" href="#"><span class="material-symbols-outlined text-[22px]">memory</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Renders</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[24px]">auto_awesome</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Create</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[22px]">video_library</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Projects</span></a><a aria-current="page" class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs transition-all text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]" data-path="vault" href="#"><span class="material-symbols-outlined text-[22px]">inventory_2</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Vault</span></a></div></nav></body></html>

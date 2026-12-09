@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_tab" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&family=Space+Mono:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#131315;}body{overscroll-behavior-y:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-container": "#ad0224", "on-surface": "#e5e1e4", "surface-container-high": "#2a2a2c", "on-tertiary-fixed-variant": "#005233", "secondary": "#ffb3b1", "on-primary": "#67001b", "on-secondary": "#680011", "on-secondary-container": "#ffb8b5", "on-primary-container": "#5b0017", "primary": "#ffb2b7", "surface-container-low": "#1b1b1d", "background": "#131315", "surface-container": "#201f21", "primary-fixed-dim": "#ffb2b7", "surface-bright": "#39393b", "on-secondary-fixed-variant": "#92001c", "inverse-on-surface": "#303032", "on-primary-fixed": "#40000d", "on-error-container": "#ffdad6", "surface-variant": "#353437", "surface-container-lowest": "#0e0e10", "outline": "#aa888a", "on-background": "#e5e1e4", "tertiary-container": "#1fa46d", "surface-dim": "#131315", "on-surface-variant": "#e3bdbf", "surface-container-highest": "#353437", "secondary-fixed": "#ffdad8", "on-tertiary-fixed": "#002112", "on-secondary-fixed": "#410007", "secondary-fixed-dim": "#ffb3b1", "on-error": "#690005", "surface": "#131315", "error": "#ffb4ab", "tertiary-fixed": "#82f9ba", "on-primary-fixed-variant": "#92002a", "tertiary": "#64dca0", "inverse-surface": "#e5e1e4", "primary-container": "#ff516a", "on-tertiary": "#003822", "primary-fixed": "#ffdadb", "outline-variant": "#5b4041", "surface-tint": "#ffb2b7", "on-tertiary-container": "#00311d", "tertiary-fixed-dim": "#64dca0", "error-container": "#93000a", "inverse-primary": "#bc0b3b" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-sm": "0.5rem", "margin-desktop": "2rem", "space-xs": "0.25rem", "margin": "1rem", "space-lg": "1.25rem", "gutter": "1rem", "space-md": "0.75rem", "space-xl": "2rem", "gutter-desktop": "1.5rem" }, "fontFamily": { "headline-lg-mobile": ["Geist"], "headline-sm": ["Geist"], "display-hero": ["Geist"], "label-mono-bold": ["Space Mono"], "display-hero-mobile": ["Geist"], "body-md": ["Geist"], "body-lg": ["Geist"], "headline-md": ["Geist"], "label-mono": ["Space Mono"], "headline-lg": ["Geist"], "body-sm": ["Geist"] }, "fontSize": { "headline-lg-mobile": ["24px", {"lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500"}], "headline-sm": ["16px", {"lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500"}], "display-hero": ["48px", {"lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600"}], "label-mono-bold": ["11px", {"lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700"}], "display-hero-mobile": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600"}], "body-md": ["13px", {"lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400"}], "body-lg": ["15px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400"}], "headline-md": ["20px", {"lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500"}], "label-mono": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400"}], "headline-lg": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400"}] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface antialiased flex flex-col min-h-screen selection:bg-primary-container selection:text-on-primary"><header class="fixed top-0 w-full z-50 bg-surface/80 backdrop-blur-xl pt-safe"><div class="h-14 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="relative flex items-center justify-center"><div class="w-2 h-2 rounded-full bg-primary-container shadow-[0_0_10px_#ff516a]"></div></div><div class="flex items-baseline gap-1.5"><span class="font-headline-sm text-headline-sm tracking-tight text-on-surface font-semibold">VividGen</span><span class="font-label-mono text-label-mono text-on-surface-variant font-bold tracking-wider">V2</span></div></div><div class="flex items-center gap-space-sm"><div class="flex items-center gap-1.5 px-2.5 py-1 rounded bg-surface-container-high"><span class="material-symbols-outlined text-[14px] text-primary-container">bolt</span><span class="font-label-mono-bold text-label-mono-bold text-on-surface tracking-wider">1,420 CR</span></div><button class="w-11 h-11 flex items-center justify-center rounded text-on-surface-variant hover:text-on-surface transition-colors"><span class="material-symbols-outlined text-[20px]">notifications</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-14 pb-20 bg-surface"><div class="flex flex-col w-full pb-6 px-gutter select-none">
+<!-- Top Section / Projects Sub-Header -->
+<div class="flex items-center justify-between py-space-md mt-space-xs">
+<div class="flex items-center gap-2">
+<h1 class="font-headline-lg-mobile text-headline-lg-mobile text-on-surface font-semibold tracking-tight">Projects</h1>
+<span class="inline-flex items-center justify-center h-5 px-2 rounded-full bg-surface-container-high font-label-mono-bold text-label-mono-bold text-primary">8</span>
+</div>
+<div class="flex items-center gap-1.5">
+<button aria-label="Search" class="w-9 h-9 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors active:scale-95" id="search-toggle">
+<span class="material-symbols-outlined text-[19px]">search</span>
+</button>
+<button aria-label="Sort and Filter" class="w-9 h-9 rounded-xl bg-surface-container-low text-on-surface-variant hover:text-on-surface flex items-center justify-center transition-colors active:scale-95">
+<span class="material-symbols-outlined text-[19px]">tune</span>
+</button>
+<button aria-label="New Project" class="h-9 px-3 rounded-xl bg-primary-container text-on-primary flex items-center gap-1 font-body-md text-body-md font-medium shadow-[0_0_16px_-2px_rgba(255,81,106,0.4)] active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[18px]">add</span>
+<span class="hidden sm:inline">New</span>
+</button>
+</div>
+</div>
+<!-- Collapsible Search Bar (Hidden by Default) -->
+<div class="hidden w-full mb-space-sm transition-all duration-200" id="search-container">
+<div class="relative w-full flex items-center">
+<span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-[18px]">search</span>
+<input class="w-full h-10 pl-9 pr-8 rounded-xl bg-surface-container-lowest text-on-surface font-body-md text-body-md placeholder:text-outline focus:outline-none focus:bg-surface-container-low" placeholder="Filter sequences, shots or tags..." type="text"/>
+<button class="absolute right-2.5 text-on-surface-variant hover:text-on-surface" onclick="document.getElementById('search-container').classList.add('hidden')">
+<span class="material-symbols-outlined text-[16px]">close</span>
+</button>
+</div>
+</div>
+<!-- Telemetry Micro-Stat Strip -->
+<div class="w-full bg-surface-container-lowest rounded-xl p-space-sm mb-space-md flex items-center justify-between">
+<div class="flex items-center gap-1.5 px-2">
+<span class="material-symbols-outlined text-[15px] text-primary-container">folder_open</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">8</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">VOLS</span>
+</div>
+<div class="h-3 w-[1px] bg-surface-container-high"></div>
+<div class="flex items-center gap-1.5 px-2">
+<span class="material-symbols-outlined text-[15px] text-tertiary">bolt</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">1.4K</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">USED</span>
+</div>
+<div class="h-3 w-[1px] bg-surface-container-high"></div>
+<div class="flex items-center gap-1.5 px-2">
+<span class="material-symbols-outlined text-[15px] text-secondary">timer</span>
+<span class="font-label-mono-bold text-label-mono-bold text-on-surface">18.4M</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">RUN</span>
+</div>
+</div>
+<!-- Filter & View Switcher Bar -->
+<div class="flex items-center justify-between gap-space-sm mb-space-md">
+<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 max-w-[calc(100%-48px)]">
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-primary-container text-on-primary font-label-mono-bold text-label-mono-bold shadow-[0_0_12px_rgba(255,81,106,0.3)]">
+        All (8)
+      </button>
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-mono text-label-mono hover:text-on-surface active:bg-surface-container-high transition-colors">
+        In Production (3)
+      </button>
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-mono text-label-mono hover:text-on-surface active:bg-surface-container-high transition-colors">
+        Rendered (4)
+      </button>
+<button class="shrink-0 px-3 py-1.5 rounded-full bg-surface-container text-on-surface-variant font-label-mono text-label-mono hover:text-on-surface active:bg-surface-container-high transition-colors">
+        Archived (1)
+      </button>
+</div>
+<!-- Grid / List Switcher -->
+<div class="flex items-center bg-surface-container-low p-0.5 rounded-lg shrink-0">
+<button class="w-7 h-7 rounded flex items-center justify-center bg-surface-container-high text-on-surface transition-all" id="view-grid">
+<span class="material-symbols-outlined text-[17px]">grid_view</span>
+</button>
+<button class="w-7 h-7 rounded flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-all" id="view-list">
+<span class="material-symbols-outlined text-[17px]">view_agenda</span>
+</button>
+</div>
+</div>
+<!-- Projects Grid / Cards Feed -->
+<div class="flex flex-col gap-space-md" id="projects-container">
+<!-- CARD 1: IN PRODUCTION (FEATURED) -->
+<div class="group relative w-full bg-surface-container-low rounded-xl overflow-hidden active:scale-[0.99] transition-transform duration-200">
+<!-- Media Poster -->
+<div class="relative w-full aspect-video overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Cinematic wide 16:9 angle of a massive metallic alien monolith hovering over a pitch-black neon mist volcanic valley, dark atmospheric synthwave cinematic lighting, glowing ruby coral volumetric lights, ultra-detailed 8k render, octane render style" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCJyU7-QIdyRRemJ9DNRx1hM_JJfCYu2Oe9SO1lOUyw8n-sItw754XnZptrUV0szPdnTazyxOP5rRI7Vw7fr5DT0h6X1nokseOvqN4NziHuUTrBwEYZsWoVtV9CLurXXqHS-k407oGTfm7S3K7Joz_7ZKw_rd0pMEU7RPBRw2DLcVfG5ErV7x0KWUIpJFciRd28jVEdRp24Y6GsUF47SH7dzL9z_P1tLSVwfGixEQQ"/>
+<!-- Gradient Scrim for Readability -->
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/20 to-surface-container-lowest/60"></div>
+<!-- Top Overlay Badges -->
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md font-label-mono-bold text-label-mono text-on-surface">4K UHD</span>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 backdrop-blur-md font-label-mono text-label-mono text-on-surface-variant">24 FPS</span>
+</div>
+<div class="flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-surface-container-lowest/90 backdrop-blur-md">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-ping"></span>
+<span class="font-label-mono-bold text-[10px] uppercase text-primary tracking-wide">Shot 3/5</span>
+</div>
+</div>
+<!-- Center Interactive Holographic Play Preview -->
+<div class="absolute inset-0 flex items-center justify-center pointer-events-none opacity-80 group-hover:opacity-100 transition-opacity">
+<div class="w-11 h-11 rounded-full bg-surface-container-highest/60 backdrop-blur-md flex items-center justify-center text-on-surface">
+<span class="material-symbols-outlined text-[24px] ml-0.5">motion_play</span>
+</div>
+</div>
+<!-- Live Progress Strip Overlaid at bottom of thumbnail -->
+<div class="absolute bottom-0 left-0 right-0 h-1.5 bg-surface-container-highest">
+<div class="h-full bg-primary-container relative shadow-[0_0_12px_#ff516a]" style="width: 68%;">
+<span class="absolute right-0 top-1/2 -translate-y-1/2 w-2 h-2 rounded-full bg-on-primary"></span>
+</div>
+</div>
+</div>
+<!-- Card Footer Content -->
+<div class="p-space-md flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<div class="min-w-0 flex-1 pr-2">
+<div class="flex items-center gap-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-medium truncate">The Signal • Ep 1</h2>
+<span class="shrink-0 px-1.5 py-0.2 rounded bg-secondary-container/40 text-on-secondary-container font-label-mono text-[9px] tracking-wider uppercase">Live</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Prompt: Monolith frequency sweep, dynamic anamorphic lens...</p>
+</div>
+<button aria-label="Project actions" class="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[18px]">more_horiz</span>
+</button>
+</div>
+<div class="flex items-center justify-between pt-1 font-label-mono text-label-mono text-on-surface-variant">
+<div class="flex items-center gap-3">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">schedule</span>
+              02:14
+            </span>
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">aspect_ratio</span>
+              16:9
+            </span>
+</div>
+<span class="text-primary font-label-mono-bold">68% Engine Comp</span>
+</div>
+</div>
+</div>
+<!-- CARD 2: COMPLETED MASTER -->
+<div class="group relative w-full bg-surface-container-low rounded-xl overflow-hidden active:scale-[0.99] transition-transform duration-200">
+<div class="relative w-full aspect-video overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Futuristic midnight city rain street with reflective wet asphalt and vibrant glowing hot-pink and coral neon lights, a sleek high-tech sports vehicle drifting sideways with motion blur and volumetric exhaust smoke, cinematic film still" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBp1XIwJ1vF__UfPqIIwk2L-ndacB7SUGU6QEIBrFGAheHvHXljFLy13luYf5fn5lcobpzoqB3OnRHN--irWeexxu13zela2H8bbvfY4gNCblsCkyV94QgYbPhL6dMbzZtG8moF8hRwM5ONP6EQJBhlghX-l0cnL4FokT_9tX8S-eCgjJEw8glFw0MORxzPaChD6DuKfSuEfjdXnzOC9xlzCe4ga3gzBPs_A8bORcY"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/20 to-surface-container-lowest/60"></div>
+<!-- Badges -->
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-tertiary-container/80 text-on-tertiary-container backdrop-blur-md font-label-mono-bold text-label-mono flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">check_circle</span>
+              MASTER READY
+            </span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface-variant backdrop-blur-md font-label-mono text-label-mono">
+            9:16 VERTICAL
+          </span>
+</div>
+<!-- Duration pill -->
+<div class="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded bg-surface-container-lowest/90 backdrop-blur-md font-label-mono text-label-mono text-on-surface">
+          00:45
+        </div>
+</div>
+<div class="p-space-md flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<div class="min-w-0 flex-1 pr-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-medium truncate">Neon Drift • Commercial</h2>
+<div class="flex items-center gap-2 mt-0.5">
+<span class="font-label-mono text-label-mono text-tertiary">ProRes 4444</span>
+<span class="text-outline text-[10px]">•</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">Exported 2h ago</span>
+</div>
+</div>
+<!-- Direct Icon Action Trio -->
+<div class="flex items-center gap-1">
+<button aria-label="Play Master" class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface flex items-center justify-center active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[17px]">play_arrow</span>
+</button>
+<button aria-label="Share" class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface flex items-center justify-center active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[17px]">share</span>
+</button>
+<button aria-label="Export / Download" class="w-8 h-8 rounded-lg bg-surface-container hover:bg-surface-container-high text-primary flex items-center justify-center active:scale-95 transition-all">
+<span class="material-symbols-outlined text-[17px]">download</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- CARD 3: DRAFT STORYBOARD -->
+<div class="group relative w-full bg-surface-container-low rounded-xl overflow-hidden active:scale-[0.99] transition-transform duration-200">
+<div class="relative w-full aspect-video overflow-hidden bg-surface-container-lowest">
+<img class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" data-alt="Surreal deep space exploration concept art with geometric crystalline asteroid rings orbiting a dark obsidian sphere planet, cinematic studio lighting, minimalist dark aesthetic, sharp shadows, hyper-realistic" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBtkk2_GzPc8MPQe4dNVKWbSMq4ojIDmu0VocnVeE9dHd5dPfRrHp10mAMdWXHRijNRNgvhsZhw2VqtwxoAdEczvljfR53FBViuD0QL8rM54MagGNV99JzCiLThSxVQUz9TCH2rNtm55qgcOWvl5oMFWFdS_HTRyXmMaGIdtK_Z0iO3AOX6QVDJJwWpOwKMXS4esKalSf8vanujqBWwM5vkUpvPcYHvs0VIswT2kRk"/>
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-low via-surface-container-low/20 to-surface-container-lowest/60"></div>
+<!-- Badges -->
+<div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<span class="px-2 py-0.5 rounded bg-surface-container-lowest/80 text-on-surface backdrop-blur-md font-label-mono text-label-mono">12 SHOTS</span>
+<span class="px-2 py-0.5 rounded bg-surface-variant text-on-surface-variant backdrop-blur-md font-label-mono text-label-mono">DRAFT</span>
+</div>
+<button aria-label="Edit Storyboard" class="w-7 h-7 rounded-full bg-surface-container-lowest/80 backdrop-blur-md text-on-surface flex items-center justify-center active:scale-90 transition-transform">
+<span class="material-symbols-outlined text-[14px]">edit</span>
+</button>
+</div>
+<div class="absolute bottom-2.5 left-2.5 flex items-center gap-1.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-lowest/90 text-on-surface-variant font-label-mono text-[10px]">v0.4 Rough</span>
+</div>
+</div>
+<div class="p-space-md flex items-center justify-between">
+<div class="min-w-0 flex-1 pr-2">
+<h2 class="font-headline-sm text-headline-sm text-on-surface font-medium truncate">Obsidian Horizons</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant truncate mt-0.5">Sequence setup pending keyframe interpolation</p>
+</div>
+<button class="px-3 py-1.5 rounded-lg bg-surface-container hover:bg-surface-container-high text-on-surface font-body-sm text-body-sm font-medium flex items-center gap-1 active:scale-95 transition-all">
+<span>Continue</span>
+<span class="material-symbols-outlined text-[15px]">arrow_forward</span>
+</button>
+</div>
+</div>
+</div>
+<!-- Micro-interactions Script -->
+<script>
+    (function() {
+      // Toggle search bar
+      const searchBtn = document.getElementById('search-toggle');
+      const searchBox = document.getElementById('search-container');
+      if (searchBtn && searchBox) {
+        searchBtn.addEventListener('click', () => {
+          searchBox.classList.toggle('hidden');
+          if (!searchBox.classList.contains('hidden')) {
+            const input = searchBox.querySelector('input');
+            if (input) input.focus();
+          }
+        });
+      }
+
+      // View switcher aesthetic toggles
+      const viewGrid = document.getElementById('view-grid');
+      const viewList = document.getElementById('view-list');
+      const container = document.getElementById('projects-container');
+
+      if (viewGrid && viewList && container) {
+        viewList.addEventListener('click', () => {
+          viewList.classList.add('bg-surface-container-high', 'text-on-surface');
+          viewList.classList.remove('text-on-surface-variant');
+          viewGrid.classList.remove('bg-surface-container-high', 'text-on-surface');
+          viewGrid.classList.add('text-on-surface-variant');
+        });
+
+        viewGrid.addEventListener('click', () => {
+          viewGrid.classList.add('bg-surface-container-high', 'text-on-surface');
+          viewGrid.classList.remove('text-on-surface-variant');
+          viewList.classList.remove('bg-surface-container-high', 'text-on-surface');
+          viewList.classList.add('text-on-surface-variant');
+        });
+      }
+    })();
+  </script>
+</div></main><nav class="fixed bottom-0 w-full z-50 pb-safe bg-surface/85 backdrop-blur-xl shadow-[0_-4px_20px_rgba(0,0,0,0.5)]" data-active-classes="text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]"><div class="flex items-center justify-around h-16 px-gutter"><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="renders" href="#"><span class="material-symbols-outlined text-[22px]">memory</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Renders</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[24px]">auto_awesome</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Create</span></a><a aria-current="page" class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs transition-all text-primary-container relative after:content-[''] after:absolute after:bottom-1.5 after:w-1 after:h-1 after:rounded-full after:bg-primary-container after:shadow-[0_0_8px_#ff516a]" data-path="projects" href="#"><span class="material-symbols-outlined text-[22px]">video_library</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Projects</span></a><a class="flex flex-col items-center justify-center min-w-[44px] min-h-[44px] px-space-xs text-on-surface-variant hover:text-on-surface transition-all" data-path="vault" href="#"><span class="material-symbols-outlined text-[22px]">inventory_2</span><span class="font-label-mono text-[10px] uppercase tracking-wider mt-0.5">Vault</span></a></div></nav></body></html>

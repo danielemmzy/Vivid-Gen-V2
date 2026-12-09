@@ -15,6 +15,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from tests.auth_schema import ensure_auth_schema
+
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 if TEST_DATABASE_URL:
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
@@ -30,7 +32,17 @@ async def db_engine():
         pytest.skip("TEST_DATABASE_URL is required for recovered integration tests")
     # NullPool keeps asyncpg connections bound to the event loop that created
     # them; pytest-asyncio may use a fresh loop per test on Windows.
-    engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
+    #
+    # NullPool also closes the connection after each transaction, which would
+    # drop a session-level `set_config` and silently put later inserts back
+    # under the default (non-system) RLS policy. Tests therefore default every
+    # new connection to system context; `as_user` overrides it for isolation
+    # assertions, exactly like get_db_as_system()/current_user_id do in the app.
+    engine = create_async_engine(
+        TEST_DATABASE_URL,
+        poolclass=NullPool,
+        connect_args={"server_settings": {"app.is_system_context": "true", "app.current_user_id": ""}},
+    )
     yield engine
     await engine.dispose()
 
@@ -41,6 +53,17 @@ async def db_session(db_engine):
     async with factory() as session:
         yield session
         await session.rollback()
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def auth_schema(db_engine):
+    """The `auth` schema is owned by Prisma and is therefore absent from a
+    database built only with Alembic. Credit rows live in `auth."user"`, so the
+    recovered suite provisions the minimal columns the backend actually uses.
+    Test-DB only; this never runs against a real environment."""
+    async with db_engine.begin() as connection:
+        await ensure_auth_schema(connection)
+    yield
 
 
 @pytest.fixture

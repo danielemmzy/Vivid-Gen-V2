@@ -11,6 +11,7 @@ import { GenerationResultPanel } from "~/components/generation-result-panel";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
+import { beginIdempotentAction, completeIdempotentAction } from "~/lib/idempotency-key";
 
 const ASPECT_RATIOS = ["1:1", "16:9", "9:16", "4:3", "3:4"];
 const QUALITY = [
@@ -39,7 +40,10 @@ export function TextToImageForm({ models }: { models: CatalogModel[] }) {
     if (!estimate || estimateLoading || estimateError) { toast.error("Wait for a valid cost estimate before generating."); return; }
     setSubmitting(true);
     try {
-      setResult(await textToImage({ prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: numImages }));
+      const request = { prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: numImages };
+      const key = await beginIdempotentAction("generation:text-to-image", request);
+      setResult(await textToImage(request, key));
+      completeIdempotentAction("generation:text-to-image", key);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Generation failed to start.");
     } finally { setSubmitting(false); }

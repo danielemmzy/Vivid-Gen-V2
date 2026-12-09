@@ -1,0 +1,1438 @@
+{
+  "version": "2026.11.1",
+  "assets": [
+    {
+      "id": "lib_bg_soft_slate_01",
+      "category": "images_backgrounds",
+      "title": "Soft slate gradient",
+      "tags": [
+        "background",
+        "gradient",
+        "slate",
+        "neutral"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_soft_slate_01.webp",
+        "format": "webp",
+        "sha256": "dee24f98f9cebb9c60b80063447d614841ca7fa95b9cbce18f3aba1d73602684",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_bg_paper_02",
+      "category": "images_backgrounds",
+      "title": "Warm paper texture",
+      "tags": [
+        "background",
+        "paper",
+        "texture",
+        "warm"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_paper_02.webp",
+        "format": "webp",
+        "sha256": "656021ed214437855c7e4528838ecbb8cea6f426c4759bf2c55891beb45adb86",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_bg_studio_sweep_03",
+      "category": "images_backgrounds",
+      "title": "Studio sweep",
+      "tags": [
+        "background",
+        "studio",
+        "sweep",
+        "clean"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_studio_sweep_03.webp",
+        "format": "webp",
+        "sha256": "135cc7979fa80f31617ea7362ed8c53ad276278dc23dd3febcf731bc8db54169",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_bg_neon_grid_04",
+      "category": "images_backgrounds",
+      "title": "Neon grid",
+      "tags": [
+        "background",
+        "grid",
+        "neon",
+        "tech"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_neon_grid_04.webp",
+        "format": "webp",
+        "sha256": "8c50ebfef09fb3ff8dde222f4fb12950c5cc45258a30089b315f3a1be695dc96",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_bg_dusk_haze_05",
+      "category": "images_backgrounds",
+      "title": "Dusk haze",
+      "tags": [
+        "background",
+        "dusk",
+        "haze",
+        "warm"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_dusk_haze_05.webp",
+        "format": "webp",
+        "sha256": "53b29ca72d1b602c8ad6519d08663a37026f4c5dc5483efd947cdbb124162d80",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_bg_concrete_06",
+      "category": "images_backgrounds",
+      "title": "Concrete wall",
+      "tags": [
+        "background",
+        "concrete",
+        "grey",
+        "texture"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_bg_concrete_06.webp",
+        "format": "webp",
+        "sha256": "60a4f1f522a0b64222f1a11db221bff840fd6f307bb981280815ef0ea326223a",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_arrow_01",
+      "category": "icons_stickers",
+      "title": "Arrow",
+      "tags": [
+        "icon",
+        "arrow",
+        "direction"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_arrow_01.webp",
+        "format": "webp",
+        "sha256": "479ed3c01f28844bdd3470b92ab96026973643d506ecde4dc41773f86cba3813",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_star_02",
+      "category": "icons_stickers",
+      "title": "Star",
+      "tags": [
+        "icon",
+        "star",
+        "rating"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_star_02.webp",
+        "format": "webp",
+        "sha256": "0a51f6e7ebb1ebc1cb8d941767c9c95631a9bfd6eb6b4503d09c30c00db08436",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_squiggle_03",
+      "category": "icons_stickers",
+      "title": "Underline squiggle",
+      "tags": [
+        "icon",
+        "squiggle",
+        "underline"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_squiggle_03.webp",
+        "format": "webp",
+        "sha256": "7cdae62da6bf833e87e2e8c4687d240c48c5bb8cd0cde6a96a10a0e0db712bb3",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_check_04",
+      "category": "icons_stickers",
+      "title": "Check mark",
+      "tags": [
+        "icon",
+        "check",
+        "confirm"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_check_04.webp",
+        "format": "webp",
+        "sha256": "f8640b7c1517ebab616560ce6f7a6b534c201e36fd9ef95f741bfb31f6c27168",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_play_05",
+      "category": "icons_stickers",
+      "title": "Play",
+      "tags": [
+        "icon",
+        "play",
+        "video"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_play_05.webp",
+        "format": "webp",
+        "sha256": "ff760871b9efa9e13ae3247169ddbb8c46bfba5a172cb51b77fd73af4f8f3e8f",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_icon_sparkle_06",
+      "category": "icons_stickers",
+      "title": "Sparkle",
+      "tags": [
+        "icon",
+        "sparkle",
+        "magic"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_icon_sparkle_06.webp",
+        "format": "webp",
+        "sha256": "dddab81f47837d7eaca0c2512d1c1c043a3380c82b06533c962f78fbd6ca4d5b",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_badge_new_01",
+      "category": "badges_cta",
+      "title": "New badge",
+      "tags": [
+        "badge",
+        "new",
+        "pill"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_badge_new_01.webp",
+        "format": "webp",
+        "sha256": "9947491ecc167c601e23c7fddb595135d2617b2646346d00cc8ad8063221f69b",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_badge_sale_02",
+      "category": "badges_cta",
+      "title": "Sale tag",
+      "tags": [
+        "badge",
+        "sale",
+        "tag",
+        "offer"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_badge_sale_02.webp",
+        "format": "webp",
+        "sha256": "1f06fd8c26ab5205bd47982a92668c4cba55843658b4e19ddef6968d0c3286b8",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_badge_cta_03",
+      "category": "badges_cta",
+      "title": "CTA pill",
+      "tags": [
+        "badge",
+        "cta",
+        "button"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_badge_cta_03.webp",
+        "format": "webp",
+        "sha256": "48948daed115002db3e4f4a619da375425d2a66b41213e7252cf5db470a0492a",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_badge_rating_04",
+      "category": "badges_cta",
+      "title": "Rating stars",
+      "tags": [
+        "badge",
+        "rating",
+        "stars",
+        "review"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_badge_rating_04.webp",
+        "format": "webp",
+        "sha256": "b6ae3c8b46393b8b77d6e64910282d0e9280976767bda48cfe308cfdb0efc8ff",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_badge_link_05",
+      "category": "badges_cta",
+      "title": "Link badge",
+      "tags": [
+        "badge",
+        "link",
+        "bio",
+        "cta"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_badge_link_05.webp",
+        "format": "webp",
+        "sha256": "29f91bb9bdffe4b9ae780148dcce7df957c384f6bd112c4886fadc767b91ad99",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_frame_minimal_01",
+      "category": "frames_borders",
+      "title": "Minimal border",
+      "tags": [
+        "frame",
+        "minimal",
+        "border"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_frame_minimal_01.webp",
+        "format": "webp",
+        "sha256": "ddc8acd1543982c94fb79ad818ec92e52db501b21fdb37d8b8d7d2275dbd256e",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.9
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_frame_film_02",
+      "category": "frames_borders",
+      "title": "Film strip",
+      "tags": [
+        "frame",
+        "film",
+        "strip",
+        "cinema"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_frame_film_02.webp",
+        "format": "webp",
+        "sha256": "f4e53fbb684e537dd56272c797f877d4cf1d2d8e577ad408db16a35fc582109b",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_frame_rounded_03",
+      "category": "frames_borders",
+      "title": "Rounded frame",
+      "tags": [
+        "frame",
+        "rounded",
+        "border"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_frame_rounded_03.webp",
+        "format": "webp",
+        "sha256": "dfd6956c575214fffb4d8e2befbc3ed4f9a63e222d84e59d21a9c20712d731ae",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.9
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_frame_polaroid_04",
+      "category": "frames_borders",
+      "title": "Polaroid frame",
+      "tags": [
+        "frame",
+        "polaroid",
+        "photo"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_frame_polaroid_04.webp",
+        "format": "webp",
+        "sha256": "bb70c2852cae6e41cb2b0f48a9235d805c02a580afe92608ad05fe9863f6e278",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_lower_third_a_01",
+      "category": "titles_lower_thirds",
+      "title": "Lower third · gradient",
+      "tags": [
+        "lower third",
+        "title",
+        "caption"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay",
+        "text_plate"
+      ],
+      "media": {
+        "path": "raster/lib_lower_third_a_01.webp",
+        "format": "webp",
+        "sha256": "9a2a4bba7bcbe6a7caa345adee654f666f84ef681db9e9684dc2798551a21310",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": {
+        "position": "bottom_left",
+        "size": "md",
+        "max_chars": 48
+      },
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_lower_third_b_02",
+      "category": "titles_lower_thirds",
+      "title": "Lower third · card",
+      "tags": [
+        "lower third",
+        "title",
+        "card"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay",
+        "text_plate"
+      ],
+      "media": {
+        "path": "raster/lib_lower_third_b_02.webp",
+        "format": "webp",
+        "sha256": "5e3f3ba478731654dd084a536841684c5127cbd1907e74e3ec10c9d07168dade",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": {
+        "position": "bottom_left",
+        "size": "md",
+        "max_chars": 42
+      },
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_title_card_03",
+      "category": "titles_lower_thirds",
+      "title": "Title card",
+      "tags": [
+        "title",
+        "card",
+        "opening"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay",
+        "text_plate"
+      ],
+      "media": {
+        "path": "raster/lib_title_card_03.webp",
+        "format": "webp",
+        "sha256": "b214ffe2655254322adac42c06c015df9087c94bfb56718dc1bb0de57ed68d2c",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": {
+        "position": "bottom_left",
+        "size": "lg",
+        "max_chars": 60
+      },
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_end_card_04",
+      "category": "titles_lower_thirds",
+      "title": "End card",
+      "tags": [
+        "end card",
+        "closing",
+        "cta"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay",
+        "text_plate"
+      ],
+      "media": {
+        "path": "raster/lib_end_card_04.webp",
+        "format": "webp",
+        "sha256": "81af402b5198fb70d59a9ffd14a4f8a8928da5e0fd903d30c0ad7fcef76f86c6",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": {
+        "position": "bottom_left",
+        "size": "md",
+        "max_chars": 56
+      },
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_3d_coin_01",
+      "category": "three_d",
+      "title": "Glossy coin",
+      "tags": [
+        "3d",
+        "coin",
+        "glossy"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_3d_coin_01.webp",
+        "format": "webp",
+        "sha256": "aef58a55ed6e6c60c169c86c0e465ee5e7ddc91d9be5734642206dfc34708456",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_3d_arrow_02",
+      "category": "three_d",
+      "title": "Chrome arrow",
+      "tags": [
+        "3d",
+        "arrow",
+        "chrome"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_3d_arrow_02.webp",
+        "format": "webp",
+        "sha256": "d97272f79e53281ef8ed366fdcc1fdda9f82b7b06b8948812c520a5d9e05943d",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_3d_cube_03",
+      "category": "three_d",
+      "title": "Glossy cube",
+      "tags": [
+        "3d",
+        "cube",
+        "isometric"
+      ],
+      "tier": "free",
+      "render_kind": "raster_overlay",
+      "capabilities": [
+        "raster_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_3d_cube_03.webp",
+        "format": "webp",
+        "sha256": "e91bc91725c996a3e231acd77179ece59fba4766eb098997c8ed0ccbb22a5c19",
+        "width": 512,
+        "height": 512
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_effect_grain_01",
+      "category": "overlays_effects",
+      "title": "Film grain",
+      "tags": [
+        "effect",
+        "grain",
+        "texture"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_effect_grain_01.webp",
+        "format": "webp",
+        "sha256": "fd0caa3e75e300b5bac6a18c3bd059d6f421b3cb056e13959a11d8f170e9ac29",
+        "width": 960,
+        "height": 540
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.35
+      },
+      "text_slot": null,
+      "featured_in_editor": true,
+      "deprecated": false
+    },
+    {
+      "id": "lib_effect_light_leak_02",
+      "category": "overlays_effects",
+      "title": "Light leak",
+      "tags": [
+        "effect",
+        "light",
+        "leak",
+        "warm"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_effect_light_leak_02.webp",
+        "format": "webp",
+        "sha256": "14530f4dbcf9be2d0d39d22665a7ab4048b1224df750af6b28403b2b2203a627",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.7
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_effect_vignette_03",
+      "category": "overlays_effects",
+      "title": "Vignette",
+      "tags": [
+        "effect",
+        "vignette",
+        "darken"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_effect_vignette_03.webp",
+        "format": "webp",
+        "sha256": "de253a862ffa538cfa9c76b9ea6d41abbfac0de53305a064c65e379704123539",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.8
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_effect_dust_04",
+      "category": "overlays_effects",
+      "title": "Dust particles",
+      "tags": [
+        "effect",
+        "dust",
+        "particles"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_effect_dust_04.webp",
+        "format": "webp",
+        "sha256": "f2b1f198ff86df7261a6cae346e42690d3ce361fcf05a72fd9991c4b64620cb8",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.6
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_effect_wash_05",
+      "category": "overlays_effects",
+      "title": "Gradient wash",
+      "tags": [
+        "effect",
+        "gradient",
+        "wash",
+        "color"
+      ],
+      "tier": "free",
+      "render_kind": "full_frame",
+      "capabilities": [
+        "full_frame_overlay"
+      ],
+      "media": {
+        "path": "raster/lib_effect_wash_05.webp",
+        "format": "webp",
+        "sha256": "55a9f58cbea47f2bbb79d0f1151845a5fbd3f63319ff4d65bc402d6d6a4174c8",
+        "width": 1920,
+        "height": 1080
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "top_left",
+        "size": "lg",
+        "opacity": 0.5
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_sfx_whoosh_01",
+      "category": "music_sfx",
+      "title": "Whoosh",
+      "tags": [
+        "sfx",
+        "whoosh",
+        "transition"
+      ],
+      "tier": "free",
+      "render_kind": "audio",
+      "capabilities": [
+        "audio"
+      ],
+      "media": {
+        "path": "audio/lib_sfx_whoosh_01.wav",
+        "format": "wav",
+        "sha256": "65e64c47e0f46833a8572b8e83f94e943faffe9c86be9f9424a1668e0566c0d0",
+        "duration_seconds": 1.2
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_sfx_click_02",
+      "category": "music_sfx",
+      "title": "Click",
+      "tags": [
+        "sfx",
+        "click",
+        "ui"
+      ],
+      "tier": "free",
+      "render_kind": "audio",
+      "capabilities": [
+        "audio"
+      ],
+      "media": {
+        "path": "audio/lib_sfx_click_02.wav",
+        "format": "wav",
+        "sha256": "455461e59b394e14aa8f09a11111888e9de2c8a34804253f66a5c30b014a2113",
+        "duration_seconds": 0.12
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_sfx_riser_03",
+      "category": "music_sfx",
+      "title": "Riser",
+      "tags": [
+        "sfx",
+        "riser",
+        "build"
+      ],
+      "tier": "free",
+      "render_kind": "audio",
+      "capabilities": [
+        "audio"
+      ],
+      "media": {
+        "path": "audio/lib_sfx_riser_03.wav",
+        "format": "wav",
+        "sha256": "6c73daf8a8c79697aa021f99032e9a0731b6477da66fbe7ac29b037446be4c0c",
+        "duration_seconds": 2.0
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_sfx_pop_04",
+      "category": "music_sfx",
+      "title": "Pop",
+      "tags": [
+        "sfx",
+        "pop",
+        "accent"
+      ],
+      "tier": "free",
+      "render_kind": "audio",
+      "capabilities": [
+        "audio"
+      ],
+      "media": {
+        "path": "audio/lib_sfx_pop_04.wav",
+        "format": "wav",
+        "sha256": "4bc1ee51ceb91b5421fb14ceabd9958ad738dd5de305a9446c496218bdb38588",
+        "duration_seconds": 0.18
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    },
+    {
+      "id": "lib_sfx_swipe_05",
+      "category": "music_sfx",
+      "title": "Swipe",
+      "tags": [
+        "sfx",
+        "swipe",
+        "transition"
+      ],
+      "tier": "free",
+      "render_kind": "audio",
+      "capabilities": [
+        "audio"
+      ],
+      "media": {
+        "path": "audio/lib_sfx_swipe_05.wav",
+        "format": "wav",
+        "sha256": "1cdeea5c637a3c2d4eb9f991ad83134996c61b85fae049b14f15706e4674cc3a",
+        "duration_seconds": 0.6
+      },
+      "source_svg": null,
+      "license": {
+        "kind": "original",
+        "commercial_use": true,
+        "attribution": "Vivid Gen",
+        "url": null
+      },
+      "defaults": {
+        "position": "bottom_right",
+        "size": "md",
+        "opacity": 1.0
+      },
+      "text_slot": null,
+      "featured_in_editor": false,
+      "deprecated": false
+    }
+  ]
+}

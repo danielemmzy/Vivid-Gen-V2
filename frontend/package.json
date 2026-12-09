@@ -19,7 +19,10 @@
     "preview": "next build && next start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test:email": "node --experimental-strip-types --test src/lib/email/transport.test.ts src/lib/email/auth-verification.test.ts src/lib/email/auth-password-reset.test.ts src/lib/email/auth-security.test.ts src/lib/password-reset-lock.test.ts"
+    "test:email": "node --experimental-strip-types --test src/lib/email/transport.test.ts src/lib/email/auth-verification.test.ts src/lib/email/auth-password-reset.test.ts src/lib/email/auth-security.test.ts src/lib/password-reset-lock.test.ts",
+    "test:unit": "node --experimental-strip-types --test src/components/projects/editor/timeline-model.test.ts src/components/jsx-escapes.test.ts src/lib/project-poll-status.test.ts src/lib/director-submission.test.ts src/lib/shot-version-picker.test.ts src/lib/brand-kit-display.test.ts",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install --with-deps chromium"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.962.0",
@@ -52,6 +55,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
+    "@playwright/test": "^1.65.0",
     "@tailwindcss/postcss": "^4.0.15",
     "@types/node": "^20.14.10",
     "@types/react": "^19.0.0",

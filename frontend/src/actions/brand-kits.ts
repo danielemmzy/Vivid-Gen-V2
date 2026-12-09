@@ -5,6 +5,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "~/lib/auth";
 import { backendFetch } from "~/lib/backend";
+import {
+  normalizeBrandKitPatch,
+  type BrandKitPatchInput,
+} from "~/lib/brand-kit-patch";
 
 async function userId() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -34,7 +38,9 @@ export interface BrandKit {
 
 export async function listBrandKits() {
   const uid = await userId();
-  return backendFetch<{ brand_kits: BrandKit[] }>(uid, "/brand-kits", { method: "GET" });
+  return backendFetch<{ brand_kits: BrandKit[] }>(uid, "/brand-kits", {
+    method: "GET",
+  });
 }
 
 export async function createBrandKit(input: {
@@ -50,7 +56,20 @@ export async function createBrandKit(input: {
   voice_id?: string;
 }) {
   const uid = await userId();
-  const result = await backendFetch<BrandKit>(uid, "/brand-kits", { method: "POST", body: JSON.stringify(input) });
+  const result = await backendFetch<BrandKit>(uid, "/brand-kits", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  revalidatePath("/brand-kits");
+  return result;
+}
+
+export async function updateBrandKit(id: string, input: BrandKitPatchInput) {
+  const uid = await userId();
+  const result = await backendFetch<BrandKit>(uid, `/brand-kits/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(normalizeBrandKitPatch(input)),
+  });
   revalidatePath("/brand-kits");
   return result;
 }
@@ -59,7 +78,11 @@ export async function createBrandKit(input: {
 // delete a brand kit through the API at all.
 export async function deleteBrandKit(id: string) {
   const uid = await userId();
-  const result = await backendFetch<{ deleted: boolean }>(uid, `/brand-kits/${id}`, { method: "DELETE" });
+  const result = await backendFetch<{ deleted: boolean }>(
+    uid,
+    `/brand-kits/${id}`,
+    { method: "DELETE" },
+  );
   revalidatePath("/brand-kits");
   return result;
 }

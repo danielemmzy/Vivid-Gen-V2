@@ -3,11 +3,11 @@ render path (see jobs/production.py::run_render_task, which assembles
 the manifest via orchestration/render_manifest_builder.py's
 `assemble_manifest_from_tasks` and calls this).
 
-Sequence: concat video tracks in order -> compose the audio timeline
-(per-scene voiceover segments at their real offsets, ducked music — see
-services/media/ffmpeg.py::compose_audio_timeline) -> burn captions ->
-apply image overlays -> burn CTA text -> upload. Every step is optional
-except the video concat itself.
+Sequence: concat video tracks in order (hard cuts or xfade fades) ->
+compose the audio timeline (per-scene voiceover segments at their real
+offsets, ducked music — see services/media/ffmpeg.py::compose_audio_timeline) ->
+full-frame overlays -> burn captions -> raster image overlays -> burn text
+-> upload. Every step is optional except the video concat itself.
 """
 import tempfile
 from pathlib import Path
@@ -19,6 +19,7 @@ from app.services.media.ffmpeg import (
     burn_captions,
     compose_audio_timeline,
     concat_clips,
+    concat_clips_with_fades,
     normalize_clip_for_assembly,
     normalize_loudness,
     overlay_image,
@@ -40,7 +41,8 @@ async def render(manifest: RenderManifest) -> str:
         tmp = Path(tmp_dir)
 
         video_paths = []
-        for track in sorted(manifest.video_tracks, key=lambda t: t.order):
+        ordered_tracks = sorted(manifest.video_tracks, key=lambda t: t.order)
+        for track in ordered_tracks:
             source_path = str(tmp / f"video_{track.order}_{track.asset_id}_source.mp4")
             normalized_path = str(tmp / f"video_{track.order}_{track.asset_id}_normalized.mp4")
             download_to_path(track.s3_key, source_path)
@@ -55,7 +57,16 @@ async def render(manifest: RenderManifest) -> str:
             video_paths.append(normalized_path)
 
         current = str(tmp / "stage_0_concat.mp4")
-        await concat_clips(video_paths, current)
+        transitions = [
+            track.transition_duration_seconds if track.transition == "fade" else 0.0
+            for track in ordered_tracks[:-1]
+        ]
+        if any(duration > 0 for duration in transitions):
+            await concat_clips_with_fades(
+                video_paths, current, transitions=transitions, frame_rate=manifest.frame_rate,
+            )
+        else:
+            await concat_clips(video_paths, current)
 
         # Compose every requested timeline track at its own in-point. Legacy
         # whole-file voiceover tracks and the previous voice_segments schema
@@ -95,6 +106,31 @@ async def render(manifest: RenderManifest) -> str:
             await normalize_loudness(current, next_stage)
             current = next_stage
 
+        # Plan 6.2 layer order: concat+fades -> audio -> full-frame layers
+        # (z_index < 10) -> captions -> raster overlays (z_index >= 10) -> text.
+        # Full-frame layers sit under captions; raster overlays and text sit
+        # on top of them.
+        async def _apply_overlays(overlays, stage_prefix: str) -> str:
+            stage = current
+            for index, overlay in enumerate(overlays):
+                overlay_local = str(tmp / f"{stage_prefix}_{index}_{overlay.asset_id}.png")
+                download_to_path(overlay.s3_key, overlay_local)
+                next_stage = str(tmp / f"{stage_prefix}_{index}.mp4")
+                await overlay_image(
+                    stage, overlay_local, next_stage, position=overlay.position,
+                    opacity=overlay.opacity, margin_px=overlay.margin_px,
+                    output_width=manifest.output_width, output_height=manifest.output_height,
+                    scale=overlay.scale, fit=overlay.fit,
+                    start_seconds=overlay.start_seconds, duration_seconds=overlay.duration_seconds,
+                )
+                stage = next_stage
+            return stage
+
+        full_frame = [overlay for overlay in manifest.overlays if overlay.z_index < 10]
+        raster = [overlay for overlay in manifest.overlays if overlay.z_index >= 10]
+        if full_frame:
+            current = await _apply_overlays(full_frame, "stage_fullframe")
+
         if manifest.caption_track:
             srt_local = str(tmp / f"captions_{manifest.caption_track.asset_id}.srt")
             download_to_path(manifest.caption_track.s3_key, srt_local)
@@ -107,12 +143,8 @@ async def render(manifest: RenderManifest) -> str:
             )
             current = next_stage
 
-        for i, overlay in enumerate(manifest.overlays):
-            overlay_local = str(tmp / f"overlay_{i}_{overlay.asset_id}.png")
-            download_to_path(overlay.s3_key, overlay_local)
-            next_stage = str(tmp / f"stage_overlay_{i}.mp4")
-            await overlay_image(current, overlay_local, next_stage, position=overlay.position, opacity=overlay.opacity)
-            current = next_stage
+        if raster:
+            current = await _apply_overlays(raster, "stage_overlay")
 
         # gap-closure: BrandKit.cta_text was previously stored and never
         # rendered — burned in here, last, so it sits on top of captions/
@@ -123,7 +155,8 @@ async def render(manifest: RenderManifest) -> str:
             await add_text_overlay(
                 current, next_stage, text=text_overlay.text, video_duration_seconds=video_duration,
                 show_for_seconds=text_overlay.duration_seconds, position=text_overlay.position,
-                start_seconds=text_overlay.start_seconds,
+                start_seconds=text_overlay.start_seconds, size=text_overlay.size,
+                output_height=manifest.output_height,
             )
             current = next_stage
 

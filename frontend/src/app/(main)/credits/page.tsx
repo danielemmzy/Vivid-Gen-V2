@@ -26,20 +26,13 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default async function CreditsPage() {
-  const [{ credits, credit_usd_value }, { transactions }, usage, packages] =
-    await Promise.all([
-      getCreditBalance(),
-      getCreditTransactions(),
-      getUsageSummary(),
-      getCreditPackages(),
-    ]);
-  const usagePercent =
-    usage.monthly_video_seconds_limit > 0
-      ? Math.min(
-          100,
-          (usage.video_seconds_used / usage.monthly_video_seconds_limit) * 100,
-        )
-      : 100;
+  const [{ credits }, { transactions }, usage, packages] = await Promise.all([
+    getCreditBalance(),
+    getCreditTransactions(),
+    getUsageSummary(),
+    getCreditPackages(),
+  ]);
+  const analyticsLimit = usage.monthly_video_seconds_limit;
 
   return (
     <div className="mx-auto max-w-3xl space-y-8 p-6">
@@ -61,10 +54,6 @@ export default async function CreditsPage() {
           <div className="font-data text-4xl font-medium">
             {credits.toLocaleString()}
           </div>
-          <p className="text-muted-foreground mt-1 text-xs">
-            \u2248 ${(credits * credit_usd_value).toFixed(2)} at $
-            {credit_usd_value.toFixed(4)} / credit
-          </p>
         </CardContent>
       </Card>
 
@@ -113,27 +102,18 @@ export default async function CreditsPage() {
               </div>
               <div className="text-right">
                 <p className="text-muted-foreground text-xs">
-                  Video seconds used / reserved
+                  Video produced this month
                 </p>
                 <p className="font-data mt-1 text-lg font-semibold">
-                  {usage.video_seconds_used}s{" "}
-                  <span className="text-muted-foreground text-sm font-normal">
-                    / {usage.monthly_video_seconds_limit}s
-                  </span>
+                  {usage.video_seconds_used}s
                 </p>
               </div>
-            </div>
-            <div className="bg-muted h-2 overflow-hidden rounded-full">
-              <div
-                className="bg-primary h-full rounded-full transition-[width]"
-                style={{ width: `${usagePercent}%` }}
-              />
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <UsageMetric
                 icon={<Gauge className="size-3.5" />}
-                label="Remaining"
-                value={`${usage.remaining_video_seconds}s`}
+                label="This month"
+                value={`${usage.video_seconds_used}s`}
               />
               <UsageMetric
                 icon={<Activity className="size-3.5" />}
@@ -152,11 +132,13 @@ export default async function CreditsPage() {
               />
             </div>
             <p className="text-muted-foreground text-xs">
-              Usage period starts{" "}
-              {new Date(usage.period_start).toLocaleDateString()}. This figure
-              includes completed output plus active plan duration reserved
-              against your allowance; failed jobs are excluded. Credit packs add
-              credits but do not automatically change your plan tier.
+              Credits pay for generation, so your balance always decides what
+              you can run. The {usage.plan_label} plan sets per-movie length,
+              concurrency and premium models; it does not cap you at{" "}
+              {analyticsLimit}s per month. Usage period starts{" "}
+              {new Date(usage.period_start).toLocaleDateString()}; failed jobs
+              are excluded. Credit packs add credits but do not change your plan
+              tier.
             </p>
           </CardContent>
         </Card>
@@ -182,7 +164,7 @@ export default async function CreditsPage() {
                     {TYPE_LABELS[txn.type] ?? txn.type}
                   </p>
                   <p className="text-muted-foreground truncate text-xs">
-                    {txn.description ?? "\u2014"} \u00b7{" "}
+                    {txn.description ?? "—"} ·{" "}
                     {formatDistanceToNow(new Date(txn.created_at), {
                       addSuffix: true,
                     })}

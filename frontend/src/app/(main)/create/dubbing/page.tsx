@@ -6,7 +6,7 @@ export default function DubbingPage() {
       <div>
         <h1 className="font-display text-2xl font-semibold">Dubbing</h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Translate a video into another language with lip-sync \u2014 this uses the same Video Translation engine as the Advanced tools tab.
+          Translate a video into another language with lip-sync — this uses the same Video Translation engine as the Advanced tools tab.
         </p>
       </div>
       <DubbingForm />

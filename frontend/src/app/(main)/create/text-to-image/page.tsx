@@ -8,7 +8,7 @@ export default async function TextToImagePage() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-6">
       <div>
-        <h1 className="font-display text-2xl font-semibold">Text \u2192 Image</h1>
+        <h1 className="font-display text-2xl font-semibold">Text → Image</h1>
         <p className="text-muted-foreground mt-1 text-sm">Generate an image from a text prompt.</p>
       </div>
       <Suspense>

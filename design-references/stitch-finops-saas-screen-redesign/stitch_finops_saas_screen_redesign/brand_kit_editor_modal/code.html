@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "secondary-fixed-dim": "#ffb3b1", "on-error-container": "#ffdad6", "surface": "#131315", "inverse-surface": "#e5e1e4", "primary-fixed": "#ffdadb", "secondary": "#ffb3b1", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "on-tertiary-fixed-variant": "#005233", "surface-bright": "#39393b", "on-tertiary": "#003822", "on-secondary": "#680011", "secondary-container": "#ad0224", "primary-fixed-dim": "#ffb2b7", "on-tertiary-container": "#00311d", "on-primary": "#67001b", "inverse-on-surface": "#303032", "tertiary-container": "#1fa46d", "error-container": "#93000a", "background": "#131315", "surface-container-high": "#2a2a2c", "on-secondary-fixed-variant": "#92001c", "surface-container": "#201f21", "surface-dim": "#131315", "primary": "#ffb2b7", "surface-container-highest": "#353437", "tertiary-fixed-dim": "#64dca0", "on-tertiary-fixed": "#002112", "on-primary-fixed": "#40000d", "on-secondary-container": "#ffb8b5", "primary-container": "#ff516a", "surface-container-low": "#1b1b1d", "secondary-fixed": "#ffdad8", "error": "#ffb4ab", "surface-container-lowest": "#0e0e10", "tertiary": "#64dca0", "on-background": "#e5e1e4", "outline-variant": "#5b4041", "inverse-primary": "#bc0b3b", "surface-variant": "#353437", "surface-tint": "#ffb2b7", "on-primary-fixed-variant": "#92002a", "on-primary-container": "#5b0017", "outline": "#aa888a", "tertiary-fixed": "#82f9ba", "on-error": "#690005" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "margin": "1rem", "space-xl": "2rem", "space-sm": "0.5rem", "space-lg": "1.25rem", "space-xs": "0.25rem", "space-md": "0.75rem", "gutter": "1rem" }, "fontFamily": { "display-hero-mobile": [ "Geist" ], "headline-lg": [ "Geist" ], "body-sm": [ "Geist" ], "headline-sm": [ "Geist" ], "body-lg": [ "Geist" ], "body-md": [ "Geist" ], "label-mono": [ "Space Mono" ], "headline-lg-mobile": [ "Geist" ], "display-hero": [ "Geist" ], "label-mono-bold": [ "Space Mono" ], "headline-md": [ "Geist" ] }, "fontSize": { "display-hero-mobile": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" } ], "headline-lg": [ "32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" } ], "body-sm": [ "12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" } ], "headline-sm": [ "16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" } ], "body-lg": [ "15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" } ], "body-md": [ "13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" } ], "label-mono": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" } ], "headline-lg-mobile": [ "24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" } ], "display-hero": [ "48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" } ], "label-mono-bold": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" } ], "headline-md": [ "20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" } ] } } } };</script></head><body class="bg-surface font-body-md text-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-lowest z-50 flex flex-col justify-between border-r border-surface-container-high"><div class="flex flex-col"><div class="h-16 px-space-lg flex items-center gap-space-sm border-b border-surface-container-high"><span class="material-symbols-outlined text-primary-container text-[22px]">bolt</span><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">Vivid<span class="text-primary-container">Gen</span></span></div><div class="p-space-md"><span class="px-space-sm pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Studio Core</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="dashboard" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">auto_awesome</span><span>Create</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">perm_media</span><span>Generations</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder</span><span>Projects</span></a></nav><span class="px-space-sm pt-space-lg pb-space-xs font-label-mono text-label-mono uppercase tracking-wider text-outline block">Management</span><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface border-l-2 border-primary-container font-medium"><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="credits" href="#"><span class="material-symbols-outlined text-[18px]">account_balance_wallet</span><span>Billing</span></a><a class="flex items-center gap-space-md px-space-md py-space-sm rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-all" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div></div><div class="p-space-md border-t border-surface-container-high"><div class="flex items-center justify-between p-space-sm rounded-xl bg-surface-container-low"><div class="flex items-center gap-space-sm overflow-hidden"><div class="w-8 h-8 rounded-full bg-primary flex-shrink-0 flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col truncate"><span class="font-body-sm text-body-sm font-medium text-on-surface truncate">Creator Studio</span><span class="font-label-mono text-label-mono text-primary truncate">Pro Tier</span></div></div><a class="text-outline hover:text-on-surface transition-colors p-space-xs" data-path="login" href="#"><span class="material-symbols-outlined text-[18px]">logout</span></a></div></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/90 backdrop-blur-xl border-b border-surface-container-high z-40 px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="hover:text-on-surface transition-colors cursor-pointer">Studio Workspace</span><span>/</span><span class="hover:text-on-surface transition-colors cursor-pointer">Projects</span><span>/</span><span class="text-on-surface font-medium truncate max-w-xs">Sci-Fi Short: Episode 1 – The Signal</span></div><div class="px-space-sm py-space-xs rounded bg-surface-container-high border border-outline-variant flex items-center gap-space-xs"><span class="material-symbols-outlined text-primary-container text-[14px]">memory</span><span class="font-label-mono text-label-mono uppercase tracking-wider text-on-surface-variant">ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-lg"><div class="flex items-center gap-space-xs font-label-mono text-label-mono bg-surface-container-low px-space-md py-space-xs rounded-lg border border-surface-container-high"><span class="material-symbols-outlined text-primary text-[16px]">generating_tokens</span><span class="text-on-surface font-medium">14,850</span><span class="text-outline">cr</span></div><button class="h-8 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium hover:bg-primary-container/90 transition-all flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></header><main class="relative pt-16 min-h-screen bg-surface w-full px-gutter-desktop"><div class="flex flex-col w-full relative">
+<!-- Underlay Workspace Context: Studio Settings & Brand Kits Overview (Dimmed Contextual Base) -->
+<div class="w-full flex flex-col gap-space-lg select-none opacity-40 pointer-events-none filter blur-[1px]">
+<!-- Top Settings Header Bar -->
+<div class="flex items-center justify-between py-space-sm">
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-outline">WORKSPACE CONFIGURATION // IDENTITY MATRIX</span>
+<h1 class="font-headline-lg text-headline-lg text-on-surface">Brand Kits &amp; Production Design</h1>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="px-space-md py-space-xs rounded-lg bg-surface-container-high text-on-surface-variant font-label-mono text-label-mono">
+          PRESET STORAGE: 4 / 12 SLOTS USED
+        </div>
+<div class="h-9 px-space-md rounded bg-primary-container text-on-primary-container font-headline-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">add</span>
+<span>New Identity Kit</span>
+</div>
+</div>
+</div>
+<!-- Background Mock Kit Grid -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-lg">
+<div class="p-space-lg rounded-xl bg-surface-container-low flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-tertiary">CURRENT ACTIVE</span>
+<span class="font-label-mono text-label-mono text-outline">ID: BK-9042</span>
+</div>
+<div class="h-32 rounded-lg bg-surface-container flex items-center justify-center">
+<span class="font-headline-md text-headline-md text-on-surface">Cyberpunk Noir Production</span>
+</div>
+</div>
+<div class="p-space-lg rounded-xl bg-surface-container-low flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-outline">INACTIVE</span>
+<span class="font-label-mono text-label-mono text-outline">ID: BK-8411</span>
+</div>
+<div class="h-32 rounded-lg bg-surface-container flex items-center justify-center">
+<span class="font-headline-md text-headline-md text-outline">Hyperion Architectural Lab</span>
+</div>
+</div>
+<div class="p-space-lg rounded-xl bg-surface-container-low flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono text-outline">COMMERCIAL DRAFT</span>
+<span class="font-label-mono text-label-mono text-outline">ID: BK-7720</span>
+</div>
+<div class="h-32 rounded-lg bg-surface-container flex items-center justify-center">
+<span class="font-headline-md text-headline-md text-outline">Tokyo Neo-Retro Anime</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Modal / Drawer Backdrop Layer -->
+<div class="fixed inset-0 z-50 bg-[#0a0a0c]/85 backdrop-blur-sm flex justify-center items-center p-space-md md:p-space-xl overflow-y-auto">
+<!-- Main Modal Canvas Container (980px max-width, dark monolithic studio styling) -->
+<div class="relative w-full max-w-[1020px] bg-surface-container-lowest rounded-xl shadow-[0_24px_64px_-8px_rgba(0,0,0,0.85)] flex flex-col max-h-[942px] overflow-hidden my-auto">
+<!-- Subtle Specular Gradient Trace at Top -->
+<div class="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-primary-container to-transparent opacity-80"></div>
+<!-- Modal Header -->
+<div class="px-space-xl pt-space-lg pb-space-md bg-surface-container-low flex flex-col gap-space-sm shrink-0">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm font-label-mono text-label-mono text-outline">
+<span class="text-primary-container">SETTINGS</span>
+<span>//</span>
+<span>BRAND KITS</span>
+<span>//</span>
+<span class="text-on-surface">EDIT KIT</span>
+<span class="ml-space-sm px-space-xs py-[2px] rounded bg-surface-container-high text-outline text-[10px] tracking-wider">REV 2.4.1</span>
+</div>
+<div class="flex items-center gap-space-xs">
+<button class="h-7 px-space-sm rounded bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-mono text-label-mono flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span>Duplicate</span>
+</button>
+<button class="h-7 px-space-sm rounded bg-surface-container text-error hover:bg-error-container/40 transition-colors font-label-mono text-label-mono flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">delete</span>
+<span>Delete</span>
+</button>
+<div class="h-4 w-[1px] bg-surface-container-high mx-space-xs"></div>
+<button class="h-7 w-7 rounded bg-surface-container text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors flex items-center justify-center" title="Close (Esc)">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-space-md pt-space-xs">
+<div class="flex items-center gap-space-md">
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight">Cyberpunk Noir Production</h2>
+<div class="flex items-center gap-space-xs">
+<span class="px-space-sm py-[2px] rounded bg-primary-container/20 text-primary font-label-mono-bold text-label-mono uppercase tracking-wider flex items-center gap-1 shadow-[0_0_12px_-2px_rgba(244,63,94,0.3)]">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container animate-pulse"></span>
+                ACTIVE DEFAULT
+              </span>
+<span class="px-space-sm py-[2px] rounded bg-surface-container-high text-outline font-label-mono text-label-mono">
+                KIT_ID: BK-9042
+              </span>
+</div>
+</div>
+<div class="flex items-center gap-space-sm font-label-mono text-label-mono text-outline">
+<span class="material-symbols-outlined text-[14px] text-tertiary">check_circle</span>
+<span>AUTOSAVED TO CLOUD VAULT</span>
+</div>
+</div>
+<!-- Tab Bar Navigation -->
+<div class="flex items-center gap-space-xs mt-space-md overflow-x-auto no-scrollbar">
+<button class="h-9 px-space-md rounded-t-lg bg-surface-container-lowest text-primary font-label-mono-bold text-label-mono flex items-center gap-space-xs transition-all relative">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+<span>Visual &amp; Logos</span>
+<div class="absolute bottom-0 left-0 right-0 h-[2px] bg-primary-container"></div>
+</button>
+<button class="h-9 px-space-md rounded-t-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-mono text-label-mono flex items-center gap-space-xs transition-all">
+<span class="material-symbols-outlined text-[16px]">palette</span>
+<span>Color Harmonics</span>
+</button>
+<button class="h-9 px-space-md rounded-t-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-mono text-label-mono flex items-center gap-space-xs transition-all">
+<span class="material-symbols-outlined text-[16px]">subtitles</span>
+<span>Typography &amp; Subtitles</span>
+</button>
+<button class="h-9 px-space-md rounded-t-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-mono text-label-mono flex items-center gap-space-xs transition-all">
+<span class="material-symbols-outlined text-[16px]">graphic_eq</span>
+<span>Audio Bed &amp; Voice</span>
+</button>
+<button class="h-9 px-space-md rounded-t-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container font-label-mono text-label-mono flex items-center gap-space-xs transition-all">
+<span class="material-symbols-outlined text-[16px]">branding_watermark</span>
+<span>Export &amp; Watermarks</span>
+</button>
+</div>
+</div>
+<!-- Scrollable Form Workbench Body -->
+<div class="px-space-xl py-space-lg overflow-y-auto flex flex-col gap-space-xl bg-surface-container-lowest">
+<!-- SECTION 1: Kit Metadata & Genre Configuration -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 01</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Identity Baseline</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Global namespace and thematic classification used by auto-prompt injection engines.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-md bg-surface-container-low p-space-lg rounded-xl">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-label-mono uppercase text-outline">Production Kit Name</label>
+<input class="h-10 px-space-md rounded bg-surface-container-lowest text-on-surface font-body-md text-body-md focus:bg-surface-container-high transition-colors outline-none" type="text" value="Cyberpunk Noir Production"/>
+</div>
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-label-mono uppercase text-outline">Target Production Genre</label>
+<div class="relative">
+<select class="w-full h-10 px-space-md rounded bg-surface-container-lowest text-on-surface font-body-md text-body-md appearance-none focus:bg-surface-container-high transition-colors outline-none pr-8">
+<option selected="">Sci-Fi / Cinematic Noir</option>
+<option>Commercial / Tech Brand</option>
+<option>Anime / Cel-Shaded Action</option>
+<option>Documentary / Naturalist</option>
+</select>
+<span class="material-symbols-outlined text-[18px] text-outline absolute right-2.5 top-2.5 pointer-events-none">expand_more</span>
+</div>
+</div>
+</div>
+<div class="flex items-center gap-space-sm pt-space-xs">
+<span class="font-label-mono text-label-mono text-outline">CLASSIFIER TAGS:</span>
+<div class="flex flex-wrap gap-space-xs">
+<span class="px-space-xs py-[2px] rounded bg-surface-container text-on-surface-variant font-label-mono text-label-mono">#dystopian</span>
+<span class="px-space-xs py-[2px] rounded bg-surface-container text-on-surface-variant font-label-mono text-label-mono">#anamorphic</span>
+<span class="px-space-xs py-[2px] rounded bg-surface-container text-on-surface-variant font-label-mono text-label-mono">#synthwave</span>
+<span class="px-space-xs py-[2px] rounded bg-surface-container text-primary-container font-label-mono text-label-mono cursor-pointer hover:bg-surface-container-high">+ Add Tag</span>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 2: Brand Logo & Watermark Positioning Matrix -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 02</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Vector Mark &amp; Safezone</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Embedded watermark telemetry and viewport safe-frame positioning matrix.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-lg bg-surface-container-low p-space-lg rounded-xl">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-lg">
+<!-- Upload Asset & Vector Display -->
+<div class="flex flex-col gap-space-sm">
+<span class="font-label-mono text-label-mono uppercase text-outline">Primary Glyph / Watermark</span>
+<div class="h-44 rounded-lg bg-surface-container-lowest p-space-md flex flex-col items-center justify-between relative group">
+<div class="w-full flex items-center justify-between text-outline font-label-mono text-[10px]">
+<span>CYBERPUNK_GLYPH.SVG</span>
+<span>256x256 • ALPHA</span>
+</div>
+<!-- Monochromatic Custom SVG Mark -->
+<div class="w-20 h-20 flex items-center justify-center text-primary-container">
+<svg class="w-16 h-16 fill-none stroke-current" stroke-width="2.5" viewbox="0 0 100 100">
+<polygon points="50,6 94,82 6,82" stroke-linejoin="round"></polygon>
+<circle cx="50" cy="54" r="16" stroke-dasharray="3 3"></circle>
+<line x1="50" x2="50" y1="24" y2="38"></line>
+<line x1="28" x2="40" y1="68" y2="60"></line>
+<line x1="72" x2="60" y1="68" y2="60"></line>
+<circle class="fill-current" cx="50" cy="54" r="4"></circle>
+</svg>
+</div>
+<div class="w-full flex items-center justify-center gap-space-xs">
+<button class="px-space-sm py-1 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-label-mono text-label-mono transition-colors">Replace SVG</button>
+<button class="px-space-sm py-1 rounded bg-surface-container hover:bg-surface-container-high text-outline hover:text-on-surface font-label-mono text-label-mono transition-colors">Clear</button>
+</div>
+</div>
+</div>
+<!-- Interactive 3x3 Positioning Matrix -->
+<div class="flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono uppercase text-outline">Anchor Matrix (9-Zone)</span>
+<span class="font-label-mono text-label-mono text-primary">BOTTOM-RIGHT</span>
+</div>
+<!-- 3x3 Grid Matrix in Aspect Box -->
+<div class="h-44 rounded-lg bg-surface-container-lowest p-space-sm flex flex-col justify-between">
+<div class="grid grid-cols-3 gap-space-xs h-full w-full">
+<!-- Row 1 -->
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<!-- Row 2 -->
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<!-- Row 3 -->
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<button class="rounded bg-surface-container hover:bg-surface-container-high transition-colors flex items-center justify-center text-outline hover:text-on-surface">
+<div class="w-2 h-2 rounded-full bg-surface-bright"></div>
+</button>
+<!-- Selected Bottom-Right -->
+<button class="rounded bg-primary-container/20 flex items-center justify-center text-primary-container shadow-[0_0_12px_rgba(244,63,94,0.3)]">
+<div class="w-3 h-3 rounded-full bg-primary-container"></div>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Precision Sliders: Opacity, Scale & Safe Margin -->
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-lg pt-space-xs">
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-label-mono text-label-mono">
+<span class="text-outline uppercase">Watermark Opacity</span>
+<span class="text-on-surface">15%</span>
+</div>
+<div class="h-6 flex items-center relative">
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary-container w-[15%]"></div>
+</div>
+<div class="w-3.5 h-3.5 rounded-full bg-on-surface absolute left-[15%] -translate-x-1/2 shadow"></div>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="flex justify-between font-label-mono text-label-mono">
+<span class="text-outline uppercase">Render Scale Ratio</span>
+<span class="text-on-surface">12%</span>
+</div>
+<div class="h-6 flex items-center relative">
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden">
+<div class="h-full bg-primary-container w-[12%]"></div>
+</div>
+<div class="w-3.5 h-3.5 rounded-full bg-on-surface absolute left-[12%] -translate-x-1/2 shadow"></div>
+</div>
+</div>
+</div>
+<!-- Safezone Constraint Toggle -->
+<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-lowest">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-tertiary">crop_free</span>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">EBU R95 90% Title Safe Area Enforcement</span>
+<span class="font-body-sm text-body-sm text-outline">Constrains logo and critical telemetry inside broadcast safe frame.</span>
+</div>
+</div>
+<div class="w-10 h-5 bg-primary-container rounded-full relative cursor-pointer p-0.5 flex items-center justify-end">
+<div class="w-4 h-4 rounded-full bg-on-primary shadow-sm"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 3: Color Harmonics & LUT Matrix -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 03</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Harmonics &amp; 3D LUT</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Master chromatic swatches and output color transformation pipeline.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-md bg-surface-container-low p-space-lg rounded-xl">
+<!-- 4-Color Swatch Palette Grid -->
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-space-sm">
+<!-- Swatch 1: Coral / Primary -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="h-16 w-full rounded relative shadow-inner" style="background-color: #f43f5e;">
+<span class="absolute bottom-1 right-1.5 font-label-mono text-[9px] uppercase px-1 rounded bg-black/40 text-white">Dominant</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Primary</span>
+<span class="material-symbols-outlined text-[13px] text-primary cursor-pointer">lock</span>
+</div>
+<input class="h-7 px-1.5 rounded bg-surface-container font-label-mono text-label-mono text-on-surface outline-none" type="text" value="#f43f5e"/>
+</div>
+</div>
+<!-- Swatch 2: Cyan Highlight -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="h-16 w-full rounded relative shadow-inner" style="background-color: #06b6d4;">
+<span class="absolute bottom-1 right-1.5 font-label-mono text-[9px] uppercase px-1 rounded bg-black/40 text-white">Accent</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Cyan Rim</span>
+<span class="material-symbols-outlined text-[13px] text-outline hover:text-on-surface cursor-pointer">lock_open</span>
+</div>
+<input class="h-7 px-1.5 rounded bg-surface-container font-label-mono text-label-mono text-on-surface outline-none" type="text" value="#06b6d4"/>
+</div>
+</div>
+<!-- Swatch 3: Deep Void -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="h-16 w-full rounded relative shadow-inner" style="background-color: #0e0e10;">
+<span class="absolute bottom-1 right-1.5 font-label-mono text-[9px] uppercase px-1 rounded bg-white/20 text-white">Shadow</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Deep Void</span>
+<span class="material-symbols-outlined text-[13px] text-primary cursor-pointer">lock</span>
+</div>
+<input class="h-7 px-1.5 rounded bg-surface-container font-label-mono text-label-mono text-on-surface outline-none" type="text" value="#0e0e10"/>
+</div>
+</div>
+<!-- Swatch 4: Gold Rim -->
+<div class="p-space-sm rounded-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="h-16 w-full rounded relative shadow-inner" style="background-color: #eab308;">
+<span class="absolute bottom-1 right-1.5 font-label-mono text-[9px] uppercase px-1 rounded bg-black/40 text-white">Specular</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-[10px] text-outline uppercase">Gold Rim</span>
+<span class="material-symbols-outlined text-[13px] text-outline hover:text-on-surface cursor-pointer">lock_open</span>
+</div>
+<input class="h-7 px-1.5 rounded bg-surface-container font-label-mono text-label-mono text-on-surface outline-none" type="text" value="#eab308"/>
+</div>
+</div>
+</div>
+<!-- Grade LUT Profile Selector Bar -->
+<div class="p-space-md rounded-lg bg-surface-container-lowest flex flex-col sm:flex-row sm:items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded bg-surface-container flex items-center justify-center shrink-0 text-primary">
+<span class="material-symbols-outlined text-[22px]">gradient</span>
+</div>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-medium">ARRI-Log to Cyberpunk Teal &amp; Coral (Rec.709 3D LUT)</span>
+<span class="font-label-mono text-label-mono text-outline">.CUBE 33x33x33 • CINEMATIC TONAL COMPRESSION</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<button class="h-8 px-space-md rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-mono text-label-mono transition-colors">
+                  Swap LUT
+                </button>
+<button class="h-8 px-space-sm rounded bg-surface-container hover:bg-surface-container-high text-outline hover:text-on-surface transition-colors" title="LUT Preview Curve">
+<span class="material-symbols-outlined text-[18px]">query_stats</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 4: Typography & Dynamic Subtitles -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 04</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Typographic System</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Hierarchy rules and burn-in subtitle render styling for narrative cuts.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-md bg-surface-container-low p-space-lg rounded-xl">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-label-mono uppercase text-outline">Display Headings Font</label>
+<div class="h-10 px-space-md rounded bg-surface-container-lowest text-on-surface flex items-center justify-between">
+<span class="font-headline-sm text-headline-sm font-semibold tracking-tight">Bricolage Grotesque</span>
+<span class="font-label-mono text-[10px] text-outline">H1 - H3</span>
+</div>
+</div>
+<div class="flex flex-col gap-space-xs">
+<label class="font-label-mono text-label-mono uppercase text-outline">Body &amp; Meta Stream Font</label>
+<div class="h-10 px-space-md rounded bg-surface-container-lowest text-on-surface flex items-center justify-between">
+<span class="font-body-md text-body-md">Geist Sans Variable</span>
+<span class="font-label-mono text-[10px] text-outline">400 / 500</span>
+</div>
+</div>
+</div>
+<!-- Dynamic Subtitle Stylizer Box -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono uppercase text-outline">Subtitle Burn-In Preset</span>
+<span class="font-label-mono text-label-mono text-outline">PREVIEW OVER COMPOSITE</span>
+</div>
+<div class="relative h-28 rounded-lg overflow-hidden flex items-end justify-center pb-space-md bg-surface-container-lowest" data-alt="Dark cinematic cyberpunk alleyway with neon reflections in rain puddles, anamorphic lens flare, moody shadow atmosphere with cyan and deep red grading" style="background-image: linear-gradient(180deg, rgba(14,14,16,0.3) 0%, rgba(14,14,16,0.9) 100%), url('https://lh3.googleusercontent.com/aida-public/AB6AXuCH6DqWdnltCiPUgEoHcWdF12ApULyXFAUhNxQeB6xJCsJi4L0HgewVM7XT3eq8HQS7-wgjXhfjI-paIuJZWmdn4vty8VQQQxUgP1H5X91ltLanHo-TlCeG3a7MH9yqx6kP--xKxq_fHW3LxRFLeCMRGbaxqNUCyQt53BfRMmrqbjmUbQdEo7Z0-9dV-pGxsNxEAn0az-TfvXSrEhZVf4VQwuX22vG0CeokvrYSnzc');">
+<div class="px-space-md py-1 rounded bg-[#0e0e10]/95 backdrop-blur-md shadow-lg flex items-center gap-space-sm">
+<span class="font-label-mono text-[11px] text-[#eab308]">[00:03.20]</span>
+<span class="font-headline-sm text-body-sm text-[#f4f4f5] font-medium tracking-wide">Neural signal acquired in Sector 7.</span>
+</div>
+</div>
+<div class="flex items-center justify-between text-outline font-label-mono text-[10px] pt-1">
+<span>PRESET: SUBRIP SANS / HIGH-CONTRAST BOXED</span>
+<span>ALIGNMENT: BOTTOM CENTER (64PX OFFSET)</span>
+</div>
+</div>
+</div>
+</div>
+<!-- SECTION 5: Audio Atmosphere & Voice Actor LoRA -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 05</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Audio Bed &amp; Voice Model</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Default ambient room tone and persistent AI vocal likeness actor.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-md bg-surface-container-low p-space-lg rounded-xl">
+<!-- Audio Bed Waveform Preview -->
+<div class="p-space-md rounded-lg bg-surface-container-lowest flex flex-col gap-space-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<button class="w-8 h-8 rounded-full bg-primary-container text-on-primary-container flex items-center justify-center shadow">
+<span class="material-symbols-outlined text-[18px]">play_arrow</span>
+</button>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface font-medium">Cyber-Drone 48kHz (Ambient Synth)</span>
+<span class="font-label-mono text-[10px] text-outline">STEREO WAV • 02:40 LOOP • -12dB AUTO-DUCKING</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-mono text-label-mono text-tertiary">LOOP: ON</span>
+<button class="h-7 px-space-xs text-outline hover:text-on-surface">
+<span class="material-symbols-outlined text-[16px]">more_vert</span>
+</button>
+</div>
+</div>
+<!-- Audio Waveform Visualization (SVG Bars) -->
+<div class="h-10 w-full flex items-center gap-[3px] px-space-sm bg-surface-container/60 rounded">
+<div class="w-1 h-3 bg-primary-container/40 rounded-full"></div>
+<div class="w-1 h-5 bg-primary-container/60 rounded-full"></div>
+<div class="w-1 h-7 bg-primary-container rounded-full"></div>
+<div class="w-1 h-4 bg-primary-container/80 rounded-full"></div>
+<div class="w-1 h-8 bg-primary-container rounded-full"></div>
+<div class="w-1 h-6 bg-primary-container rounded-full"></div>
+<div class="w-1 h-2 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-5 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-9 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-4 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-7 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-3 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-6 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-8 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-5 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-3 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-6 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-4 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-7 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-2 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-5 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-6 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-8 bg-surface-bright rounded-full"></div>
+<div class="w-1 h-3 bg-surface-bright rounded-full"></div>
+</div>
+</div>
+<!-- AI Voice Actor LoRA Row -->
+<div class="p-space-md rounded-lg bg-surface-container-lowest flex items-center justify-between">
+<div class="flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-full bg-secondary-container/60 flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined text-[20px]">record_voice_over</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<span class="font-body-md text-body-md text-on-surface font-medium">Aura Synth (British / Low Register)</span>
+<span class="px-space-xs py-[1px] rounded bg-tertiary-container/30 text-tertiary font-label-mono text-[9px]">98% CONSISTENCY</span>
+</div>
+<span class="font-label-mono text-label-mono text-outline">LORA CHECKPOINT: aura-noir-v3.safetensors</span>
+</div>
+</div>
+<button class="h-8 px-space-md rounded bg-surface-container hover:bg-surface-container-high text-on-surface font-label-mono text-label-mono transition-colors">
+                Configure Actor
+              </button>
+</div>
+</div>
+</div>
+<!-- SECTION 6: Project Automation & Governance Rules -->
+<div class="grid grid-cols-1 md:grid-cols-12 gap-space-lg items-start">
+<div class="md:col-span-4 flex flex-col gap-space-xs">
+<span class="font-label-mono text-label-mono uppercase tracking-wider text-primary">MODULE 06</span>
+<h3 class="font-headline-sm text-headline-sm text-on-surface">Inheritance &amp; Policy</h3>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Automated application to new sequences and master export enforcement.</p>
+</div>
+<div class="md:col-span-8 flex flex-col gap-space-sm bg-surface-container-low p-space-lg rounded-xl">
+<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-lowest">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-primary">auto_mode</span>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Auto-apply to all new productions in 'Sci-Fi' category</span>
+<span class="font-body-sm text-body-sm text-outline">Newly initialized timeline projects immediately inherit this kit.</span>
+</div>
+</div>
+<div class="w-10 h-5 bg-primary-container rounded-full relative cursor-pointer p-0.5 flex items-center justify-end">
+<div class="w-4 h-4 rounded-full bg-on-primary shadow-sm"></div>
+</div>
+</div>
+<div class="flex items-center justify-between p-space-sm rounded bg-surface-container-lowest">
+<div class="flex items-center gap-space-sm">
+<span class="material-symbols-outlined text-[18px] text-tertiary">security</span>
+<div class="flex flex-col">
+<span class="font-body-md text-body-md text-on-surface">Enforce watermark on all exported master cuts</span>
+<span class="font-body-sm text-body-sm text-outline">Renders cannot bypass watermark overlay without admin key.</span>
+</div>
+</div>
+<div class="w-10 h-5 bg-primary-container rounded-full relative cursor-pointer p-0.5 flex items-center justify-end">
+<div class="w-4 h-4 rounded-full bg-on-primary shadow-sm"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Modal Studio Footer -->
+<div class="px-space-xl py-space-md bg-surface-container-low flex flex-col sm:flex-row items-center justify-between gap-space-md shrink-0">
+<div class="flex items-center gap-space-sm font-label-mono text-label-mono text-outline">
+<span class="material-symbols-outlined text-[16px] text-tertiary">sync</span>
+<span>Changes sync immediately across 4 linked productions and 18 shot render pipelines.</span>
+</div>
+<div class="flex items-center gap-space-sm shrink-0">
+<button class="h-9 px-space-md rounded bg-surface-container text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high font-headline-sm text-body-sm font-medium transition-colors">
+            Discard Changes
+          </button>
+<button class="h-9 px-space-lg rounded bg-primary-container text-on-primary-container hover:bg-primary-container/90 font-headline-sm text-body-sm font-medium shadow-[0_0_16px_-2px_rgba(244,63,94,0.35)] transition-all flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">save</span>
+<span>Save Brand Kit (Cmd + S)</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div></main></div></body></html>

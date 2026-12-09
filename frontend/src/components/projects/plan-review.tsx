@@ -10,7 +10,6 @@ import {
   type ScenePlan,
 } from "~/actions/director";
 import type { Character } from "~/actions/projects";
-import { BackendError } from "~/lib/backend";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
@@ -18,18 +17,29 @@ import { estimateCredits } from "~/lib/pricing";
 import type { CatalogModel } from "~/actions/models";
 import { cn } from "~/lib/utils";
 
-function isSceneExecutable(scene: ScenePlan): boolean {
-  if (
-    scene.visual_type === "generated_video" ||
-    scene.visual_type === "user_asset"
-  )
-    return true;
-  if (
-    scene.visual_type === "stock_video" ||
-    scene.visual_type === "stock_image"
-  )
-    return Boolean(scene.stock_source_url);
-  return false;
+/**
+ * Mirrors backend/app/orchestration/executor.py's `is_scene_executable` and
+ * plan_validator.py's per-scene source rules. A non-null result here is
+ * exactly what makes POST /approve-plan answer 422, which used to look like
+ * "the storyboard won't let me continue".
+ */
+function sceneIssue(scene: ScenePlan): string | null {
+  switch (scene.visual_type) {
+    case "generated_video":
+      return null;
+    case "user_asset":
+      return scene.source_asset_s3_key
+        ? null
+        : "Choose which uploaded clip this scene uses.";
+    case "stock_video":
+      return scene.stock_source_url
+        ? null
+        : "Add a stock video URL, or make this an AI video scene.";
+    default:
+      // generated_image / stock_image / text_graphic cannot become a video
+      // clip, so the renderer would silently drop the scene.
+      return "The finished video is built from clips, so this scene needs to be AI video, a stock clip, or your own clip.";
+  }
 }
 
 function renumberScenes(scenes: ScenePlan[]): ScenePlan[] {
@@ -164,24 +174,46 @@ export function PlanReview({
       return sum + (model ? estimateCredits(model, scene.duration_seconds) : 0);
     }, 0);
 
+  const blockingScenes = plan.scenes
+    .map((scene, index) => ({ index, issue: sceneIssue(scene) }))
+    .filter((entry): entry is { index: number; issue: string } => Boolean(entry.issue));
+
+  function makeScenesVideo() {
+    setPlan((prev) => ({
+      ...prev,
+      scenes: prev.scenes.map((scene) =>
+        scene.visual_type === "generated_video"
+          ? scene
+          : {
+              ...scene,
+              visual_type: "generated_video",
+              stock_source_url: null,
+              source_asset_s3_key: null,
+            },
+      ),
+    }));
+  }
+
   async function onApprove() {
     setApproving(true);
     setValidationErrors([]);
-    try {
-      await approvePlan(projectId, plan);
-      router.push(`/projects/${projectId}`);
-      router.refresh();
-    } catch (err) {
-      if (err instanceof BackendError && Array.isArray(err.details?.errors)) {
-        setValidationErrors(err.details.errors as string[]);
+    // Approval returns a result instead of throwing: a rejected plan is an
+    // expected, explainable outcome, and a thrown server-action error would
+    // arrive here as a production-redacted "Server Components render" message
+    // with none of the per-scene reasons (lib/action-result.ts).
+    const result = await approvePlan(projectId, plan);
+    if (!result.ok) {
+      if (result.errors.length > 0) {
+        setValidationErrors(result.errors);
       } else {
-        toast.error(
-          err instanceof Error ? err.message : "Couldn't approve this plan.",
-        );
+        toast.error(result.message);
       }
-    } finally {
       setApproving(false);
+      return;
     }
+    // One navigation only: the storyboard route already reads the project
+    // after approval, so a push followed by a refresh would render it twice.
+    router.push(`/projects/${projectId}`);
   }
 
   return (
@@ -657,12 +689,26 @@ export function PlanReview({
                   placeholder="Describe the action, setting, people, and mood…"
                 />
               </label>
-              {!isSceneExecutable(scene) && (
-                <p className="text-warning text-xs">
-                  This scene needs extra setup before it can be created. Open
-                  More options below.
-                </p>
-              )}
+              {sceneIssue(scene) ? (
+                <div className="border-warning/40 bg-warning/5 rounded-lg border p-2.5">
+                  <p className="text-warning text-xs">{sceneIssue(scene)}</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="mt-2 h-7 text-xs"
+                    onClick={() =>
+                      updateScene(index, {
+                        visual_type: "generated_video",
+                        stock_source_url: null,
+                        source_asset_s3_key: null,
+                      })
+                    }
+                  >
+                    Make this an AI video scene
+                  </Button>
+                </div>
+              ) : null}
               <details className="rounded-lg border px-3 py-2.5">
                 <summary className="cursor-pointer text-sm font-medium select-none">
                   More options{" "}
@@ -675,12 +721,23 @@ export function PlanReview({
                     Scene type
                     <select
                       value={scene.visual_type}
-                      onChange={(e) =>
-                        updateScene(index, {
-                          visual_type: e.target
-                            .value as ScenePlan["visual_type"],
-                        })
-                      }
+                      onChange={(e) => {
+                        const visualType = e.target
+                          .value as ScenePlan["visual_type"];
+                        // Continuity only means anything between generated
+                        // video scenes; leaving it set on a still/asset scene
+                        // is a guaranteed 422 from the validator.
+                        updateScene(
+                          index,
+                          visualType === "generated_video"
+                            ? { visual_type: visualType }
+                            : {
+                                visual_type: visualType,
+                                continuity_mode: "none",
+                                reference_scene_number: null,
+                              },
+                        );
+                      }}
                       className="bg-background border-input mt-1 w-full rounded-md border px-3 py-2 text-sm font-normal"
                     >
                       {VISUAL_TYPES.map((type) => (
@@ -810,18 +867,44 @@ export function PlanReview({
         ))}
       </div>
 
+      {blockingScenes.length > 0 ? (
+        <section className="border-warning/40 bg-warning/5 rounded-xl border p-3 sm:p-4">
+          <p className="text-warning text-sm font-medium">
+            {blockingScenes.length === 1
+              ? "1 scene still needs a visual source."
+              : `${blockingScenes.length} scenes still need a visual source.`}
+          </p>
+          <p className="text-muted-foreground mt-1 text-xs">
+            Scene {blockingScenes.map((entry) => entry.index + 1).join(", ")}{" "}
+            — the finished video is assembled from clips, so each scene must be
+            AI video, a stock clip, or one of your own clips.
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="mt-2"
+            onClick={makeScenesVideo}
+          >
+            Make them AI video scenes
+          </Button>
+        </section>
+      ) : null}
+
       <footer className="bg-background/95 sticky bottom-3 z-10 rounded-xl border p-3 shadow-lg backdrop-blur sm:flex sm:items-center sm:justify-between sm:gap-4 sm:p-4">
         <div className="mb-3 sm:mb-0">
           <p className="text-sm font-medium">Ready to make your video?</p>
           <p className="text-muted-foreground mt-1 text-xs">
-            {estimatedTotalCredits !== null
-              ? `Estimated ${estimatedTotalCredits} credits for AI video scenes · final cost may vary`
-              : "Credit estimate unavailable"}
+            {blockingScenes.length > 0
+              ? "Fix the highlighted scenes to continue."
+              : estimatedTotalCredits !== null
+                ? `Estimated ${estimatedTotalCredits} credits for AI video scenes · final cost may vary`
+                : "Credit estimate unavailable"}
           </p>
         </div>
         <Button
           onClick={() => void onApprove()}
-          disabled={approving}
+          disabled={approving || blockingScenes.length > 0}
           className="w-full sm:w-auto"
         >
           {approving ? "Preparing your scenes…" : "Looks good — continue"}

@@ -9,7 +9,14 @@ images — completely separate from *how* ffmpeg does it. Business logic
 you can assert on the manifest a workflow builds without a real video
 file anywhere.
 """
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+TransitionKind = Literal["none", "fade"]
+OverlayScale = Literal["sm", "md", "lg", "full"]
+OverlayFit = Literal["contain", "cover"]
+TextSize = Literal["sm", "md", "lg"]
 
 
 class VideoTrack(BaseModel):
@@ -22,6 +29,11 @@ class VideoTrack(BaseModel):
     source_volume: float = Field(default=1.0, ge=0.0, le=4.0)
     source_muted: bool = False
     scene_number: int | None = None
+    # Fade applied between this track and the next one (plan 6.1). The last
+    # track's transition is ignored by the renderer. The pure maths live in
+    # services/media/fade_schedule.py.
+    transition: TransitionKind = "none"
+    transition_duration_seconds: float = Field(default=0.0, ge=0.0, le=0.5)
 
 
 class AudioTrack(BaseModel):
@@ -84,7 +96,17 @@ class ImageOverlay(BaseModel):
     asset_id: str
     s3_key: str
     position: str = "bottom_right"
-    opacity: float = 0.85
+    opacity: float = Field(default=0.85, ge=0.0, le=1.0)
+    # Editor asset layers are time-boxed and scaled; branding overlays keep the
+    # legacy defaults (always visible, raster layer, md scale).
+    start_seconds: float = Field(default=0.0, ge=0.0)
+    duration_seconds: float | None = Field(default=None, gt=0.0)
+    # None keeps the legacy branding overlay at its natural size.
+    scale: OverlayScale | None = None
+    margin_px: int = Field(default=24, ge=0)
+    z_index: int = 20      # <10 renders under captions; >=10 renders above them
+    fit: OverlayFit = "contain"
+    text: str | None = None
 
 
 class TextOverlay(BaseModel):
@@ -94,6 +116,7 @@ class TextOverlay(BaseModel):
     duration_seconds: float = 4.0
     position: str = "bottom_center"
     start_seconds: float | None = Field(default=None, ge=0.0)
+    size: TextSize = "md"
 
 class RenderManifest(BaseModel):
     project_id: str
@@ -102,6 +125,8 @@ class RenderManifest(BaseModel):
     output_height: int = 720
     frame_rate: int = 24
     target_duration_seconds: float | None = None
+    # True only for previews that had to stop at preview_render_max_seconds.
+    truncated: bool = False
     # gap-closure (0006): audio_tracks is now used only for whole-file
     # tracks (music); per-scene voiceover lines go through voice_segments
     # instead, each with its own real start_seconds offset.

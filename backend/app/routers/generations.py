@@ -3,7 +3,9 @@ return. No pricing math, no fal calls, no DB writes here — see
 services/generation/service.py for all of that. Compare this file's size
 to the original app/api/generations.py (125 lines doing everything) to see
 what "thin router" actually buys you."""
-from fastapi import APIRouter, Depends, Header
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import GenerationType
@@ -28,7 +30,7 @@ router = APIRouter(prefix="/generations", tags=["generations"], dependencies=[De
 @router.post("/text-to-image", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def text_to_image(
     body: TextToImageRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.TEXT_TO_IMAGE, model_id=body.model, quality_mode=body.quality_mode, prompt=body.prompt,
@@ -39,7 +41,7 @@ async def text_to_image(
 @router.post("/image-to-image", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def image_to_image(
     body: ImageToImageRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.IMAGE_TO_IMAGE, model_id=body.model, quality_mode=body.quality_mode, prompt=body.prompt,
@@ -50,7 +52,7 @@ async def image_to_image(
 @router.post("/text-to-video", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def text_to_video(
     body: TextToVideoRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.TEXT_TO_VIDEO, model_id=body.model, quality_mode=body.quality_mode, prompt=body.prompt,
@@ -62,7 +64,7 @@ async def text_to_video(
 @router.post("/image-to-video", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def image_to_video(
     body: ImageToVideoRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.IMAGE_TO_VIDEO, model_id=body.model, quality_mode=body.quality_mode, prompt=body.prompt,
@@ -74,7 +76,7 @@ async def image_to_video(
 @router.post("/avatar", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def avatar(
     body: AvatarRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     """Talking-photo / lip-sync. Duration is unknown until the provider
     processes the audio, so GenerationService reserves against a
@@ -91,7 +93,7 @@ async def avatar(
 @router.post("/video-translation", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def video_translation(
     body: VideoTranslationRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     model = body.model or ("video-translate-dub" if body.lip_sync else "video-dub-audio-only")
     return await GenerationService(session).create(
@@ -104,7 +106,7 @@ async def video_translation(
 @router.post("/audio-replace", response_model=GenerationResponse, dependencies=[Depends(require_generations_enabled)])
 async def audio_replace(
     body: AudioReplaceRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session),
-    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
 ):
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.AUDIO_REPLACE, model_id=body.model,
@@ -127,10 +129,23 @@ async def rename_generation(
 
 @router.get("", response_model=GenerationListResponse)
 async def list_generations(
-    limit: int = 50, offset: int = 0, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    query: str | None = Query(None, alias="q", min_length=1, max_length=200),
+    generation_type: str | None = Query(None, alias="type", min_length=1, max_length=128),
+    status: Literal["all", "processing", "completed", "failed"] = Query("all"),
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
 ):
-    items = await GenerationService(session).list_for_user(user_id, limit=min(limit, 100), offset=offset)
-    return GenerationListResponse(generations=items, limit=limit, offset=offset)
+    items, has_more = await GenerationService(session).list_for_user(
+        user_id,
+        limit=limit,
+        offset=offset,
+        query=query,
+        generation_type=generation_type,
+        status=status,
+    )
+    return GenerationListResponse(generations=items, limit=limit, offset=offset, has_more=has_more)
 
 
 @router.post("/{generation_id}/cancel", response_model=GenerationResponse)

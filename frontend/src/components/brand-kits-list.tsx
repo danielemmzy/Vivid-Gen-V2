@@ -1,15 +1,26 @@
 "use client";
 
-import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   createBrandKit,
   deleteBrandKit,
+  updateBrandKit,
   type BrandKit,
 } from "~/actions/brand-kits";
 import { FileDropInput } from "~/components/file-drop-input";
 import { Button } from "~/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "~/components/ui/alert-dialog";
 import {
   Dialog,
   DialogContent,
@@ -19,28 +30,50 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { DirectUploadStatus } from "~/components/create/direct-upload-status";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
+import { getBrandKitAssetSummary } from "~/lib/brand-kit-display";
 
-export function BrandKitsList({ brandKits }: { brandKits: BrandKit[] }) {
+export function BrandKitsList({
+  brandKits,
+  planKey,
+}: {
+  brandKits: BrandKit[];
+  planKey: string;
+}) {
   const [kits, setKits] = useState(brandKits);
+  const [deleteTarget, setDeleteTarget] = useState<BrandKit | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const deleteLock = useRef(false);
+  const isFreePlan = planKey === "free";
 
   async function onDelete(id: string) {
-    const prev = kits;
-    setKits((k) => k.filter((kit) => kit.id !== id));
+    if (deleteLock.current) return;
+    deleteLock.current = true;
+    setDeletingId(id);
     try {
       await deleteBrandKit(id);
+      setKits((current) => current.filter((kit) => kit.id !== id));
+      setDeleteTarget(null);
+      toast.success("Brand kit deleted.");
     } catch (err) {
-      setKits(prev);
       toast.error(
         err instanceof Error ? err.message : "Couldn't delete that brand kit.",
       );
+    } finally {
+      deleteLock.current = false;
+      setDeletingId(null);
     }
   }
 
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <NewBrandKitDialog onCreated={(kit) => setKits((k) => [kit, ...k])} />
+        <NewBrandKitDialog
+          isFreePlan={isFreePlan}
+          atLimit={kits.length >= 1}
+          onCreated={(kit) => setKits((k) => [kit, ...k])}
+        />
       </div>
 
       {kits.length === 0 ? (
@@ -71,21 +104,62 @@ export function BrandKitsList({ brandKits }: { brandKits: BrandKit[] }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{kit.name}</p>
                 <p className="text-muted-foreground text-xs">
-                  {[
-                    kit.logo_url && "Logo",
-                    kit.watermark_url && "Watermark",
-                    kit.default_music_url && "Music",
-                    kit.cta_text && "CTA",
-                  ]
-                    .filter(Boolean)
-                    .join(" \u00b7 ") ?? "No assets set"}
+                  {getBrandKitAssetSummary({
+                    logo: Boolean(kit.logo_url),
+                    watermark: Boolean(kit.watermark_url),
+                    music: Boolean(kit.default_music_url),
+                    callToAction: Boolean(kit.cta_text),
+                  })}
                 </p>
+                {(kit.primary_color !== null ||
+                  kit.secondary_color !== null) && (
+                  <div
+                    className="mt-2 flex flex-wrap gap-2"
+                    aria-label="Brand colors"
+                  >
+                    {[kit.primary_color, kit.secondary_color]
+                      .filter((color): color is string => Boolean(color))
+                      .map((color, index) => (
+                        <span
+                          key={`${index}-${color}`}
+                          className="inline-flex items-center gap-1.5 text-[11px]"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="size-3 rounded-full border"
+                            style={{ backgroundColor: color }}
+                          />
+                          <span className="text-muted-foreground font-mono">
+                            {color}
+                          </span>
+                        </span>
+                      ))}
+                  </div>
+                )}
+                {(kit.font_family !== null || kit.cta_text !== null) && (
+                  <p className="text-muted-foreground mt-1 truncate text-[11px]">
+                    {kit.font_family ? `Font: ${kit.font_family}` : null}
+                    {kit.font_family && kit.cta_text ? " · " : null}
+                    {kit.cta_text ? `CTA: ${kit.cta_text}` : null}
+                  </p>
+                )}
               </div>
+              <EditBrandKitDialog
+                kit={kit}
+                onUpdated={(updated) =>
+                  setKits((current) =>
+                    current.map((item) =>
+                      item.id === updated.id ? updated : item,
+                    ),
+                  )
+                }
+              />
               <Button
                 size="icon"
                 variant="ghost"
-                onClick={() => void onDelete(kit.id)}
-                aria-label="Delete brand kit"
+                onClick={() => setDeleteTarget(kit)}
+                disabled={deletingId !== null}
+                aria-label={`Delete ${kit.name}`}
               >
                 <Trash2 className="text-muted-foreground size-4" />
               </Button>
@@ -94,21 +168,169 @@ export function BrandKitsList({ brandKits }: { brandKits: BrandKit[] }) {
         </div>
       )}
 
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && deletingId === null) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This removes the saved brand kit from your account. You cannot
+              undo this from the page.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingId !== null}>
+              Keep kit
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={deletingId !== null}
+              onClick={(event) => {
+                event.preventDefault();
+                if (deleteTarget) void onDelete(deleteTarget.id);
+              }}
+            >
+              {deletingId ? "Deleting…" : "Delete kit"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <p className="text-muted-foreground text-xs">
-        A brand kit is applied automatically whenever a production plan&apos;s
-        branding.brand_kit_id is set \u2014 that still has to be passed through
-        a workflow input rather than picked from this page. All fields set below
-        (logo, watermark, music, colors, font, caption style, CTA text, voice)
-        are applied at render time.
+        {isFreePlan
+          ? "Free includes one basic brand kit with a logo, watermark, colors, font, and CTA. Background music and other advanced brand options require a paid plan."
+          : "A brand kit can be selected when a production plan has branding enabled. Additional kits need a priced approval flow that is not available yet."}
       </p>
     </div>
   );
 }
 
+function EditBrandKitDialog({
+  kit,
+  onUpdated,
+}: {
+  kit: BrandKit;
+  onUpdated: (kit: BrandKit) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(kit.name);
+  const [primaryColor, setPrimaryColor] = useState(kit.primary_color ?? "");
+  const [secondaryColor, setSecondaryColor] = useState(
+    kit.secondary_color ?? "",
+  );
+  const [fontFamily, setFontFamily] = useState(kit.font_family ?? "");
+  const [ctaText, setCtaText] = useState(kit.cta_text ?? "");
+  const [saving, setSaving] = useState(false);
+
+  async function onSave() {
+    if (!name.trim()) {
+      toast.error("Give the brand kit a name.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await updateBrandKit(kit.id, {
+        name: name.trim(),
+        primary_color: primaryColor.trim() || null,
+        secondary_color: secondaryColor.trim() || null,
+        font_family: fontFamily.trim() || null,
+        cta_text: ctaText.trim() || null,
+      });
+      onUpdated(updated);
+      setOpen(false);
+      toast.success("Brand kit updated.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't update that brand kit.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label={`Edit ${kit.name}`}>
+          <Pencil className="text-muted-foreground size-4" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit brand kit</DialogTitle>
+        </DialogHeader>
+        <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+          <label className="block space-y-1.5 text-sm">
+            <span>Name</span>
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={120}
+            />
+          </label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block space-y-1.5 text-sm">
+              <span>Primary color</span>
+              <Input
+                value={primaryColor}
+                onChange={(event) => setPrimaryColor(event.target.value)}
+                placeholder="#FFAA00"
+                maxLength={16}
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm">
+              <span>Secondary color</span>
+              <Input
+                value={secondaryColor}
+                onChange={(event) => setSecondaryColor(event.target.value)}
+                placeholder="#222222"
+                maxLength={16}
+              />
+            </label>
+          </div>
+          <label className="block space-y-1.5 text-sm">
+            <span>Caption font</span>
+            <Input
+              value={fontFamily}
+              onChange={(event) => setFontFamily(event.target.value)}
+              maxLength={120}
+            />
+          </label>
+          <label className="block space-y-1.5 text-sm">
+            <span>Call to action text</span>
+            <Input
+              value={ctaText}
+              onChange={(event) => setCtaText(event.target.value)}
+              maxLength={200}
+            />
+          </label>
+          <p className="text-muted-foreground text-xs">
+            Changing uploaded logos, watermarks, or music is not supported in
+            this editor yet.
+          </p>
+        </div>
+        <DialogFooter>
+          <Button onClick={() => void onSave()} disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function NewBrandKitDialog({
   onCreated,
+  isFreePlan,
+  atLimit,
 }: {
   onCreated: (kit: BrandKit) => void;
+  isFreePlan: boolean;
+  atLimit: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -120,7 +342,7 @@ function NewBrandKitDialog({
   const [fontFamily, setFontFamily] = useState("");
   const [ctaText, setCtaText] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const { upload, uploading } = useDirectUpload();
+  const { upload, uploading, progress, stage } = useDirectUpload();
 
   async function onCreate() {
     if (!name.trim()) {
@@ -170,9 +392,13 @@ function NewBrandKitDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" disabled={atLimit}>
           <Plus className="size-4" />
-          New brand kit
+          {atLimit
+            ? isFreePlan
+              ? "Free kit already created"
+              : "Additional kit unavailable"
+            : "New brand kit"}
         </Button>
       </DialogTrigger>
       <DialogContent>
@@ -191,6 +417,7 @@ function NewBrandKitDialog({
             label="Logo (optional)"
             preview="image"
             onFile={setLogo}
+            disabled={busy}
           />
           {/* gap-closure: watermark_s3_key was accepted by the API from
               the start but this form never collected it. Now rendered
@@ -200,13 +427,17 @@ function NewBrandKitDialog({
             label="Watermark (optional, rendered opposite the logo)"
             preview="image"
             onFile={setWatermark}
+            disabled={busy}
           />
-          <FileDropInput
-            accept="audio/*"
-            label="Default background music (optional)"
-            preview="audio"
-            onFile={setMusic}
-          />
+          {!isFreePlan && (
+            <FileDropInput
+              accept="audio/*"
+              label="Default background music (optional)"
+              preview="audio"
+              onFile={setMusic}
+              disabled={busy}
+            />
+          )}
           <div className="flex gap-2">
             <Input
               value={primaryColor}
@@ -234,6 +465,7 @@ function NewBrandKitDialog({
             maxLength={200}
           />
         </div>
+        <DirectUploadStatus progress={progress} stage={stage} />
         <DialogFooter>
           <Button onClick={() => void onCreate()} disabled={busy}>
             {uploading

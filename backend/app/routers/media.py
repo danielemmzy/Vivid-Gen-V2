@@ -4,9 +4,12 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.constants import ProviderAvailabilityStatus
-from app.core.exceptions import InvalidGenerationParamsError, ProviderNotConfiguredError, VividGenError
+from app.core.exceptions import (
+    InvalidGenerationParamsError,
+    ProviderNotConfiguredError,
+    VividGenError,
+)
 from app.dependencies import current_user_id, db_session
 from app.monitoring.metrics import media_import_total, media_search_total
 from app.services.providers.stock.registry import get_stock_provider, list_stock_providers
@@ -50,7 +53,11 @@ class StockImportRequest(BaseModel):
 @router.post("/presign-download")
 async def presign_download_endpoint(req: DownloadRequest, user_id: str = Depends(current_user_id)):
     from app.services.storage.s3 import presign_download
-    owned = req.key.startswith(f"generations/{user_id}/") or req.key.startswith(f"uploads/{user_id}/")
+    owned = (
+        req.key.startswith(f"generations/{user_id}/")
+        or req.key.startswith(f"uploads/{user_id}/")
+        or req.key.startswith(f"previews/{user_id}/")
+    )
     if not owned:
         from fastapi import HTTPException
         raise HTTPException(403, "Media key is not owned by this user")
@@ -112,6 +119,18 @@ async def import_stock_media(body: StockImportRequest, user_id: str = Depends(cu
             raise InvalidGenerationParamsError("That stock result is no longer available. Search again and choose another result.")
         from app.services.providers.stock.importer import import_stock_candidate
         imported = await import_stock_candidate(selected, user_id=user_id, kind=body.kind)
+        from app.services.storage.inventory import register_stored_file
+        await register_stored_file(
+            session,
+            user_id=user_id,
+            storage_key=imported["s3_key"],
+            category="upload",
+            source_record_type="stock_import",
+            content_type=imported["content_type"],
+            size_bytes=imported["size_bytes"],
+            metadata={"provider": provider.name, "external_id": selected.external_id},
+        )
+        await session.commit()
         media_import_total.labels(provider.name, body.kind, "success").inc()
         from app.orchestration import provider_health
         await provider_health.record_success(session, provider=provider.name, capability=f"stock_{body.kind}", latency_ms=(perf_counter() - started) * 1000)

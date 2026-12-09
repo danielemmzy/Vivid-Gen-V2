@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { createShortsWorkflow } from "~/actions/workflows";
 import { FileDropInput } from "~/components/file-drop-input";
+import { DirectUploadStatus } from "~/components/create/direct-upload-status";
 import { Button } from "~/components/ui/button";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
 
@@ -20,7 +21,7 @@ export function ShortsForm() {
   const [submitting, setSubmitting] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
-  const { upload, uploading } = useDirectUpload();
+  const { upload, uploading, progress, stage } = useDirectUpload();
 
   async function onSubmit() {
     if (!file) {
@@ -54,7 +55,9 @@ export function ShortsForm() {
         label="Drop a video, or click to browse"
         preview="video"
         onFile={setFile}
+        disabled={busy}
       />
+      <DirectUploadStatus progress={progress} stage={stage} />
       <div className="flex justify-end border-t pt-4">
         <Button onClick={() => void onSubmit()} disabled={busy}>
           {uploading

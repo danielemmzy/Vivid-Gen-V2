@@ -13,6 +13,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
+from app.core.config import settings
+from app.core.exceptions import InvalidGenerationParamsError
 from app.services.providers.audio.registry import get_transcription_provider
 from app.services.storage.s3 import download_to_path
 
@@ -24,7 +26,18 @@ class PodcastRequest(BaseModel):
     language: str = "en"
 
 
-async def build_plan_inputs(body: PodcastRequest) -> dict:
+def validate_owned_source_key(key: str, *, user_id: str, input_prefix: str) -> bool:
+    expected = f"{input_prefix.rstrip('/')}/{user_id}/direct/podcastSource/"
+    if not key.startswith(expected) or ".." in key.split("/"):
+        raise InvalidGenerationParamsError(
+            "Podcast audio must be a verified upload owned by this account.",
+            details={"reason": "source_asset_not_owned"},
+        )
+    return True
+
+
+async def build_plan_inputs(body: PodcastRequest, *, user_id: str) -> dict:
+    validate_owned_source_key(body.audio_s3_key, user_id=user_id, input_prefix=settings.s3_input_prefix)
     with tempfile.TemporaryDirectory() as tmpdir:
         local_path = str(Path(tmpdir) / "audio")
         download_to_path(body.audio_s3_key, local_path)
@@ -39,4 +52,5 @@ async def build_plan_inputs(body: PodcastRequest) -> dict:
         "style": body.style,
         "language": body.language,
         "source_facts": transcript_text[:15000],
+        "source_audio_s3_key": body.audio_s3_key,
     }

@@ -8,20 +8,343 @@ ownership policy would otherwise block — see the RLS migration's
 `app.is_system_context` bypass, which exists specifically for cases like
 this, not as a general escape hatch.
 """
-from fastapi import APIRouter, Depends
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.constants import ModerationVerdict
+from app.core.constants import GenerationStatus, ModerationVerdict
+from app.core.exceptions import IdempotencyConflictError, InvalidGenerationParamsError
 from app.dependencies import require_role, system_db_session
-from app.repository.generations import GenerationRepository
-from app.services.credits.service import CreditService
+from app.models.admin_review import AdminReviewCase, AdminReviewEvent
+from app.models.credit_correction import CreditCorrectionCase, CreditCorrectionEvent
+from app.models.generation import Generation
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.models.user_entitlement import UserEntitlement
+from app.repository.generations import GenerationRepository
+from app.services.credits.corrections import CreditCorrectionService
+from app.services.credits.service import CreditService
 from app.services.entitlements import PLAN_CATALOG
-from sqlalchemy import select, func
-from datetime import datetime, timedelta, timezone
+from app.services.admin.review_history import (
+    evidence_event_id,
+    evidence_event_matches,
+    serialize_admin_history,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+
+
+class ReviewActionRequest(BaseModel):
+    action: str = Field(min_length=8, max_length=1000)
+
+
+class ReviewEvidenceRequest(BaseModel):
+    evidence_type: str = Field(min_length=1, max_length=64)
+    note: str = Field(min_length=1, max_length=2000)
+
+
+class ResolveReviewRequest(BaseModel):
+    decision: str = Field(pattern=r"^(provider_not_accepted|provider_accepted)$")
+    reason: str = Field(min_length=12, max_length=2000)
+    provider_request_id: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+@router.get("/review-cases", dependencies=[Depends(require_role("admin", "support", "operator"))])
+async def list_review_cases(
+    status: str | None = Query(default="open", pattern=r"^(open|in_review|resolved|escalated)$"),
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(system_db_session),
+):
+    stmt = select(AdminReviewCase).order_by(AdminReviewCase.detected_at.asc()).limit(limit)
+    if status:
+        stmt = stmt.where(AdminReviewCase.status == status)
+    cases = (await session.execute(stmt)).scalars().all()
+    events: list[AdminReviewEvent] = []
+    if cases:
+        events = (await session.execute(
+            select(AdminReviewEvent)
+            .where(AdminReviewEvent.case_id.in_([case.id for case in cases]))
+            .order_by(AdminReviewEvent.created_at.asc())
+        )).scalars().all()
+    events_by_case = serialize_admin_history([case.id for case in cases], events)
+    return {"cases": [{
+        "id": case.id, "generation_id": case.generation_id, "user_id": case.user_id,
+        "provider": case.provider, "status": case.status, "reason": case.reason,
+        "evidence": case.evidence_json, "detected_at": case.detected_at.isoformat(),
+        "accepted_by": case.accepted_by, "accepted_at": case.accepted_at.isoformat() if case.accepted_at else None,
+        "initial_action": case.initial_action, "decision": case.decision,
+        "events": events_by_case[case.id],
+    } for case in cases]}
+
+
+@router.post("/review-cases/{case_id}/accept", dependencies=[Depends(require_role("admin"))])
+async def accept_review_case(
+    case_id: str,
+    body: ReviewActionRequest,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = (await session.execute(
+        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
+    if case.status != "open":
+        raise InvalidGenerationParamsError("Review case is not open", details={"status": case.status})
+    case.status = "in_review"
+    case.accepted_by = principal.user_id
+    case.accepted_at = datetime.now(timezone.utc)
+    case.initial_action = body.action
+    session.add(AdminReviewEvent(
+        id="revent_" + uuid4().hex, case_id=case.id,
+        actor_id=principal.user_id, actor_role=principal.role, action="review_started",
+        details_json={"next_action": body.action},
+    ))
+    await session.commit()
+    return {"case_id": case.id, "status": case.status, "accepted_by": case.accepted_by}
+
+
+@router.post("/review-cases/{case_id}/evidence", dependencies=[Depends(require_role("admin", "support", "operator"))])
+async def add_review_evidence(
+    case_id: str,
+    body: ReviewEvidenceRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    principal=Depends(require_role("admin", "support", "operator")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    try:
+        event_id = evidence_event_id(idempotency_key or "")
+    except ValueError as exc:
+        raise InvalidGenerationParamsError(str(exc)) from exc
+    evidence_type = body.evidence_type.strip()
+    note = body.note.strip()
+    if not evidence_type or not note:
+        raise InvalidGenerationParamsError("Evidence type and note are required")
+    case = (await session.execute(
+        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
+    existing = await session.get(AdminReviewEvent, event_id)
+    details = {"evidence_type": evidence_type, "note": note}
+    if existing:
+        if not evidence_event_matches(
+            existing, case_id=case.id, actor_id=principal.user_id, details=details,
+        ):
+            raise IdempotencyConflictError("Idempotency-Key was already used with different evidence")
+        return {"case_id": case.id, "evidence_recorded": True, "duplicate": True}
+    if case.status == "resolved":
+        raise InvalidGenerationParamsError("Resolved review cases are immutable")
+    session.add(AdminReviewEvent(
+        id=event_id, case_id=case.id,
+        actor_id=principal.user_id, actor_role=principal.role, action="evidence_added",
+        details_json=details,
+    ))
+    await session.commit()
+    return {"case_id": case.id, "evidence_recorded": True, "duplicate": False}
+
+
+@router.post("/review-cases/{case_id}/resolve", dependencies=[Depends(require_role("admin"))])
+async def resolve_review_case(
+    case_id: str,
+    body: ResolveReviewRequest,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = (await session.execute(
+        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
+    if case.status not in ("open", "in_review", "escalated"):
+        raise InvalidGenerationParamsError("Review case is already resolved")
+    generation = (await session.execute(
+        select(Generation).where(Generation.id == case.generation_id).with_for_update()
+    )).scalar_one_or_none()
+    if not generation or GenerationStatus(generation.status).is_terminal:
+        raise InvalidGenerationParamsError("Generation is no longer awaiting outcome review")
+    reconciliation = (generation.metadata_json or {}).get("reconciliation") or {}
+    if reconciliation.get("status") != "required":
+        raise InvalidGenerationParamsError("Generation is not marked as requiring outcome reconciliation")
+
+    if body.decision == "provider_not_accepted":
+        if body.provider_request_id:
+            raise InvalidGenerationParamsError("A provider request ID conflicts with a not-accepted decision")
+        amount = int(generation.credits_reserved) - int(generation.credits_charged)
+        await CreditService(session).refund(
+            generation.user_id, generation.id, amount, "Admin-confirmed provider submission was not accepted",
+        )
+        generation.status = GenerationStatus.REFUNDED
+        generation.error_code = "PROVIDER_CONFIRMED_NOT_ACCEPTED"
+        generation.failed_at = datetime.now(timezone.utc)
+    else:
+        if not body.provider_request_id:
+            raise InvalidGenerationParamsError("A confirmed provider request ID is required")
+        if generation.provider_request_id and generation.provider_request_id != body.provider_request_id:
+            raise InvalidGenerationParamsError("Provider request ID does not match the generation")
+        generation.provider_request_id = body.provider_request_id
+        generation.status = GenerationStatus.PROCESSING
+        generation.error_code = None
+        generation.error_message = None
+
+    generation.metadata_json = {
+        **(generation.metadata_json or {}),
+        "reconciliation": {
+            **reconciliation,
+            "status": "resolved",
+            "decision": body.decision,
+            "decision_reason": body.reason,
+            "resolved_by": principal.user_id,
+            "resolved_at": datetime.now(timezone.utc).isoformat(),
+            "provider_request_id": body.provider_request_id,
+        },
+    }
+    case.status = "resolved"
+    case.decision = body.decision
+    case.decision_reason = body.reason
+    case.resolved_by = principal.user_id
+    case.resolved_at = datetime.now(timezone.utc)
+    case.evidence_json = {
+        **(case.evidence_json or {}),
+        "resolution_evidence": body.reason,
+        "provider_request_id": body.provider_request_id,
+    }
+    session.add(AdminReviewEvent(
+        id="revent_" + uuid4().hex, case_id=case.id,
+        actor_id=principal.user_id, actor_role=principal.role, action="case_resolved",
+        details_json={"decision": body.decision, "reason": body.reason, "provider_request_id": body.provider_request_id},
+    ))
+    if body.decision == "provider_not_accepted" and generation.production_id and amount > 0:
+        from app.services.production.budget_service import ProductionBudgetService
+        await ProductionBudgetService(session).record_refund(
+            generation.production_id, generation_id=generation.id, amount=amount,
+        )
+    await session.commit()
+    return {"case_id": case.id, "generation_id": generation.id, "status": case.status, "decision": case.decision}
+
+
+@router.get("/production-settlements", dependencies=[Depends(require_role("admin", "support", "operator"))])
+async def list_production_settlements(
+    status: str | None = Query(default=None, max_length=32),
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(system_db_session),
+):
+    stmt = select(ProductionSettlementCase).order_by(ProductionSettlementCase.created_at.asc()).limit(limit)
+    if status:
+        stmt = stmt.where(ProductionSettlementCase.status == status)
+    cases = (await session.execute(stmt)).scalars().all()
+    events: list[ProductionSettlementEvent] = []
+    if cases:
+        events = (await session.execute(
+            select(ProductionSettlementEvent)
+            .where(ProductionSettlementEvent.case_id.in_([case.id for case in cases]))
+            .order_by(ProductionSettlementEvent.created_at.asc())
+        )).scalars().all()
+    events_by_case = serialize_admin_history([case.id for case in cases], events)
+    return {"cases": [{
+        "id": case.id,
+        "production_id": case.production_id,
+        "project_id": case.project_id,
+        "user_id": case.user_id,
+        "status": case.status,
+        "charged_credits": case.charged_credits,
+        "refund_credits": case.refund_credits,
+        "usable_outputs": [{
+            "generation_id": item.get("generation_id"),
+            "shot_id": item.get("shot_id"),
+            "scene_number": item.get("scene_number"),
+            "verification": item.get("verification"),
+        } for item in (case.usable_outputs_json or [])],
+        "failed_scenes": [{
+            "scene_number": item.get("scene_number"),
+            "type": item.get("type"),
+            "reason": item.get("reason"),
+        } for item in (case.failed_scenes_json or [])],
+        "reason": case.reason,
+        "response_deadline": case.response_deadline.isoformat(),
+        "user_decision": case.user_decision,
+        "accepted_by": case.accepted_by,
+        "accepted_at": case.accepted_at.isoformat() if case.accepted_at else None,
+        "escalated_at": case.escalated_at.isoformat() if case.escalated_at else None,
+        "last_refund_error": case.last_refund_error,
+        "events": events_by_case[case.id],
+    } for case in cases]}
+
+
+@router.post("/production-settlements/{case_id}/accept", dependencies=[Depends(require_role("admin"))])
+async def accept_production_settlement_review(
+    case_id: str,
+    body: ReviewActionRequest,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = (await session.execute(
+        select(ProductionSettlementCase).where(ProductionSettlementCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Settlement case not found", details={"case_id": case_id})
+    if case.status not in {"escalated", "open", "in_review", "waiting_for_evidence"}:
+        raise InvalidGenerationParamsError("Settlement case is not awaiting admin review", details={"status": case.status})
+    now = datetime.now(timezone.utc)
+    case.status = "in_review"
+    case.accepted_by = principal.user_id
+    case.accepted_at = now
+    case.initial_action = body.action
+    session.add(ProductionSettlementEvent(
+        id="pse_" + uuid4().hex, case_id=case.id, user_id=case.user_id,
+        actor_id=principal.user_id, actor_role="admin", action="admin_review_started",
+        details_json={"next_action": body.action},
+    ))
+    await session.commit()
+    return {"case_id": case.id, "status": case.status, "accepted_by": case.accepted_by}
+
+
+@router.post("/production-settlements/{case_id}/retry-refund", dependencies=[Depends(require_role("admin"))])
+async def retry_production_settlement_refund(
+    case_id: str,
+    body: ReviewActionRequest,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    """Explicit, audited retry after automated attempts have escalated."""
+    from app.services.production.settlement_service import (
+        _add_event,
+        _record_refund_failure,
+        _set_session_scope,
+        settle_full_refund,
+    )
+    case = (await session.execute(
+        select(ProductionSettlementCase).where(ProductionSettlementCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Settlement case not found", details={"case_id": case_id})
+    if case.status != "escalated" or case.user_decision not in {"full_refund", "automatic_full_refund_after_expiry"}:
+        raise InvalidGenerationParamsError("Only an escalated full refund can be retried", details={"status": case.status})
+    now = datetime.now(timezone.utc)
+    case.status = "refund_processing"
+    case.refund_started_at = now
+    case.refund_attempts = 1
+    case.next_refund_retry_at = None
+    case.last_refund_error = None
+    case.escalated_at = None
+    _add_event(
+        session, case, actor_id=principal.user_id, actor_role="admin",
+        action="admin_refund_retry_started",
+        details={"next_action": body.action, "attempt": 1},
+    )
+    await session.commit()
+    try:
+        case = await settle_full_refund(session, case_id=case_id, system=True)
+    except Exception as exc:  # noqa: BLE001 - preserve pending/escalated state for admin queue
+        await _record_refund_failure(session, case_id=case_id, user_id=None, error=exc)
+        await _set_session_scope(session, user_id=None, system=True)
+        case = (await session.execute(
+            select(ProductionSettlementCase).where(ProductionSettlementCase.id == case_id)
+        )).scalar_one()
+    return {"case_id": case.id, "status": case.status, "refund_credits": case.refund_credits}
 
 
 class AdjustCreditsRequest(BaseModel):
@@ -30,12 +353,128 @@ class AdjustCreditsRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=500)
 
 
-@router.post("/credits/adjust", dependencies=[Depends(require_role("admin", "billing"))])
-async def adjust_credits(body: AdjustCreditsRequest, session: AsyncSession = Depends(system_db_session)):
-    credit_service = CreditService(session)
-    new_balance = await credit_service.admin_adjust(body.user_id, body.amount, body.reason)
+@router.post("/credits/adjust", dependencies=[Depends(require_role("admin"))])
+async def adjust_credits(_body: AdjustCreditsRequest):
+    """Reject the former one-step financial mutation path."""
+    raise InvalidGenerationParamsError(
+        "Immediate credit adjustments are disabled. Use the two-admin correction workflow.",
+        details={"code": "TWO_ADMIN_CORRECTION_REQUIRED"},
+    )
+
+
+class CreditCorrectionRequest(BaseModel):
+    source_transaction_id: str = Field(min_length=1, max_length=128)
+    amount: int
+    reason: str = Field(min_length=12, max_length=2000)
+
+
+class CreditCorrectionRejection(BaseModel):
+    reason: str = Field(min_length=12, max_length=2000)
+
+
+@router.get("/credits/corrections", dependencies=[Depends(require_role("admin"))])
+async def list_credit_corrections(
+    status: str = Query(default="pending", pattern=r"^(pending|applied|rejected)$"),
+    limit: int = Query(default=50, ge=1, le=200),
+    session: AsyncSession = Depends(system_db_session),
+):
+    rows = (await session.execute(
+        select(CreditCorrectionCase)
+        .where(CreditCorrectionCase.status == status)
+        .order_by(CreditCorrectionCase.requested_at.asc())
+        .limit(limit)
+    )).scalars().all()
+    return {"corrections": [{
+        "id": row.id,
+        "user_id": row.user_id,
+        "source_transaction_id": row.source_transaction_id,
+        "amount": row.amount,
+        "reason": row.reason,
+        "status": row.status,
+        "requested_by": row.requested_by,
+        "requested_at": row.requested_at.isoformat(),
+        "approved_by": row.approved_by,
+        "approved_at": row.approved_at.isoformat() if row.approved_at else None,
+        "applied_transaction_id": row.applied_transaction_id,
+    } for row in rows]}
+
+
+@router.get("/credits/corrections/{correction_id}/events", dependencies=[Depends(require_role("admin"))])
+async def list_credit_correction_events(
+    correction_id: str,
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = await session.get(CreditCorrectionCase, correction_id)
+    if not case:
+        raise InvalidGenerationParamsError("Credit correction was not found")
+    events = (await session.execute(
+        select(CreditCorrectionEvent)
+        .where(CreditCorrectionEvent.correction_id == correction_id)
+        .order_by(CreditCorrectionEvent.created_at.asc())
+    )).scalars().all()
+    return {"events": [{
+        "actor_id": event.actor_id,
+        "actor_role": event.actor_role,
+        "action": event.action,
+        "details": event.details_json,
+        "created_at": event.created_at.isoformat(),
+    } for event in events]}
+
+
+@router.post("/credits/corrections", status_code=201, dependencies=[Depends(require_role("admin"))])
+async def request_credit_correction(
+    body: CreditCorrectionRequest,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case, created = await CreditCorrectionService(session).request(
+        source_transaction_id=body.source_transaction_id,
+        amount=body.amount,
+        reason=body.reason,
+        requester_id=principal.user_id,
+        requester_role=principal.role,
+        idempotency_key=idempotency_key or "",
+    )
     await session.commit()
-    return {"user_id": body.user_id, "new_balance": new_balance}
+    return {"correction_id": case.id, "status": case.status, "created": created}
+
+
+@router.post("/credits/corrections/{correction_id}/approve", dependencies=[Depends(require_role("admin"))])
+async def approve_credit_correction(
+    correction_id: str,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = await CreditCorrectionService(session).approve(
+        correction_id=correction_id,
+        approver_id=principal.user_id,
+        approver_role=principal.role,
+    )
+    await session.commit()
+    return {
+        "correction_id": case.id,
+        "status": case.status,
+        "approved_by": case.approved_by,
+        "applied_transaction_id": case.applied_transaction_id,
+    }
+
+
+@router.post("/credits/corrections/{correction_id}/reject", dependencies=[Depends(require_role("admin"))])
+async def reject_credit_correction(
+    correction_id: str,
+    body: CreditCorrectionRejection,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    case = await CreditCorrectionService(session).reject(
+        correction_id=correction_id,
+        approver_id=principal.user_id,
+        approver_role=principal.role,
+        reason=body.reason,
+    )
+    await session.commit()
+    return {"correction_id": case.id, "status": case.status, "approved_by": case.approved_by}
 
 
 @router.get("/generations/flagged", dependencies=[Depends(require_role("admin", "moderator", "support"))])

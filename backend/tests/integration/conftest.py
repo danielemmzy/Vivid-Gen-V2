@@ -7,6 +7,7 @@ back when the test ends.
 """
 from __future__ import annotations
 
+import os
 from uuid import uuid4
 
 import pytest
@@ -14,6 +15,13 @@ import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tests.auth_schema import ensure_auth_schema
+
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+if TEST_DATABASE_URL:
+    # Match the recovered integration suite: an explicit test URL must win
+    # over the development default before app.core.database is imported.
+    os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
 
 def new_id(prefix: str) -> str:
@@ -22,7 +30,20 @@ def new_id(prefix: str) -> str:
 
 
 @pytest_asyncio.fixture
-async def db_session():
+async def auth_schema():
+    """The `auth` schema is owned by Prisma and its migrations live in
+    `frontend/`, so a database built only with Alembic has no credit rows to
+    read. Provision the columns the backend uses (never dropping or rewriting
+    existing data) so these tests can run against a fresh test database."""
+    from app.core.database import engine
+
+    async with engine.begin() as connection:
+        await ensure_auth_schema(connection)
+    yield
+
+
+@pytest_asyncio.fixture
+async def db_session(auth_schema):
     # Import lazily so collection remains possible in environments without
     # the optional PostgreSQL driver; executing these tests requires asyncpg.
     from app.core.database import engine

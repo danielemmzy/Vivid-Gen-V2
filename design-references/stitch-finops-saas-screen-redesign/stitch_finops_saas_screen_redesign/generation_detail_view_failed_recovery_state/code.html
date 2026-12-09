@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><meta content="web_dashboard" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=Space+Mono:wght@100..900&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "outline": "#aa888a", "error-container": "#93000a", "on-background": "#e5e1e4", "on-primary-fixed-variant": "#92002a", "error": "#ffb4ab", "surface-dim": "#131315", "surface-container-low": "#1b1b1d", "tertiary-container": "#1fa46d", "surface-container": "#201f21", "tertiary": "#64dca0", "inverse-surface": "#e5e1e4", "surface-variant": "#353437", "on-primary-container": "#5b0017", "on-primary-fixed": "#40000d", "surface-container-lowest": "#0e0e10", "outline-variant": "#5b4041", "on-secondary-fixed": "#410007", "surface": "#131315", "secondary-fixed": "#ffdad8", "surface-container-high": "#2a2a2c", "primary": "#ffb2b7", "primary-fixed": "#ffdadb", "tertiary-fixed": "#82f9ba", "secondary-fixed-dim": "#ffb3b1", "on-error": "#690005", "surface-container-highest": "#353437", "on-error-container": "#ffdad6", "on-secondary-fixed-variant": "#92001c", "inverse-primary": "#bc0b3b", "on-tertiary-fixed": "#002112", "on-tertiary": "#003822", "background": "#131315", "on-primary": "#67001b", "on-surface-variant": "#e3bdbf", "primary-fixed-dim": "#ffb2b7", "primary-container": "#ff516a", "on-secondary": "#680011", "on-surface": "#e5e1e4", "surface-bright": "#39393b", "secondary": "#ffb3b1", "secondary-container": "#ad0224", "on-secondary-container": "#ffb8b5", "surface-tint": "#ffb2b7", "on-tertiary-container": "#00311d", "on-tertiary-fixed-variant": "#005233", "tertiary-fixed-dim": "#64dca0", "inverse-on-surface": "#303032" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-md": "0.75rem", "space-sm": "0.5rem", "space-xs": "0.25rem", "gutter": "1rem", "margin": "1rem", "space-xl": "2rem", "gutter-desktop": "1.5rem", "space-lg": "1.25rem", "margin-desktop": "2rem" }, "fontFamily": { "headline-md": ["Geist"], "headline-lg-mobile": ["Geist"], "display-hero-mobile": ["Geist"], "body-md": ["Geist"], "headline-sm": ["Geist"], "body-sm": ["Geist"], "label-mono": ["Space Mono"], "display-hero": ["Geist"], "body-lg": ["Geist"], "label-mono-bold": ["Space Mono"], "headline-lg": ["Geist"] }, "fontSize": { "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" }], "display-hero-mobile": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "body-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" }], "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }], "label-mono": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" }], "display-hero": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "body-lg": ["15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "label-mono-bold": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" }] } } } }</script></head><body class="bg-surface-container-lowest font-body-md text-on-surface antialiased"><aside class="fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between py-space-lg px-space-md"><div class="flex flex-col gap-space-lg"><div class="flex items-center gap-space-sm px-space-sm"><div class="w-6 h-6 rounded bg-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[16px]">auto_awesome</span></div><span class="font-headline-sm text-headline-sm font-semibold tracking-tight text-on-surface">VividGen</span></div><nav class="flex flex-col gap-space-xs" data-active-classes="bg-surface-container-high text-on-surface font-medium"><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="home" href="#"><span class="material-symbols-outlined text-[18px]">home</span><span>Home</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="create" href="#"><span class="material-symbols-outlined text-[18px]">add_circle</span><span>Create</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="generations" href="#"><span class="material-symbols-outlined text-[18px]">grid_view</span><span>Generations</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="projects" href="#"><span class="material-symbols-outlined text-[18px]">folder_open</span><span>Projects</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="billing" href="#"><span class="material-symbols-outlined text-[18px]">credit_card</span><span>Billing</span></a><a class="flex items-center gap-space-sm px-space-sm py-space-sm rounded text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors font-body-md text-body-md" data-path="settings" href="#"><span class="material-symbols-outlined text-[18px]">settings</span><span>Settings</span></a></nav></div><div class="flex items-center justify-between px-space-sm pt-space-md border-t border-surface-container"><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div><div class="flex flex-col"><span class="font-body-sm text-body-sm text-on-surface leading-tight font-medium">Creator Studio</span><span class="font-label-mono text-label-mono text-on-surface-variant">Pro Tier</span></div></div><button class="text-on-surface-variant hover:text-on-surface transition-colors flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">logout</span></button></div></aside><div class="pl-64"><header class="fixed top-0 left-64 right-0 h-16 bg-surface-container-lowest/80 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-16 w-full px-gutter-desktop flex items-center justify-between"><div class="flex items-center gap-space-sm"><div class="flex items-center gap-space-xs bg-surface-container-low px-space-sm py-space-xs rounded font-label-mono text-label-mono text-on-surface-variant"><span class="material-symbols-outlined text-[14px] text-tertiary">bolt</span><span>ENGINE: SDXL TURBO</span></div></div><div class="flex items-center gap-space-md"><div class="flex items-center gap-space-xs px-space-sm py-space-xs bg-surface-container rounded font-label-mono text-label-mono text-on-surface"><span class="material-symbols-outlined text-primary text-[16px]">toll</span><span>14,850 cr</span></div><button class="h-9 px-space-md bg-primary-container text-on-primary font-body-md text-body-md font-medium rounded hover:bg-primary transition-colors flex items-center gap-space-xs shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)]"><span class="material-symbols-outlined text-[16px]">add</span><span>Buy Credits</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="relative pt-16 bg-surface-container-lowest min-h-screen"><div class="flex flex-col w-full">
+<!-- Top Command & Diagnostic Breadcrumb Bar -->
+<section class="w-full bg-surface-container-low px-gutter-desktop py-space-md flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md">
+<div class="flex flex-col gap-space-xs min-w-0">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<a class="hover:text-on-surface transition-colors" href="#">Generations</a>
+<span>/</span>
+<span class="text-on-surface font-label-md text-label-md">gen_894f2b90</span>
+<span>•</span>
+<span class="truncate max-w-md text-on-surface">Cyberpunk Neon Rain Alleyway - Cinematic 4K...</span>
+</div>
+<div class="flex items-center flex-wrap gap-space-sm">
+<div class="inline-flex items-center gap-space-xs bg-error-container/20 px-space-sm py-0.5 rounded text-error font-label-sm text-label-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+<span>Generation Failed</span>
+</div>
+<div class="inline-flex items-center gap-space-xs bg-surface-container px-space-sm py-0.5 rounded text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px] text-error">code_blocks</span>
+<span>Exit Code: ERR_GPU_OOM_STEP24</span>
+</div>
+<div class="inline-flex items-center gap-space-xs bg-surface-container px-space-sm py-0.5 rounded text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[13px]">videocam</span>
+<span>1080p • 24 FPS • 10.0s</span>
+</div>
+</div>
+</div>
+<!-- Action Toolbar -->
+<div class="flex items-center gap-space-xs shrink-0 w-full md:w-auto">
+<button class="h-9 px-space-md bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors font-body-md text-body-md rounded flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[16px]">fork_right</span>
+<span>Fork as Prompt</span>
+</button>
+<button class="h-9 px-space-md bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors font-body-md text-body-md rounded flex items-center gap-space-xs" id="inspect-trace-toggle">
+<span class="material-symbols-outlined text-[16px]">terminal</span>
+<span>Inspect Trace Logs</span>
+</button>
+<button class="h-9 px-space-md bg-primary-container text-on-primary hover:bg-primary font-body-md text-body-md font-medium rounded transition-colors flex items-center gap-space-xs shadow-sm">
+<span class="material-symbols-outlined text-[16px]">bolt</span>
+<span>Retry Generation (Refund Auto-Applied)</span>
+</button>
+</div>
+</section>
+<!-- Workspace Grid: Canvas + Inspector -->
+<div class="w-full px-gutter-desktop py-space-lg grid grid-cols-1 xl:grid-cols-12 gap-space-lg">
+<!-- Left Column (Failed Canvas & Diagnostic Details): 7 cols on XL -->
+<section class="xl:col-span-7 flex flex-col gap-space-md">
+<!-- Viewfinder Stage -->
+<div class="relative w-full aspect-[16/9] bg-surface-container-lowest rounded overflow-hidden flex flex-col items-center justify-center p-space-lg group">
+<!-- Latent Canvas Glitch Wireframe Background -->
+<div class="absolute inset-0 opacity-15 pointer-events-none bg-[radial-gradient(#ff5359_1px,transparent_1px)] [background-size:16px_16px]"></div>
+<!-- Freeze Frame Latent Preview Underlay (OOM halted frame) -->
+<div class="absolute inset-0 opacity-20 bg-cover bg-center filter grayscale contrast-125" data-alt="Dark cyberpunk wet narrow alleyway illuminated by glowing neon red and pink signage reflected in street water, captured midway through a cinematic slow motion pan with high motion blur and deep shadow silhouettes." style="background-image: url('https://lh3.googleusercontent.com/aida-public/AB6AXuC2JWW6uBrddPWHzhmAAHjmCd3De3CuLw_m6ZJYc_MmTLUI4Kt6SVzbckxRr0ELMhtbfEo1MXv2ySI8bQC4wgUFSvEfG-mZjyQRGLy4_qUx_MGHuwQl9HGCzx58yLX1WO3D68hA-kX1nWhGeM73_XPhpHtVDnJFTWau2-74oP9DFSeDG_1haSMPY7KVHrvYDQMQy3pcUYbJPKcij2JH2TR3LgBpBop6n_pmdqHSmkE')"></div>
+<!-- Diagnostic Overlay Modal Box -->
+<div class="relative z-10 max-w-lg w-full bg-surface-container-low/95 backdrop-blur-md p-space-lg rounded shadow-xl flex flex-col gap-space-md text-left">
+<div class="flex items-start gap-space-md">
+<div class="w-10 h-10 rounded bg-error-container/30 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-error text-[22px]">warning</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-xs text-label-xs uppercase text-error">Failure Telemetry</span>
+<span class="text-on-surface-variant font-label-xs text-label-xs">• Node #modal-wan-4</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-on-surface font-semibold tracking-tight">
+                Inference Halted: CUDA Out of Memory at Latent Diffusion Step 24/30
+              </h2>
+<p class="font-body-md text-body-md text-on-surface-variant">
+                Worker node <span class="font-label-mono text-on-surface">modal-wan-us-east-4</span> encountered VRAM allocation exhaustion during high-motion optical flow tensor allocation.
+              </p>
+</div>
+</div>
+<!-- Step Progress Visualizer -->
+<div class="flex flex-col gap-space-xs bg-surface-container p-space-sm rounded">
+<div class="flex items-center justify-between font-label-xs text-label-xs text-on-surface-variant">
+<span>Sampling Pipeline: Wan 2.1 Latent Space</span>
+<span class="text-error font-label-mono">Failed at Step 24 (80% Complete)</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-highest rounded overflow-hidden flex">
+<div class="h-full bg-primary-container" style="width: 80%"></div>
+<div class="h-full bg-error animate-pulse" style="width: 3%"></div>
+<div class="h-full bg-surface-container-highest" style="width: 17%"></div>
+</div>
+</div>
+<!-- Canvas Direct Quick Actions -->
+<div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-xs pt-space-xs">
+<button class="h-8 px-space-sm bg-primary-container text-on-primary hover:bg-primary font-body-sm text-body-sm font-medium rounded transition-colors flex items-center justify-center gap-space-xs shrink-0">
+<span class="material-symbols-outlined text-[14px]">tune</span>
+<span>Retry with Optimized VRAM Profile</span>
+</button>
+<button class="h-8 px-space-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-body-sm text-body-sm rounded transition-colors flex items-center justify-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">swap_horiz</span>
+<span>Switch to Fal Wan Queue</span>
+</button>
+<button class="h-8 px-space-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-body-sm text-body-sm rounded transition-colors flex items-center justify-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">speed</span>
+<span>Lower Motion</span>
+</button>
+</div>
+</div>
+<!-- Canvas Viewport Bottom HUD Tag -->
+<div class="absolute bottom-3 left-3 z-10 flex items-center gap-space-xs bg-surface-container-lowest/80 backdrop-blur px-space-sm py-0.5 rounded font-label-mono text-label-xs text-on-surface-variant">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+<span>GPU_VRAM_PEAK: 80.00 GiB / 80.00 GiB (Oversubscribed +3.20 GiB)</span>
+</div>
+</div>
+<!-- Diagnostic Log Stream Terminal (Collapsible) -->
+<div class="bg-surface-container-low rounded p-space-md flex flex-col gap-space-sm" id="trace-panel">
+<div class="flex items-center justify-between pb-space-xs">
+<div class="flex items-center gap-space-xs font-label-sm text-label-sm text-on-surface">
+<span class="material-symbols-outlined text-error text-[16px]">terminal</span>
+<span class="font-semibold">Worker Node Process Logs (stdout/stderr)</span>
+<span class="text-on-surface-variant font-label-xs text-label-xs ml-space-xs">PID: 38814 • modal-wan-us-east-4</span>
+</div>
+<button class="font-label-xs text-label-xs text-on-surface-variant hover:text-on-surface flex items-center gap-space-xs" onclick="navigator.clipboard.writeText(document.getElementById('raw-log').innerText)">
+<span class="material-symbols-outlined text-[14px]">content_copy</span>
+<span>Copy Log</span>
+</button>
+</div>
+<div class="font-label-mono text-label-xs text-on-surface bg-surface-container-lowest p-space-md rounded overflow-x-auto leading-relaxed space-y-1" id="raw-log">
+<div class="text-on-surface-variant">[00:21.840] Model weights loaded into H100 SXM5 80GB VRAM. VRAM footprint baseline: 41.2 GB</div>
+<div class="text-on-surface-variant">[00:22.102] Initiating DPM++ 2M Karras solver schedule (30 steps, temporal_dim=81, spatial_dim=[1080, 1920])</div>
+<div class="text-on-surface-variant">[00:22.580] Step 01-18 completed average 410ms/it. VRAM consumption steady at 64.1 GB</div>
+<div class="text-on-surface-variant">[00:23.401] Allocating 16.4 GB VRAM for latent tensor [1, 16, 81, 120, 160] (Optical flow bidirectional cross-attention)...</div>
+<div class="text-error bg-error-container/20 px-space-xs py-0.5 rounded">
+            [00:24.110] ERROR: torch.cuda.OutOfMemoryError: Tried to allocate 3.20 GiB (GPU 0; 80.00 GiB total capacity; 78.42 GiB already allocated; 1.21 GiB free; 78.50 GiB reserved in total by PyTorch)
+          </div>
+<div class="text-primary font-medium">[00:24.118] Traceback captured: wan/modules/attention.py:line 412 in cross_attention_spatial_temporal()</div>
+<div class="text-tertiary-fixed">[00:24.120] Worker gracefully detached. Auto-reversal trigger dispatched to billing ledger. Status: REFUND_EXECUTED</div>
+</div>
+</div>
+<!-- Quick Action Dock: Failure & Recovery Commands -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-space-sm">
+<button class="bg-surface-container-low hover:bg-surface-container p-space-md rounded flex items-center gap-space-sm text-left transition-colors">
+<div class="w-8 h-8 rounded bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-primary text-[18px]">dns</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Retry on A100-80GB High-Mem</span>
+<span class="font-label-xs text-label-xs text-on-surface-variant">Switch GPU cluster</span>
+</div>
+</button>
+<button class="bg-surface-container-low hover:bg-surface-container p-space-md rounded flex items-center gap-space-sm text-left transition-colors">
+<div class="w-8 h-8 rounded bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-surface text-[18px]">edit_note</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Edit Prompt Parameters</span>
+<span class="font-label-xs text-label-xs text-on-surface-variant">Reduce CFG / Steps</span>
+</div>
+</button>
+<button class="bg-surface-container-low hover:bg-surface-container p-space-md rounded flex items-center gap-space-sm text-left transition-colors">
+<div class="w-8 h-8 rounded bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-surface text-[18px]">difference</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Clone to New Studio Session</span>
+<span class="font-label-xs text-label-xs text-on-surface-variant">Open in canvas lab</span>
+</div>
+</button>
+</div>
+<!-- Iteration History Drawer -->
+<div class="bg-surface-container-low rounded p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between pb-space-xs">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">Job Run Iterations (3 attempts)</span>
+<span class="font-label-xs text-label-xs text-on-surface-variant">Session #ses_cyber_alley_v2</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Attempt 1 -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container rounded font-label-mono text-label-xs">
+<div class="flex items-center gap-space-sm">
+<span class="text-on-surface-variant">#01</span>
+<span class="text-error font-body-sm text-body-sm">Timed Out (45.0s limit reached)</span>
+</div>
+<div class="flex items-center gap-space-md text-on-surface-variant">
+<span>CFG 7.5</span>
+<span>Steps 40</span>
+<span class="text-on-surface">0 cr (Refunded)</span>
+</div>
+</div>
+<!-- Attempt 2 -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container rounded font-label-mono text-label-xs">
+<div class="flex items-center gap-space-sm">
+<span class="text-on-surface-variant">#02</span>
+<span class="text-tertiary-fixed font-body-sm text-body-sm flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+<span>Success (720p draft)</span>
+</span>
+</div>
+<div class="flex items-center gap-space-md text-on-surface-variant">
+<span>CFG 6.0</span>
+<span>Steps 20</span>
+<span class="text-on-surface">8 cr charged</span>
+</div>
+</div>
+<!-- Attempt 3 (Current) -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container-high rounded font-label-mono text-label-xs">
+<div class="flex items-center gap-space-sm">
+<span class="text-primary font-bold">#03</span>
+<span class="text-error font-body-sm text-body-sm font-medium flex items-center gap-space-xs">
+<span class="w-1.5 h-1.5 rounded-full bg-error"></span>
+<span>Failed • OOM @ Step 24 • Automatic Refund</span>
+</span>
+</div>
+<div class="flex items-center gap-space-md text-on-surface-variant">
+<span>CFG 7.5</span>
+<span>Steps 30</span>
+<span class="text-tertiary font-bold">12 cr Refunded</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- Right Column (Parameters, Complexity Tokenizer, & Economic Settlement): 5 cols on XL -->
+<aside class="xl:col-span-5 flex flex-col gap-space-md">
+<!-- Economic Settlement & Automated Refund Card -->
+<div class="bg-surface-container-low rounded p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs font-label-sm text-label-sm text-tertiary">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+<span class="font-semibold uppercase tracking-wider">Settled &amp; Auto-Reconciled</span>
+</div>
+<span class="font-label-mono text-label-xs text-on-surface-variant">2025-05-18 14:32:04 UTC</span>
+</div>
+<!-- Highlighted Refund Metric Card -->
+<div class="bg-surface-container p-space-md rounded flex items-center justify-between">
+<div class="flex flex-col gap-0.5">
+<span class="font-label-xs text-label-xs uppercase text-on-surface-variant">Credits Ledger Action</span>
+<span class="font-headline-md text-headline-md font-semibold text-on-surface">
+              +12 Credits Restored
+            </span>
+<span class="font-label-mono text-label-xs text-tertiary">Balance: 14,850 cr (100% reimbursed)</span>
+</div>
+<div class="w-10 h-10 rounded-full bg-surface-container-highest flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[20px]">currency_exchange</span>
+</div>
+</div>
+<!-- Telemetry Key-Value Specs -->
+<div class="grid grid-cols-2 gap-space-xs font-label-mono text-label-xs">
+<div class="bg-surface-container-lowest p-space-sm rounded flex flex-col gap-1">
+<span class="text-on-surface-variant font-label-xs text-label-xs">EXECUTION NODE</span>
+<span class="text-on-surface truncate">modal-wan-us-east-4</span>
+<span class="text-error">Node Terminated</span>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded flex flex-col gap-1">
+<span class="text-on-surface-variant font-label-xs text-label-xs">INCURRED GPU COST</span>
+<span class="text-on-surface">$0.000 USD</span>
+<span class="text-tertiary">Absorbed by VividGen SLA</span>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded flex flex-col gap-1">
+<span class="text-on-surface-variant font-label-xs text-label-xs">TRANSACTION REF</span>
+<a class="text-primary hover:underline truncate" href="#">#tx_984109_refund</a>
+<span class="text-on-surface-variant">Instant Reversal</span>
+</div>
+<div class="bg-surface-container-lowest p-space-sm rounded flex flex-col gap-1">
+<span class="text-on-surface-variant font-label-xs text-label-xs">DIAGNOSTIC REPORT</span>
+<span class="text-on-surface truncate">err_diag_wan_88294a</span>
+<span class="text-on-surface-variant">Logged to Telemetry</span>
+</div>
+</div>
+</div>
+<!-- Prompt Architecture with High-Complexity Compute Tokens Highlighted -->
+<div class="bg-surface-container-low rounded p-space-md flex flex-col gap-space-sm">
+<div class="flex items-center justify-between pb-space-xs">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">Prompt Tokenization &amp; Analysis</span>
+<button class="font-label-xs text-label-xs text-on-surface-variant hover:text-on-surface flex items-center gap-space-xs" onclick="navigator.clipboard.writeText('Cinematic slow motion low-angle tracking shot through a densely populated neo-Tokyo alleyway during heavy volumetric rain, reflections in puddles of magenta and cobalt neon signs, intricate steam rising from underground vents, photorealistic 8k video render.')">
+<span class="material-symbols-outlined text-[13px]">content_copy</span>
+<span>Copy Prompt</span>
+</button>
+</div>
+<div class="bg-surface-container p-space-md rounded font-body-md text-body-md text-on-surface leading-relaxed">
+          Cinematic slow motion low-angle tracking shot through a densely populated neo-Tokyo alleyway during 
+          <mark class="bg-error-container/40 text-on-surface px-1 py-0.5 rounded font-medium inline-block border-b border-error cursor-help" title="High Compute Token: Volumetric particle simulation significantly increases tensor memory in diffusion steps">
+            heavy volumetric rain
+          </mark>
+          , 
+          <mark class="bg-error-container/40 text-on-surface px-1 py-0.5 rounded font-medium inline-block border-b border-error cursor-help" title="High Compute Token: Raytraced optical flow surface reflections trigger multiple VRAM allocations">
+            reflections in puddles
+          </mark> 
+          of magenta and cobalt neon signs, intricate steam rising from underground vents, ultra realistic 8k video render.
+        </div>
+<!-- Token Complexity Flag Indicator -->
+<div class="flex items-center gap-space-xs font-label-xs text-label-xs text-on-surface-variant pt-space-xs">
+<span class="w-2 h-2 rounded-full bg-error"></span>
+<span>Red highlight indicates high-entropy attention tokens that multiplied peak VRAM allocation by 1.48x</span>
+</div>
+</div>
+<!-- Model Hyperparameters Inspector -->
+<div class="bg-surface-container-low rounded p-space-md flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-semibold text-on-surface">Hyperparameter Configuration</span>
+<span class="bg-surface-container px-space-xs py-0.5 rounded font-label-mono text-label-xs text-primary">Wan 2.1 Video 14B</span>
+</div>
+<div class="flex flex-col gap-space-sm">
+<!-- Parameter Row: Model & Seed -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="bg-surface-container p-space-sm rounded flex flex-col gap-0.5">
+<span class="font-label-xs text-label-xs text-on-surface-variant uppercase">Model Engine</span>
+<span class="font-body-md text-body-md text-on-surface font-medium">Wan 2.1 (T2V 1080p)</span>
+</div>
+<div class="bg-surface-container p-space-sm rounded flex flex-col gap-0.5">
+<span class="font-label-xs text-label-xs text-on-surface-variant uppercase">Random Seed</span>
+<span class="font-label-mono text-label-sm text-on-surface font-medium">8492019482</span>
+</div>
+</div>
+<!-- Parameter Row: CFG & Warning -->
+<div class="bg-surface-container p-space-sm rounded flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-xs text-label-xs text-on-surface-variant uppercase">CFG / Motion Scale</span>
+<span class="font-label-mono text-label-sm font-bold text-error">7.5</span>
+</div>
+<!-- Slider Visualization (Static preview with marker) -->
+<div class="w-full h-1.5 bg-surface-container-highest rounded relative">
+<div class="h-full bg-primary-container rounded" style="width: 75%"></div>
+<div class="absolute -top-1 left-[75%] w-3.5 h-3.5 rounded-full bg-primary -ml-1.5 shadow"></div>
+</div>
+<div class="flex items-center gap-space-xs text-error font-label-xs text-label-xs pt-1">
+<span class="material-symbols-outlined text-[13px]">info</span>
+<span>High CFG (&gt;6.0) increases peak memory cross-attention by 22%</span>
+</div>
+</div>
+<!-- Parameter Row: Steps & Sampler -->
+<div class="grid grid-cols-2 gap-space-sm">
+<div class="bg-surface-container p-space-sm rounded flex flex-col gap-0.5">
+<div class="flex items-center justify-between">
+<span class="font-label-xs text-label-xs text-on-surface-variant uppercase">Diffusion Steps</span>
+<span class="font-label-mono text-label-xs text-error">30</span>
+</div>
+<span class="font-label-mono text-label-sm text-on-surface">Step 24 / 30</span>
+</div>
+<div class="bg-surface-container p-space-sm rounded flex flex-col gap-0.5">
+<span class="font-label-xs text-label-xs text-on-surface-variant uppercase">Sampler Algorithm</span>
+<span class="font-label-mono text-label-sm text-on-surface">DPM++ 2M Karras</span>
+</div>
+</div>
+<!-- Parameter Row: Aspect & Duration -->
+<div class="grid grid-cols-3 gap-space-xs font-label-mono text-label-xs">
+<div class="bg-surface-container p-space-xs rounded text-center">
+<div class="text-on-surface-variant">RATIO</div>
+<div class="text-on-surface font-semibold">16:9</div>
+</div>
+<div class="bg-surface-container p-space-xs rounded text-center">
+<div class="text-on-surface-variant">DURATION</div>
+<div class="text-on-surface font-semibold">10.0s</div>
+</div>
+<div class="bg-surface-container p-space-xs rounded text-center">
+<div class="text-on-surface-variant">FRAMERATE</div>
+<div class="text-on-surface font-semibold">24 fps</div>
+</div>
+</div>
+</div>
+<!-- Diagnostic Summary Footer -->
+<div class="pt-space-xs flex items-center justify-between font-label-xs text-label-xs text-on-surface-variant">
+<span>Telemetry Protocol: WanOpt v3.1</span>
+<a class="text-primary hover:underline flex items-center gap-space-xs" href="#">
+<span>Download Full Dump</span>
+<span class="material-symbols-outlined text-[12px]">download</span>
+</a>
+</div>
+</div>
+</aside>
+</div>
+</div>
+<script>
+  // Simple micro-interaction for Trace log visibility toggle
+  const inspectToggle = document.getElementById('inspect-trace-toggle');
+  const tracePanel = document.getElementById('trace-panel');
+  if (inspectToggle && tracePanel) {
+    inspectToggle.addEventListener('click', () => {
+      tracePanel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      tracePanel.classList.add('ring-1', 'ring-primary-container');
+      setTimeout(() => {
+        tracePanel.classList.remove('ring-1', 'ring-primary-container');
+      }, 1500);
+    });
+  }
+</script></main></div></body></html>

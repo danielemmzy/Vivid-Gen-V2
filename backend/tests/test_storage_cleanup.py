@@ -2,7 +2,7 @@ from botocore.exceptions import ClientError
 import pytest
 
 from app.services.storage import s3
-from app.core.exceptions import VividGenError
+from app.core.exceptions import StorageAccessDeniedError, VividGenError
 
 
 def test_delete_object_rejects_keys_outside_v2_prefixes():
@@ -15,6 +15,9 @@ def test_delete_object_surfaces_access_denied(monkeypatch):
         raise ClientError({"Error": {"Code": "AccessDenied", "Message": "denied"}}, "DeleteObject")
 
     monkeypatch.setattr(s3._client, "delete_object", denied)
-    with pytest.raises(ClientError) as error:
+    # Still surfaced loudly (cleanup may not report success while leaking an
+    # orphan), but translated into an actionable, classifiable domain error so
+    # job logs do not show raw botocore text.
+    with pytest.raises(StorageAccessDeniedError) as error:
         s3.delete_object("uploads/user/probe.txt")
-    assert error.value.response["Error"]["Code"] == "AccessDenied"
+    assert error.value.details["s3_error"] == "AccessDenied"

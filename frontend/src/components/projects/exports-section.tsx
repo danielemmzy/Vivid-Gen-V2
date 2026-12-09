@@ -1,113 +1,96 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { createExport, listExports } from "~/actions/exports";
-import type {
-  ExportAspectRatio,
-  ExportPlatform,
-  ExportResult,
-} from "~/actions/exports";
+import { RefreshCw } from "lucide-react";
+import { listExports, type ExportResult } from "~/actions/exports";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 
-const PRESETS: {
-  platform: ExportPlatform;
-  aspectRatio: ExportAspectRatio;
-  label: string;
-}[] = [
-  { platform: "youtube", aspectRatio: "16:9", label: "YouTube (16:9)" },
-  { platform: "tiktok", aspectRatio: "9:16", label: "TikTok / Shorts (9:16)" },
-  {
-    platform: "instagram_feed",
-    aspectRatio: "1:1",
-    label: "Instagram feed (1:1)",
-  },
-  {
-    platform: "instagram_reels",
-    aspectRatio: "4:5",
-    label: "Instagram feed (4:5)",
-  },
-];
-
 /**
- * gap-closure: Content Factory MVP. Before this, "export" meant nothing
- * more than the master video's own presigned URL — this lets a user
- * generate real, listable, re-downloadable aspect-ratio variants. See
- * backend/app/services/export/service.py for exactly what this does and
- * does not do (no auto-generated per-platform titles/thumbnails — a
- * mechanical reframe + a real Export record, nothing more).
- *
- * Fetches its own list client-side on mount rather than requiring the
- * server page to fetch and prop-drill it — this section only renders once
- * a project is `ready`, so there's no risk of it firing before a master
- * exists.
+ * Lists existing, downloadable export records. New export creation remains
+ * unavailable because the backend's create path requires a quote and approval
+ * contract that is not implemented yet.
  */
 export function ExportsSection({ projectId }: { projectId: string }) {
   const [exports, setExports] = useState<ExportResult[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [creating, setCreating] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     listExports(projectId)
       .then(({ exports: next }) => {
         if (!cancelled) setExports(next);
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) setLoadError(true);
+      })
       .finally(() => {
-        if (!cancelled) setLoaded(true);
+        if (!cancelled) {
+          setLoaded(true);
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
     };
   }, [projectId]);
 
-  async function onCreate(preset: (typeof PRESETS)[number]) {
-    setCreating(preset.label);
+  async function refreshExports() {
+    setLoading(true);
+    setLoadError(false);
     try {
-      const result = await createExport(
-        projectId,
-        preset.platform,
-        preset.aspectRatio,
-      );
-      setExports((prev) => [result, ...prev.filter((e) => e.id !== result.id)]);
-      if (result.status === "completed") {
-        toast.success(`${preset.label} export ready.`);
-      } else if (result.status === "failed") {
-        toast.error(
-          `${preset.label} export failed: ${result.error ?? "unknown error"}`,
-        );
-      }
-    } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : `Couldn't create the ${preset.label} export.`,
-      );
+      const result = await listExports(projectId);
+      setExports(result.exports);
+      setLoaded(true);
+    } catch {
+      setLoadError(true);
     } finally {
-      setCreating(null);
+      setLoading(false);
     }
   }
 
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-medium">Exports</h2>
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map((preset) => (
-          <Button
-            key={preset.label}
-            size="sm"
-            variant="outline"
-            disabled={creating !== null}
-            onClick={() => void onCreate(preset)}
-          >
-            {creating === preset.label
-              ? "Rendering\u2026"
-              : `Export for ${preset.label}`}
-          </Button>
-        ))}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-medium">Exports</h2>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => void refreshExports()}
+          disabled={loading}
+        >
+          <RefreshCw
+            className={cn(
+              "size-4",
+              loading && "animate-spin motion-reduce:animate-none",
+            )}
+          />
+          Refresh
+        </Button>
       </div>
+
+      <p className="text-muted-foreground rounded-lg border border-dashed p-3 text-sm">
+        New full-quality exports are unavailable until Vivid can show a price
+        for the selected settings and get your approval. Existing exports remain
+        available below.
+      </p>
+
+      {loadError ? (
+        <p role="alert" className="text-destructive text-sm">
+          Couldn’t load existing exports. Select Refresh to try again.
+        </p>
+      ) : null}
+
+      {loaded && exports.length === 0 ? (
+        <p className="text-muted-foreground rounded-lg border px-3 py-4 text-sm">
+          No saved exports for this project yet.
+        </p>
+      ) : null}
+
       {loaded && exports.length > 0 && (
         <div className="space-y-2">
           {exports.map((exp) => (

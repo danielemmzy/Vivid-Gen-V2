@@ -23,11 +23,13 @@ from uuid import uuid4
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.exceptions import InvalidGenerationParamsError
 from app.core.logging import get_logger
 from app.models.asset import Asset
 from app.orchestration.highlights import detect_highlights
 from app.services.media.ffmpeg import trim_and_reframe_clip
 from app.services.providers.audio.registry import get_transcription_provider
+from app.services.storage.inventory import register_stored_file
 from app.services.storage.s3 import download_to_path, upload_from_path
 
 logger = get_logger(__name__)
@@ -36,6 +38,18 @@ logger = get_logger(__name__)
 class ShortsRequest(BaseModel):
     source_video_s3_key: str
     max_clips: int = Field(default=5, ge=1, le=10)
+
+
+def validate_owned_media_key(key: str, *, user_id: str, input_prefix: str) -> bool:
+    input_prefix = input_prefix.rstrip("/")
+    owned_upload = f"{input_prefix}/{user_id}/direct/shortsSource/"
+    owned_generated = f"generations/{user_id}/"
+    if ".." in key.split("/") or not (key.startswith(owned_upload) or key.startswith(owned_generated)):
+        raise InvalidGenerationParamsError(
+            "Choose a verified video uploaded to this account or a video already in your library.",
+            details={"reason": "source_asset_not_owned"},
+        )
+    return True
 
 
 async def generate_shorts(session: AsyncSession, user_id: str, project_id: str, body: ShortsRequest) -> list[Asset]:
@@ -73,6 +87,18 @@ async def generate_shorts(session: AsyncSession, user_id: str, project_id: str, 
                 asset_metadata={"reason": candidate.reason, "hook_score": candidate.hook_score, "kind": "short"},
             )
             session.add(asset)
+            await register_stored_file(
+                session,
+                user_id=user_id,
+                project_id=project_id,
+                storage_key=output_key,
+                category="generated",
+                source_record_type="asset",
+                source_record_id=asset.id,
+                content_type="video/mp4",
+                size_bytes=Path(clip_local).stat().st_size,
+                metadata={"purpose": "short_clip"},
+            )
             assets.append(asset)
 
         await session.commit()

@@ -18,12 +18,13 @@ last resort" behavior confirmed for degraded (not NOT_CONFIGURED) states.
 """
 from dataclasses import dataclass
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.constants import ProviderAvailabilityStatus
 from app.core.exceptions import VividGenError
-from app.orchestration import provider_health
+from app.models.provider_health import ProviderHealth
 from app.orchestration.production_plan import QualityMode
 from app.services.generation.pricing import estimate_reservation
 from app.services.providers.fal.catalog import MODELS
@@ -62,6 +63,7 @@ class RoutingRequest:
     require_movie_shot_support: bool = False  # True when routing for a Project Shot — see executor.py
     duration_seconds: float | None = None  # for cost estimation, when known
     remaining_budget_credits: int | None = None  # a production's remaining budget, when known — see services/production/budget_service.py
+    entitled_premium: bool = True  # False excludes subscription-only (premium-tier) models from routing
 
 
 def candidates_for(capability: str, *, require_movie_shot_support: bool = False) -> list[dict]:
@@ -71,7 +73,40 @@ def candidates_for(capability: str, *, require_movie_shot_support: bool = False)
     return pool
 
 
-async def _score(session: AsyncSession, model: dict, request: RoutingRequest, *, allow_degraded: bool) -> float | None:
+async def _prefetch_health(
+    session: AsyncSession, pool: list[dict], capability: str
+) -> dict[tuple[str, str], ProviderHealth]:
+    """One SELECT for the whole candidate pool instead of one per candidate.
+
+    Routing used to call `get_status` and then `get_health` per candidate per
+    tier, and `select_model` can score the same tier twice (normal + degraded
+    pass), so an 8-scene production repeated that dozens of times. Both
+    helpers read columns of the same row, so a single prefetch preserves the
+    exact status/latency values while removing the per-row round trips.
+    """
+    if not pool:
+        return {}
+    providers = {model["provider"] for model in pool}
+    model_ids = {model["id"] for model in pool}
+    rows = (
+        await session.execute(
+            select(ProviderHealth).where(
+                ProviderHealth.provider.in_(providers),
+                ProviderHealth.model_id.in_(model_ids),
+                ProviderHealth.capability == capability,
+            )
+        )
+    ).scalars().all()
+    return {(row.provider, row.model_id): row for row in rows}
+
+
+def _score(
+    model: dict,
+    request: RoutingRequest,
+    *,
+    allow_degraded: bool,
+    health_row: ProviderHealth | None,
+) -> float | None:
     """Returns None if this candidate is hard-excluded (unless
     `allow_degraded`, the last-resort pass). NOT_CONFIGURED is ALWAYS a
     hard exclusion, even in the last-resort pass — a missing credential
@@ -84,7 +119,11 @@ async def _score(session: AsyncSession, model: dict, request: RoutingRequest, *,
     if not provider_is_configured(effective_provider):
         return None
 
-    status = await provider_health.get_status(session, provider=model["provider"], model_id=model["id"], capability=request.capability)
+    status = (
+        ProviderAvailabilityStatus(health_row.status)
+        if health_row is not None
+        else ProviderAvailabilityStatus.AVAILABLE
+    )
     if status == ProviderAvailabilityStatus.NOT_CONFIGURED:
         return None
     if status == ProviderAvailabilityStatus.FAILED and not allow_degraded:
@@ -106,8 +145,7 @@ async def _score(session: AsyncSession, model: dict, request: RoutingRequest, *,
 
     health_score = _HEALTH_SCORE.get(status, 0.5)
 
-    health_row = await provider_health.get_health(session, provider=model["provider"], model_id=model["id"], capability=request.capability)
-    if health_row and health_row.avg_latency_ms is not None:
+    if health_row is not None and health_row.avg_latency_ms is not None:
         latency_score = max(0.0, 1.0 - float(health_row.avg_latency_ms) / 60000.0)  # 60s+ average latency scores ~0
     else:
         latency_score = 0.7  # neutral — no data yet, don't punish an untested model
@@ -133,6 +171,11 @@ async def select_model(session: AsyncSession, request: RoutingRequest) -> dict:
         m for m in candidates_for(request.capability, require_movie_shot_support=request.require_movie_shot_support)
         if m["id"] not in request.exclude_model_ids
     ]
+    if not request.entitled_premium:
+        # Premium AI models are a subscription feature. Excluding them here
+        # (rather than failing after a plan is built) lets an auto-routed
+        # request cleanly fall back to the best model the plan does include.
+        pool = [m for m in pool if m.get("quality_tier") != "premium"]
     if not pool:
         raise NoRoutableModelError(
             f"No model supports capability '{request.capability}'"
@@ -142,12 +185,16 @@ async def select_model(session: AsyncSession, request: RoutingRequest) -> dict:
 
     normalized_mode = _QUALITY_ALIASES.get(request.quality_mode, request.quality_mode)
     tier_order = _QUALITY_ORDER[normalized_mode]
+    health = await _prefetch_health(session, pool, request.capability)
     for tier in tier_order:
         tier_pool = [m for m in pool if m.get("quality_tier", "standard") == tier]
         if not tier_pool:
             continue
 
-        scored = [(m, await _score(session, m, request, allow_degraded=False)) for m in tier_pool]
+        scored = [
+            (m, _score(m, request, allow_degraded=False, health_row=health.get((m["provider"], m["id"]))))
+            for m in tier_pool
+        ]
         usable = [(m, s) for m, s in scored if s is not None]
         if usable:
             usable.sort(key=lambda t: -t[1])
@@ -155,7 +202,10 @@ async def select_model(session: AsyncSession, request: RoutingRequest) -> dict:
 
         # If every model in this preferred tier is degraded, still allow a
         # configured model in that tier before dropping to another quality.
-        degraded = [(m, await _score(session, m, request, allow_degraded=True)) for m in tier_pool]
+        degraded = [
+            (m, _score(m, request, allow_degraded=True, health_row=health.get((m["provider"], m["id"]))))
+            for m in tier_pool
+        ]
         usable_degraded = [(m, s) for m, s in degraded if s is not None]
         if usable_degraded:
             usable_degraded.sort(key=lambda t: -t[1])
@@ -179,7 +229,7 @@ async def select_with_fallback(session: AsyncSession, request: RoutingRequest, m
         try:
             model = await select_model(session, RoutingRequest(
                 request.capability, request.quality_mode, excluded, request.require_movie_shot_support,
-                request.duration_seconds, request.remaining_budget_credits,
+                request.duration_seconds, request.remaining_budget_credits, request.entitled_premium,
             ))
         except NoRoutableModelError:
             break

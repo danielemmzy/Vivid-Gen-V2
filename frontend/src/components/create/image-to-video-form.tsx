@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createPlan } from "~/actions/director";
+import { startPlanJob } from "~/actions/director";
 import { createCharacter, createProject } from "~/actions/projects";
 import { FileDropInput } from "~/components/file-drop-input";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
+import {
+  beginIdempotentAction,
+  completeIdempotentAction,
+} from "~/lib/idempotency-key";
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 const ASPECTS = ["16:9", "9:16", "1:1", "4:5"];
@@ -22,7 +26,7 @@ export function ImageToVideoForm() {
   const [resolution, setResolution] = useState("720p");
   const [aspectRatio, setAspectRatio] = useState("16:9");
   const [submitting, setSubmitting] = useState(false);
-  const { upload, uploading } = useDirectUpload();
+  const { upload, uploading, progress, stage } = useDirectUpload();
 
   async function onSubmit() {
     if (!file) {
@@ -36,41 +40,37 @@ export function ImageToVideoForm() {
       return;
     }
     setSubmitting(true);
+    let projectId: string;
+    let referenceName: string;
+    let imageKey: string;
     try {
-      const imageKey = await upload(file, "imageToVideoSource");
+      imageKey = await upload(file, "imageToVideoSource");
       const cleanName = file.name
         .replace(/\.[^.]+$/, "")
         .replace(/[_-]+/g, " ")
         .trim();
-      const project = await createProject({
+      const projectInput = {
         title: prompt.trim().slice(0, 80) || cleanName || "Image-led movie",
         description: `Image-led production · ${file.name}`,
         aspect_ratio: aspectRatio,
         resolution,
-      });
+      };
+      const idempotencyScope = "projects:create:image-to-video";
+      const idempotencyKey = await beginIdempotentAction(
+        idempotencyScope,
+        projectInput,
+      );
+      const project = await createProject({ ...projectInput, idempotencyKey });
+      completeIdempotentAction(idempotencyScope, idempotencyKey);
+      projectId = project.id;
       // The uploaded image becomes an explicit character/visual reference, rather than
       // being submitted directly to a one-shot generator and bypassing the editor.
-      const referenceName = cleanName.slice(0, 60) || "Visual reference";
+      referenceName = cleanName.slice(0, 60) || "Visual reference";
       await createCharacter(project.id, {
         name: referenceName,
         description: `Primary visual reference from uploaded image ${file.name}. Preserve its relevant identity, palette, wardrobe and environment where appropriate.`,
         reference_s3_keys: [imageKey],
       });
-      await createPlan(project.id, {
-        prompt: `${prompt.trim()}\n\nUse the uploaded image as the primary visual reference. Use the saved character named ${referenceName} and its image reference for scenes where it fits. Build a coherent multi-shot sequence; do not simply repeat the same composition. Preserve relevant identity, wardrobe, palette and environment while varying framing and camera movement. The user will review and edit the storyboard before generation.`,
-        project_type: "image_to_video",
-        duration_seconds: duration,
-        aspect_ratio: aspectRatio,
-        resolution,
-        quality_mode: "balanced",
-        style: "cinematic",
-        source_facts: `Uploaded visual reference: ${file.name}. Reference asset key: ${imageKey}. Use the saved character reference for visual continuity; do not invent factual claims about the image beyond visible details.`,
-      });
-      toast.success(
-        "Storyboard created. Review and edit it before generating.",
-      );
-      router.push(`/projects/${project.id}`);
-      router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error
@@ -78,7 +78,22 @@ export function ImageToVideoForm() {
           : "Could not create the image-led storyboard.",
       );
       setSubmitting(false);
+      return;
     }
+    // The Director runs in the ARQ worker, so this returns as soon as the job
+    // is queued and the project screen narrates the wait honestly.
+    const planning = await startPlanJob(projectId, {
+      prompt: `${prompt.trim()}\n\nUse the uploaded image as the primary visual reference. Use the saved character named ${referenceName} and its image reference for scenes where it fits. Build a coherent multi-shot sequence; do not simply repeat the same composition. Preserve relevant identity, wardrobe, palette and environment while varying framing and camera movement. The user will review and edit the storyboard before generation.`,
+      project_type: "image_to_video",
+      duration_seconds: duration,
+      aspect_ratio: aspectRatio,
+      resolution,
+      quality_mode: "balanced",
+      style: "cinematic",
+      source_facts: `Uploaded visual reference: ${file.name}. Reference asset key: ${imageKey}. Use the saved character reference for visual continuity; do not invent factual claims about the image beyond visible details.`,
+    });
+    if (!planning.ok) toast.error(planning.message);
+    router.push(`/projects/${projectId}`);
   }
 
   const busy = submitting || uploading;
@@ -105,13 +120,46 @@ export function ImageToVideoForm() {
           label="Drop a JPG, PNG or WebP image, or click to browse"
           preview="image"
           onFile={setFile}
+          disabled={busy}
         />
+        {uploading && progress && (
+          <div className="mt-3 space-y-1.5" role="status" aria-live="polite">
+            <div className="flex items-center justify-between gap-3 text-xs">
+              <span>
+                {stage === "validating"
+                  ? "Checking uploaded file…"
+                  : "Uploading source image…"}
+              </span>
+              <span className="text-muted-foreground tabular-nums">
+                {stage === "validating" ? "Checking" : `${progress.percent}%`}
+              </span>
+            </div>
+            <div
+              className="bg-muted h-1.5 overflow-hidden rounded-full"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress.percent}
+              aria-label={
+                stage === "validating"
+                  ? "Validating uploaded image"
+                  : "Uploading image"
+              }
+            >
+              <div
+                className="bg-primary h-full rounded-full transition-[width]"
+                style={{ width: `${progress.percent}%` }}
+              />
+            </div>
+          </div>
+        )}
         <Textarea
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
           placeholder="Describe the story and movement: a slow cinematic push-in, then reveal the city skyline as the character turns toward the sunrise…"
           rows={4}
           maxLength={5000}
+          disabled={busy}
           className="bg-background mt-4 rounded-xl text-sm leading-relaxed"
         />
         <p className="text-muted-foreground mt-2 text-right text-[11px]">
@@ -126,6 +174,7 @@ export function ImageToVideoForm() {
           </span>
           <select
             value={duration}
+            disabled={busy}
             onChange={(event) => setDuration(Number(event.target.value))}
             className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
           >
@@ -146,6 +195,7 @@ export function ImageToVideoForm() {
           </span>
           <select
             value={aspectRatio}
+            disabled={busy}
             onChange={(event) => setAspectRatio(event.target.value)}
             className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
           >
@@ -170,6 +220,7 @@ export function ImageToVideoForm() {
           </span>
           <select
             value={resolution}
+            disabled={busy}
             onChange={(event) => setResolution(event.target.value)}
             className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
           >
@@ -197,7 +248,7 @@ export function ImageToVideoForm() {
           {uploading
             ? "Uploading reference…"
             : submitting
-              ? "Building storyboard…"
+              ? "Starting."
               : "Create editable storyboard"}
         </Button>
       </div>

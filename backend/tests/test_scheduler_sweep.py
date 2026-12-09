@@ -1,0 +1,534 @@
+"""T11A: DB-free unit coverage for the reconciliation sweep's decision table.
+
+`app.scheduler.tasks.sweep_stuck_generations` is the production safety net for
+dropped webhooks and crashed workers. It can only be exercised end-to-end
+against PostgreSQL (`tests/integration_recovered/`, currently skipped), so its
+policy had no fast coverage at all. These tests pin the decisions without a
+database, Redis, ARQ pool or provider call:
+
+* POSTPROCESSING -> re-enqueue the finalize job;
+* QUEUED with no provider id -> re-enqueue the submission job;
+* PROCESSING with no provider id and `reconciliation.status == "required"`
+  -> leave the reservation alone (no refund without provider evidence);
+* abandoned RESERVING_CREDITS -> refund exactly `credits_reserved`, fail it,
+  and commit;
+* a row replaced by another process between scan and repair -> no double
+  refund, no commit;
+* provider pinning: a non-`fal` provider never polls a status API;
+* fal COMPLETED -> finalize; ERROR/CANCELLED -> refund; in-progress -> leave;
+* a provider status failure is logged and skipped, not raised, and does not
+  abort the rest of the pass;
+* the blocking provider client is called through `asyncio.to_thread`;
+* the cutoff comes from `stuck_generation_minutes`;
+* the sweep loop starts no new sweep once shutdown is requested.
+
+All collaborators are fakes. `fal_client`, the ARQ enqueue helpers, the
+repository, the credit service and `system_session` are replaced, so nothing
+connects to any service.
+"""
+from __future__ import annotations
+
+import asyncio
+import threading
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+
+from app.core.constants import GenerationStatus
+from app.scheduler import scheduler as scheduler_module
+from app.scheduler import tasks
+
+FIXED_NOW = datetime(2026, 11, 23, 12, 0, 0, tzinfo=UTC)
+
+
+class _Clock:
+    """Frozen stand-in for the module's `datetime`."""
+
+    @staticmethod
+    def now(tz=None):
+        return FIXED_NOW
+
+
+class _Session:
+    def __init__(self, harness: Harness) -> None:
+        self._harness = harness
+
+    async def commit(self) -> None:
+        self._harness.commits += 1
+
+
+class Harness:
+    def __init__(self) -> None:
+        self.stuck: list[SimpleNamespace] = []
+        self.by_id: dict[str, SimpleNamespace] = {}
+        self.finalize: list[str] = []
+        self.submission: list[str] = []
+        self.refunds: list[tuple[str, str, int, str]] = []
+        self.commits = 0
+        self.cutoffs: list[datetime] = []
+        self.locked: list[str] = []
+        self.status_calls: list[str] = []
+        self.status_threads: list[str] = []
+        self.cancellation_settlements: list[tuple[str, str, datetime]] = []
+
+
+def _row(
+    status: str,
+    *,
+    provider_request_id: str | None = None,
+    metadata_json: dict | None = None,
+    credits: int = 5,
+    user_id: str = "user_sweep",
+    row_id: str | None = None,
+) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=row_id or f"gen_{uuid4().hex[:20]}",
+        user_id=user_id,
+        status=status,
+        provider_request_id=provider_request_id,
+        metadata_json=metadata_json,
+        credits_reserved=credits,
+        error_code=None,
+        failed_at=None,
+    )
+
+
+def _install(
+    monkeypatch,
+    harness: Harness,
+    *,
+    rows: list[SimpleNamespace],
+    statuses: dict[str, object] | None = None,
+    failing_request_ids: set[str] | None = None,
+    provider: str = "fake",
+    stuck_minutes: int = 30,
+    locked: dict[str, SimpleNamespace] | None = None,
+) -> None:
+    harness.stuck = rows
+    harness.by_id = locked if locked is not None else {row.id: row for row in rows}
+    statuses = statuses or {}
+    failing = failing_request_ids or set()
+
+    class FakeRepository:
+        def __init__(self, session) -> None:
+            self.session = session
+
+        async def list_stuck(self, cutoff):
+            harness.cutoffs.append(cutoff)
+            return list(harness.stuck)
+
+        async def get_for_update(self, generation_id):
+            harness.locked.append(generation_id)
+            return harness.by_id.get(generation_id)
+
+    class FakeCreditService:
+        def __init__(self, session) -> None:
+            self.session = session
+
+        async def refund(self, user_id, generation_id, amount, description):
+            harness.refunds.append((user_id, generation_id, amount, description))
+            return 0
+
+    class FakeGenerationService:
+        def __init__(self, session) -> None:
+            self.session = session
+
+        async def _settle_unsubmitted_cancellation(
+            self, row, *, settled_by, requested_before,
+        ):
+            harness.cancellation_settlements.append((row.id, settled_by, requested_before))
+            requested_at = datetime.fromisoformat(row.metadata_json["cancellation"]["requested_at"])
+            if requested_at > requested_before:
+                return False
+            row.status = GenerationStatus.CANCELLED
+            row.metadata_json["cancellation"]["settled_by"] = settled_by
+            harness.refunds.append((row.user_id, row.id, row.credits_reserved, "cancelled"))
+            await self.session.commit()
+            return True
+
+    @asynccontextmanager
+    async def fake_system_session():
+        yield _Session(harness)
+
+    async def fake_finalize(generation_id: str) -> None:
+        harness.finalize.append(generation_id)
+
+    async def fake_submission(generation_id: str) -> None:
+        harness.submission.append(generation_id)
+
+    def fake_status(provider_request_id, with_logs=False):
+        harness.status_calls.append(provider_request_id)
+        harness.status_threads.append(threading.current_thread().name)
+        if provider_request_id in failing:
+            raise RuntimeError("provider status endpoint unavailable")
+        return statuses[provider_request_id]
+
+    monkeypatch.setattr(tasks, "system_session", fake_system_session)
+    monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
+    monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
+    monkeypatch.setattr(tasks, "GenerationService", FakeGenerationService, raising=False)
+    monkeypatch.setattr(tasks, "claim_lease_seconds", lambda: 16 * 60)
+    monkeypatch.setattr(tasks, "enqueue_generation_finalize", fake_finalize)
+    monkeypatch.setattr(tasks, "enqueue_generation_submission", fake_submission)
+    monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=fake_status))
+    monkeypatch.setattr(
+        tasks,
+        "settings",
+        SimpleNamespace(
+            generation_provider=provider,
+            stuck_generation_minutes=stuck_minutes,
+            unsubmitted_cancellation_expiry_minutes=60,
+        ),
+    )
+    monkeypatch.setattr(tasks, "datetime", _Clock)
+
+
+async def _run(monkeypatch, rows, **kwargs):
+    harness = Harness()
+    _install(monkeypatch, harness, rows=rows, **kwargs)
+    result = await tasks.sweep_stuck_generations()
+    return result, harness
+
+
+async def test_postprocessing_is_reenqueued_for_finalize(monkeypatch):
+    row = _row(GenerationStatus.POSTPROCESSING, provider_request_id="fal_1")
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.finalize == [row.id]
+    assert harness.submission == []
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+    # A postprocessing row is recovered locally; no provider poll, no refund.
+    assert harness.status_calls == []
+    assert harness.commits == 0
+
+
+async def test_queued_without_a_provider_id_is_reenqueued_for_submission(monkeypatch):
+    row = _row(GenerationStatus.QUEUED)
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.submission == [row.id]
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+
+
+async def test_queued_with_a_live_submission_claim_is_not_reenqueued(monkeypatch):
+    row = _row(
+        GenerationStatus.QUEUED,
+        metadata_json={
+            "submission_claim": {
+                "token": "live",
+                "claimed_at": datetime.now(UTC).isoformat(),
+            },
+        },
+    )
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.submission == []
+    assert harness.commits == 0
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_queued_with_a_stale_submission_claim_is_cleared_and_reenqueued(monkeypatch):
+    row = _row(
+        GenerationStatus.QUEUED,
+        metadata_json={
+            "num_images": 1,
+            "submission_claim": {
+                "token": "crashed-worker",
+                "claimed_at": (datetime.now(UTC) - timedelta(hours=2)).isoformat(),
+            },
+        },
+    )
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.submission == [row.id]
+    assert harness.commits == 1
+    assert row.metadata_json == {"num_images": 1}
+    assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+
+
+async def test_processing_with_reconciliation_required_is_left_reserved(monkeypatch):
+    row = _row(
+        GenerationStatus.PROCESSING,
+        metadata_json={"reconciliation": {"status": "required"}},
+    )
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.submission == []
+    assert harness.refunds == []
+    assert harness.commits == 0
+    assert row.status == GenerationStatus.PROCESSING
+    assert row.error_code is None
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_abandoned_reservation_is_refunded_and_failed(monkeypatch):
+    row = _row(GenerationStatus.RESERVING_CREDITS, credits=7, user_id="user_owner")
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.refunds == [
+        (
+            "user_owner",
+            row.id,
+            7,
+            "Reconciliation refund: STUCK_NO_PROVIDER_ID",
+        )
+    ]
+    assert row.status == GenerationStatus.REFUNDED
+    assert row.error_code == "STUCK_NO_PROVIDER_ID"
+    assert row.failed_at == FIXED_NOW
+    assert harness.commits == 1
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+async def test_a_row_already_terminal_is_not_refunded_again(monkeypatch):
+    stale = _row(GenerationStatus.RESERVING_CREDITS, credits=7)
+    current = _row(GenerationStatus.REFUNDED, row_id=stale.id)
+
+    result, harness = await _run(monkeypatch, [stale], locked={stale.id: current})
+
+    assert harness.refunds == []
+    assert harness.commits == 0
+    assert current.status == GenerationStatus.REFUNDED
+    assert current.error_code is None
+    # The counter reports the repair attempt, not a second refund.
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+async def test_a_row_deleted_between_scan_and_repair_is_a_noop(monkeypatch):
+    row = _row(GenerationStatus.RESERVING_CREDITS, credits=7)
+
+    result, harness = await _run(monkeypatch, [row], locked={})
+
+    assert harness.locked == [row.id]
+    assert harness.refunds == []
+    assert harness.commits == 0
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+async def test_non_fal_provider_never_polls_a_status_api(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="other_1")
+
+    result, harness = await _run(monkeypatch, [row], provider="fake")
+
+    assert harness.status_calls == []
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+    assert row.status == GenerationStatus.PROCESSING
+
+
+async def test_fal_completed_is_reenqueued_for_finalize(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
+    statuses = {"fal_done": {"status": "COMPLETED"}}
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
+
+    assert harness.status_calls == ["fal_done"]
+    assert harness.finalize == [row.id]
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+
+
+@pytest.mark.parametrize("provider_status", ["ERROR", "CANCELLED"])
+async def test_fal_terminal_failure_is_refunded(monkeypatch, provider_status):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_failed", credits=4)
+    statuses = {"fal_failed": SimpleNamespace(status=provider_status)}
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
+
+    assert harness.refunds == [
+        (
+            row.user_id,
+            row.id,
+            4,
+            "Reconciliation refund: STUCK_PROVIDER_FAILED",
+        )
+    ]
+    assert row.status == GenerationStatus.REFUNDED
+    assert row.error_code == "STUCK_PROVIDER_FAILED"
+    assert harness.commits == 1
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+async def test_fal_in_progress_is_left_alone(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_running")
+    statuses = {"fal_running": SimpleNamespace(status="IN_PROGRESS")}
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
+
+    assert harness.status_calls == ["fal_running"]
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_a_status_failure_is_skipped_without_aborting_the_pass(monkeypatch):
+    broken = _row(GenerationStatus.PROCESSING, provider_request_id="fal_broken")
+    completed = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
+    statuses = {"fal_done": SimpleNamespace(status="COMPLETED")}
+
+    result, harness = await _run(
+        monkeypatch,
+        [broken, completed],
+        statuses=statuses,
+        failing_request_ids={"fal_broken"},
+        provider="fal",
+    )
+
+    assert harness.status_calls == ["fal_broken", "fal_done"]
+    assert harness.finalize == [completed.id]
+    assert harness.refunds == []
+    assert result == {"stuck": 2, "recovered": 1, "repaired": 0}
+    assert broken.status == GenerationStatus.PROCESSING
+
+
+async def test_the_blocking_provider_client_runs_off_the_event_loop(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_thread")
+    statuses = {"fal_thread": SimpleNamespace(status="IN_PROGRESS")}
+
+    _result, harness = await _run(
+        monkeypatch, [row], statuses=statuses, provider="fal"
+    )
+
+    assert harness.status_threads, "the status API must have been polled"
+    assert all(name != threading.main_thread().name for name in harness.status_threads)
+
+
+async def test_cutoff_comes_from_the_configured_stuck_minutes(monkeypatch):
+    _result, harness = await _run(monkeypatch, [], stuck_minutes=45)
+
+    assert harness.cutoffs == [FIXED_NOW - timedelta(minutes=45)]
+
+
+async def test_expired_unsubmitted_cancellation_is_settled_by_reconciliation(monkeypatch):
+    requested_at = FIXED_NOW - timedelta(minutes=61)
+    row = _row(
+        GenerationStatus.CANCELLATION_REQUESTED,
+        metadata_json={"cancellation": {"requested_at": requested_at.isoformat()}},
+    )
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.cancellation_settlements == [
+        (row.id, "reconciliation_sweep", FIXED_NOW - timedelta(minutes=60))
+    ]
+    assert row.status == GenerationStatus.CANCELLED
+    assert row.metadata_json["cancellation"]["settled_by"] == "reconciliation_sweep"
+    assert len(harness.refunds) == 1
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+async def test_recent_cancellation_is_not_settled_by_reconciliation(monkeypatch):
+    requested_at = FIXED_NOW - timedelta(minutes=59)
+    row = _row(
+        GenerationStatus.CANCELLATION_REQUESTED,
+        metadata_json={"cancellation": {"requested_at": requested_at.isoformat()}},
+    )
+
+    result, harness = await _run(monkeypatch, [row])
+
+    assert harness.cancellation_settlements == [
+        (row.id, "reconciliation_sweep", FIXED_NOW - timedelta(minutes=60))
+    ]
+    assert row.status == GenerationStatus.CANCELLATION_REQUESTED
+    assert harness.refunds == []
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_mixed_batch_reports_recovered_and_repaired_separately(monkeypatch):
+    postprocessing = _row(GenerationStatus.POSTPROCESSING, provider_request_id="fal_pp")
+    queued = _row(GenerationStatus.QUEUED)
+    reserving = _row(GenerationStatus.RESERVING_CREDITS, credits=3)
+    completed = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
+    failed = _row(GenerationStatus.PROCESSING, provider_request_id="fal_error", credits=6)
+    running = _row(GenerationStatus.PROCESSING, provider_request_id="fal_running")
+    other_provider = _row(GenerationStatus.PROCESSING, provider_request_id="other_1")
+    ambiguous = _row(
+        GenerationStatus.PROCESSING,
+        metadata_json={"reconciliation": {"status": "required"}},
+    )
+    statuses = {
+        "fal_done": SimpleNamespace(status="COMPLETED"),
+        "fal_error": SimpleNamespace(status="ERROR"),
+        "fal_running": SimpleNamespace(status="IN_PROGRESS"),
+    }
+
+    result, harness = await _run(
+        monkeypatch,
+        [
+            postprocessing,
+            queued,
+            reserving,
+            completed,
+            failed,
+            running,
+            other_provider,
+            ambiguous,
+        ],
+        statuses=statuses,
+        provider="fal",
+    )
+
+    assert harness.finalize == [postprocessing.id, completed.id]
+    assert harness.submission == [queued.id]
+    assert harness.refunds == [
+        (
+            reserving.user_id,
+            reserving.id,
+            3,
+            "Reconciliation refund: STUCK_NO_PROVIDER_ID",
+        ),
+        (
+            failed.user_id,
+            failed.id,
+            6,
+            "Reconciliation refund: STUCK_PROVIDER_FAILED",
+        ),
+    ]
+    assert result == {"stuck": 8, "recovered": 3, "repaired": 2}
+    # Untouched: still in progress, ambiguous submission, non-fal provider.
+    for row in (running, ambiguous, other_provider):
+        assert row.status == GenerationStatus.PROCESSING
+        assert row.error_code is None
+
+
+async def test_shutdown_before_the_loop_starts_runs_no_sweep(monkeypatch):
+    calls: list[int] = []
+
+    async def fake_sweep() -> None:
+        calls.append(1)
+
+    monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+    stop_event = asyncio.Event()
+    stop_event.set()
+
+    await scheduler_module.run_scheduler_loop(stop_event)
+
+    assert calls == []
+
+
+async def test_shutdown_during_a_sweep_does_not_start_another(monkeypatch):
+    calls: list[int] = []
+
+    async def fake_sweep() -> None:
+        calls.append(1)
+        stop_event.set()  # shutdown arrives while this sweep is in flight
+
+    monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+    stop_event = asyncio.Event()
+
+    await asyncio.wait_for(scheduler_module.run_scheduler_loop(stop_event), timeout=2)
+
+    assert calls == [1]

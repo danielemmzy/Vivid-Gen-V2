@@ -52,6 +52,23 @@ async def test_finalize_keeps_job_name_entity_and_expiry(pool):
 
 
 @pytest.mark.asyncio
+async def test_durable_job_ids_are_preserved_for_preview_and_planning(pool):
+    await queue.enqueue_preview_render("render-1")
+    await queue.enqueue_planning_job("job-1")
+
+    assert pool.calls[0][0] == "run_preview_render"
+    assert pool.calls[0][2]["_job_id"] == "preview:render-1"
+    assert pool.calls[1][0] == "run_planning_job"
+    assert pool.calls[1][2]["_job_id"] == "planning:job-1"
+
+
+@pytest.mark.asyncio
+async def test_preview_retry_uses_a_distinct_durable_attempt_identity(pool):
+    await queue.enqueue_preview_render("render-1", attempt=2)
+    assert pool.calls[0][2]["_job_id"] == "preview:render-1:attempt:2"
+
+
+@pytest.mark.asyncio
 async def test_repeated_entity_is_counted_as_duplicate_but_still_enqueued(pool):
     attempts_before = _value(queue_enqueue_attempt_total, "finalize_generation")
     duplicates_before = _value(queue_enqueue_duplicate_total, "finalize_generation")
@@ -140,3 +157,13 @@ async def test_get_queue_creates_one_pool_under_concurrent_first_calls(monkeypat
 
     assert len(created) == 1
     assert all(pool is pools[0] for pool in pools)
+
+@pytest.mark.asyncio
+async def test_provider_cancellation_uses_stable_job_identity(pool):
+    await queue.enqueue_provider_cancellation("gen-cancel-1")
+
+    assert pool.calls == [(
+        "cancel_generation_provider",
+        "gen-cancel-1",
+        {"_expires": 3600, "_job_id": "cancel-generation:gen-cancel-1"},
+    )]

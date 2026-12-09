@@ -24,10 +24,12 @@ import Cropper, { type Area } from "react-easy-crop";
 import { Switch } from "../ui/switch";
 import { Input } from "../ui/input";
 import getCroppedImg from "~/utils/croppedimage";
-import { getPresignedUrl, photoToVideo } from "~/actions/generation";
+import { photoToVideo } from "~/actions/generation";
 import { GenerationEstimateCard } from "~/components/create/generation-estimate-card";
 import { useGenerationEstimate } from "~/hooks/use-generation-estimate";
 import { toast } from "sonner";
+import { beginIdempotentAction, completeIdempotentAction } from "~/lib/idempotency-key";
+import { uploadDirectFileOnce } from "~/hooks/use-direct-upload";
 
 const samplePhotos = [
   {
@@ -135,23 +137,7 @@ export function PhotoToVideoModal({
       }
 
       if (fileToUpload) {
-        // Get presigned URL
-        const { url, key } = await getPresignedUrl(
-          fileToUpload.name,
-          fileToUpload.type,
-          "ptvPhoto",
-        );
-
-        // Make fetch PUT request to URL to upload to S3
-        await fetch(url, {
-          method: "PUT",
-          headers: {
-            "Content-Type": fileToUpload.type,
-          },
-          body: fileToUpload,
-        });
-
-        photoS3Key = key;
+        photoS3Key = await uploadDirectFileOnce(fileToUpload, "ptvPhoto");
       } else {
         const sample = samplePhotos.find((p) => p.url === selectedPhotoUrl);
         photoS3Key = sample ? sample.s3Key : null;
@@ -166,46 +152,18 @@ export function PhotoToVideoModal({
         type: audioBlob.type,
       });
 
-      const { url, key } = await getPresignedUrl(
-        audioFile.name,
-        audioFile.type,
-        "ptvAudio",
-      );
-
-      await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Content-Type": audioFile.type,
-        },
-        body: audioFile,
-      });
-
-      audioS3Key = key;
+      audioS3Key = await uploadDirectFileOnce(audioFile, "ptvAudio");
     }
 
     // 3. Upload the custom voice
     if (customVoiceFile) {
-      const { url, key } = await getPresignedUrl(
-        customVoiceFile.name,
-        customVoiceFile.type,
-        "ttsVoiceClone",
-      );
-
-      await fetch(url, {
-        method: "PUT",
-        headers: {
-          "Content-Type": customVoiceFile.type,
-        },
-        body: customVoiceFile,
-      });
-
-      voiceS3Key = key;
+      voiceS3Key = await uploadDirectFileOnce(customVoiceFile, "ttsVoiceClone");
     } else if (selectedVoice) {
       voiceS3Key = selectedVoice.s3Key;
     }
 
     // 4. Call server action
-    await photoToVideo({
+    const request = {
       photoS3Key: photoS3Key!,
       script: script,
       audioS3Key,
@@ -217,7 +175,11 @@ export function PhotoToVideoModal({
       quality_mode: quality,
       model: estimate.model_id,
       audioDurationSeconds: audioDurationSeconds ?? undefined,
-    });
+    };
+    const scope = "generation:photo-to-video-modal";
+    const key = await beginIdempotentAction(scope, request);
+    await photoToVideo(request, key);
+    completeIdempotentAction(scope, key);
 
     toast.success(
       "photo to video job queued! You will be able to see the status on the dashboard.",

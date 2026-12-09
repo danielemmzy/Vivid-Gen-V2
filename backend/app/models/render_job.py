@@ -9,7 +9,7 @@ error is never lost when a second attempt is kicked off)."""
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Integer, JSON, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
@@ -31,6 +31,22 @@ class RenderJob(Base, TimestampMixin):
     attempt: Mapped[int] = mapped_column(Integer, default=1)
     error: Mapped[str | None] = mapped_column(Text)
     output_asset_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("asset.id", ondelete="SET NULL"))
+
+    # --- 0017: render snapshots (editor master vs. preview) ---
+    # `render_purpose` is "master" | "preview" (services/editor/render_state.py).
+    # Existing rows default to master, which is what they were.
+    render_purpose: Mapped[str] = mapped_column(
+        String(16), default="master", server_default="master"
+    )
+    # The editor state actually rendered, captured when the job starts. A
+    # preview or master render is judged stale by comparing these to the
+    # project's current timeline revision and shot generation ids.
+    timeline_revision: Mapped[int | None] = mapped_column(Integer)
+    shot_versions_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Immutable per-render output; nothing overwrites an existing key.
+    output_s3_key: Mapped[str | None] = mapped_column(String(1024))
+    duration_seconds: Mapped[float | None] = mapped_column(Numeric(10, 3))
+    catalog_version: Mapped[str | None] = mapped_column(String(64))
 
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

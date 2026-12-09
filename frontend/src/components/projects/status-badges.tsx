@@ -25,13 +25,9 @@ const SHOT_STATUS: Record<string, { label: string; className: string }> = {
   failed: { label: "Failed", className: "text-destructive" },
 };
 
-// gap-closure: used by hooks/use-project-poll.ts to decide when to keep
-// polling GET /projects/{id} — mirrors isInFlight in
-// generation-status-badge.tsx, kept as its own function since Project and
-// Generation have genuinely different status enums.
-export function isProjectInFlight(status: string) {
-  return ["planning", "awaiting_approval", "generating", "assembling"].includes(status);
-}
+// The polling decision that used to live here moved to
+// `~/lib/project-poll-status` so it can be unit-tested without pulling in
+// JSX — see project-poll-status.test.ts.
 
 export function ProjectStatusBadge({ status }: { status: string }) {
   const meta = PROJECT_STATUS[status] ?? { label: status, className: "text-muted-foreground" };

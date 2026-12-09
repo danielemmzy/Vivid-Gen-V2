@@ -25,24 +25,116 @@ actually recover the most common crash scenario:
     Under `fal`, poll the provider's own status API. Under `fake`, there
     is no such API — and the fake provider's self-completion is an
     in-memory `asyncio.create_task`, which does NOT survive an API
-    process restart. A generation stuck here in fake mode genuinely has
-    no way to know if it finished, so the conservative, correct move is
-    the same one a real "provider silently dropped this job" case gets:
-    refund and fail it.
+    process restart. A generation stuck here has no proof of provider
+    rejection, so it remains reserved and is marked for reconciliation.
 """
+import asyncio
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import fal_client
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.constants import GenerationStatus
 from app.core.database import system_session
 from app.core.logging import get_logger
 from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
+from app.models.admin_review import AdminReviewCase, AdminReviewEvent
+from app.models.generation import Generation
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
+from app.services.generation.service import GenerationService
+from app.services.generation.submission_claim import (
+    SUBMISSION_CLAIM_KEY,
+    claim_is_active,
+    claim_lease_seconds,
+    release_submission_claim,
+)
 
 logger = get_logger(__name__)
+
+
+async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
+    """Persist the 30-minute cancellation review under the generation lock."""
+    async with system_session() as session:
+        row = await GenerationRepository(session).get_for_update(generation_id)
+        if not row or row.status != GenerationStatus.CANCELLATION_REQUESTED:
+            return False
+        cancellation = dict((row.metadata_json or {}).get("cancellation") or {})
+        if cancellation.get("status") == "under_review":
+            return False
+        try:
+            requested_at = datetime.fromisoformat(cancellation.get("requested_at"))
+        except (TypeError, ValueError):
+            return False
+        if requested_at.tzinfo is None:
+            requested_at = requested_at.replace(tzinfo=timezone.utc)
+        now = datetime.now(timezone.utc)
+        if now - requested_at < timedelta(minutes=max(30, settings.unresolved_cancellation_review_minutes)):
+            return False
+
+        case = (await session.execute(
+            select(AdminReviewCase).where(
+                AdminReviewCase.generation_id == generation_id,
+            ).with_for_update()
+        )).scalar_one_or_none()
+        if case and case.status in {"resolved", "closed"}:
+            return False
+        if case is None:
+            case = AdminReviewCase(
+                id="review_" + uuid4().hex,
+                generation_id=row.id,
+                user_id=row.user_id,
+                provider=((row.metadata_json or {}).get("model_snapshot") or {}).get("provider"),
+                status="open",
+                reason="cancellation_unresolved",
+                evidence_json={},
+            )
+            session.add(case)
+            await session.flush()
+            session.add(AdminReviewEvent(
+                id="revent_" + uuid4().hex,
+                case_id=case.id,
+                actor_id="system",
+                actor_role="system",
+                action="cancellation_review_queued",
+                details_json={
+                    "requested_at": requested_at.isoformat(),
+                    "provider_request_id_present": bool(row.provider_request_id),
+                    "credits_held": max(0, int(row.credits_reserved) - int(row.credits_charged)),
+                },
+            ))
+        elif case.status not in {"resolved", "closed"}:
+            case.reason = "cancellation_unresolved"
+            case.evidence_json = {
+                **(case.evidence_json or {}),
+                "cancellation": {
+                    "requested_at": requested_at.isoformat(),
+                    "provider_request_id_present": bool(row.provider_request_id),
+                    "credits_held": max(0, int(row.credits_reserved) - int(row.credits_charged)),
+                },
+            }
+            session.add(AdminReviewEvent(
+                id="revent_" + uuid4().hex,
+                case_id=case.id,
+                actor_id="system",
+                actor_role="system",
+                action="cancellation_review_evidence_added",
+                details_json={"status": "unresolved_after_threshold"},
+            ))
+
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "cancellation": {
+                **cancellation,
+                "status": "under_review",
+                "under_review_at": now.isoformat(),
+                "admin_review_case_id": case.id,
+            },
+        }
+        await session.commit()
+        return True
 
 
 async def sweep_stuck_generations() -> dict[str, int]:
@@ -54,6 +146,23 @@ async def sweep_stuck_generations() -> dict[str, int]:
         stuck = await repo.list_stuck(cutoff)
 
         for row in stuck:
+            if row.status == GenerationStatus.CANCELLATION_REQUESTED:
+                await _queue_unresolved_cancellation_review(row.id)
+                expiry_minutes = max(
+                    60,
+                    int(settings.unsubmitted_cancellation_expiry_minutes),
+                    (claim_lease_seconds() + 59) // 60,
+                )
+                requested_before = datetime.now(timezone.utc) - timedelta(minutes=expiry_minutes)
+                settled = await GenerationService(session)._settle_unsubmitted_cancellation(
+                    row,
+                    settled_by="reconciliation_sweep",
+                    requested_before=requested_before,
+                )
+                if settled:
+                    repaired += 1
+                continue
+
             if row.status == GenerationStatus.POSTPROCESSING:
                 await enqueue_generation_finalize(row.id)
                 recovered += 1
@@ -66,9 +175,28 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 # refunding: ARQ is the durable hand-off, and this sweep is
                 # the second line of defense.
                 if row.status == GenerationStatus.QUEUED:
-                    await enqueue_generation_submission(row.id)
+                    if claim_is_active(row.metadata_json):
+                        # A worker holds a live submission claim; do not hand
+                        # the same generation to a second worker.
+                        logger.info("reconciliation_submission_claim_active", generation_id=row.id)
+                        continue
+                    generation_id = row.id
+                    if (row.metadata_json or {}).get(SUBMISSION_CLAIM_KEY):
+                        # The worker that wrote this claim exceeded its lease
+                        # (normally job_timeout + margin); clear it before the
+                        # retry so the new worker can claim the row.
+                        row.metadata_json = release_submission_claim(row.metadata_json)
+                        await session.commit()
+                        logger.info("reconciliation_cleared_stale_submission_claim", generation_id=generation_id)
+                    await enqueue_generation_submission(generation_id)
                     recovered += 1
-                    logger.info("reconciliation_reenqueued_submission", generation_id=row.id)
+                    logger.info("reconciliation_reenqueued_submission", generation_id=generation_id)
+                    continue
+                if row.status == GenerationStatus.PROCESSING and (row.metadata_json or {}).get("reconciliation", {}).get("status") == "required":
+                    # A submission response may be ambiguous. Do not refund
+                    # or resubmit without provider evidence; leave it for the
+                    # operator/provider reconciliation workflow.
+                    logger.warning("reconciliation_required_unknown_submission", generation_id=row.id)
                     continue
                 # RESERVING_CREDITS without a provider id is a genuinely
                 # abandoned reservation.
@@ -77,12 +205,17 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 continue
 
             if settings.generation_provider != "fal":
-                await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_FAKE_PROVIDER_NO_SIGNAL")
-                repaired += 1
+                logger.warning("reconciliation_required_provider_status_unavailable", generation_id=row.id)
                 continue
 
             try:
-                status = fal_client.status(row.provider_request_id, with_logs=False)
+                # fal_client is synchronous (requests-based). Calling it
+                # directly here froze the API process's event loop for the
+                # duration of every provider round trip; the provider client
+                # elsewhere already uses to_thread for the same reason.
+                status = await asyncio.to_thread(
+                    fal_client.status, row.provider_request_id, with_logs=False
+                )
             except Exception as exc:  # noqa: BLE001 - treat an unreachable provider as unresolved this pass
                 logger.warning("reconciliation_status_check_failed", generation_id=row.id, error=str(exc))
                 continue

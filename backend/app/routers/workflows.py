@@ -13,15 +13,20 @@ No route here contains generation logic of its own — if you're adding a
 10th workflow and find yourself writing a new provider call, that
 generation logic belongs in services/generation/ or a provider, not here.
 """
-from fastapi import APIRouter, Depends
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, Header
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.constants import GenerationType, ProjectStatus
 from app.dependencies import current_user_id, db_session, require_verified_email
 from app.orchestration import executor
 from app.orchestration.planner import create_production_plan
 from app.services.generation.service import GenerationService
 from app.services.movie.service import MovieService
+from app.services.storage.inventory import register_stored_file
 from app.workflows import ads, dubbing, podcast, presentation, product_video, url_to_video, youtube
 from app.workflows.repurpose import RepurposeRequest, repurpose_as_shorts
 from app.workflows.shorts import ShortsRequest, generate_shorts
@@ -34,8 +39,41 @@ async def _plan_and_store(session: AsyncSession, user_id: str, title: str, plan_
     reference_keys = plan_inputs.pop("reference_image_s3_keys", [])
     source_url = plan_inputs.pop("source_url", None)
     source_pptx_s3_key = plan_inputs.pop("source_pptx_s3_key", None)
+    source_audio_s3_key = plan_inputs.pop("source_audio_s3_key", None)
     project = await movie.create_project(user_id, title, None, "16:9", "1080p")
     project.status = ProjectStatus.PLANNING
+    source_key = source_pptx_s3_key or source_audio_s3_key
+    if source_key:
+        from app.models.temporary_upload import TemporaryUpload
+        source_upload = (await session.execute(
+            select(TemporaryUpload).where(
+                TemporaryUpload.object_key == source_key,
+                TemporaryUpload.user_id == user_id,
+            ).with_for_update()
+        )).scalar_one_or_none()
+        if source_upload:
+            source_upload.attached_project_id = project.id
+            source_upload.attached_at = source_upload.attached_at or datetime.now(UTC)
+            await register_stored_file(
+                session,
+                user_id=user_id,
+                project_id=project.id,
+                storage_key=source_key,
+                category="upload",
+                source_record_type="workflow_source",
+                source_record_id=source_upload.id,
+                content_type=source_upload.verified_content_type,
+                size_bytes=source_upload.actual_size_bytes,
+            )
+    for reference_key in reference_keys:
+        await register_stored_file(
+            session,
+            user_id=user_id,
+            project_id=project.id,
+            storage_key=reference_key,
+            category="upload",
+            source_record_type="workflow_reference",
+        )
     await session.commit()
     try:
         plan = await create_production_plan(**plan_inputs)
@@ -103,26 +141,79 @@ async def url_to_video_preview(body: url_to_video.UrlToVideoPreviewRequest, user
 
 @router.post("/podcast")
 async def podcast_workflow(body: podcast.PodcastRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
-    plan_inputs = await podcast.build_plan_inputs(body)
+    from app.services.storage.upload_records import require_validated_direct_uploads
+    podcast.validate_owned_source_key(body.audio_s3_key, user_id=user_id, input_prefix=settings.s3_input_prefix)
+    await require_validated_direct_uploads(session, user_id=user_id, keys=[body.audio_s3_key])
+    plan_inputs = await podcast.build_plan_inputs(body, user_id=user_id)
+    await require_validated_direct_uploads(
+        session, user_id=user_id, keys=[body.audio_s3_key], attach=True,
+    )
     return await _plan_and_store(session, user_id, "Podcast video", plan_inputs)
 
 
 @router.post("/presentation")
 async def presentation_workflow(body: presentation.PresentationRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
     from app.monitoring.metrics import source_extraction_total
+    from app.services.storage.upload_records import require_validated_direct_uploads
+    await require_validated_direct_uploads(session, user_id=user_id, keys=[body.pptx_s3_key])
     try:
         plan_inputs = await presentation.build_plan_inputs(body, user_id=user_id)
     except Exception:
         source_extraction_total.labels("pptx", "failed").inc()
         raise
+    await require_validated_direct_uploads(
+        session, user_id=user_id, keys=[body.pptx_s3_key], attach=True,
+    )
+    await session.commit()
     source_extraction_total.labels("pptx", "success").inc()
     return await _plan_and_store(session, user_id, "Presentation video", plan_inputs)
 
 
 @router.post("/shorts")
 async def shorts_workflow(body: ShortsRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
+    from app.services.storage.upload_records import require_validated_direct_uploads
+    from app.workflows.shorts import validate_owned_media_key
+    validate_owned_media_key(
+        body.source_video_s3_key,
+        user_id=user_id,
+        input_prefix=settings.s3_input_prefix,
+    )
+    is_direct_upload = body.source_video_s3_key.startswith(
+        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/shortsSource/"
+    )
+    if is_direct_upload:
+        await require_validated_direct_uploads(
+            session, user_id=user_id, keys=[body.source_video_s3_key],
+        )
     movie = MovieService(session)
     project = await movie.create_project(user_id, "Shorts", None, "9:16", "1080p")
+    if is_direct_upload:
+        await require_validated_direct_uploads(
+            session,
+            user_id=user_id,
+            keys=[body.source_video_s3_key],
+            attach=True,
+            project_id=project.id,
+        )
+        from app.models.temporary_upload import TemporaryUpload
+        source_upload = (await session.execute(
+            select(TemporaryUpload).where(
+                TemporaryUpload.object_key == body.source_video_s3_key,
+                TemporaryUpload.user_id == user_id,
+            )
+        )).scalar_one()
+        await register_stored_file(
+            session,
+            user_id=user_id,
+            project_id=project.id,
+            storage_key=body.source_video_s3_key,
+            category="upload",
+            source_record_type="workflow_source",
+            source_record_id=source_upload.id,
+            content_type=source_upload.verified_content_type,
+            size_bytes=source_upload.actual_size_bytes,
+        )
+        await session.commit()
     assets = await generate_shorts(session, user_id, project.id, body)
     return {"project_id": project.id, "clips": [{"id": a.id, "s3_key": a.s3_key, "duration_seconds": float(a.duration_seconds), "metadata": a.asset_metadata} for a in assets]}
 
@@ -138,7 +229,12 @@ async def repurpose_workflow(project_id: str, body: RepurposeRequest, user_id: s
 
 
 @router.post("/dubbing")
-async def dubbing_workflow(body: dubbing.DubbingRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
+async def dubbing_workflow(
+    body: dubbing.DubbingRequest,
+    idempotency_key: str = Header(..., alias="Idempotency-Key", min_length=1, max_length=128),
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
     """Unlike the others, this submits directly — see workflows/dubbing.py
     for why it deliberately reuses the existing video-translation service
     call rather than building a new pipeline."""
@@ -146,4 +242,5 @@ async def dubbing_workflow(body: dubbing.DubbingRequest, user_id: str = Depends(
     return await GenerationService(session).create(
         user_id=user_id, generation_type=GenerationType.VIDEO_TRANSLATION, model_id=model,
         input_s3_key=body.source_video_s3_key, target_language=body.target_language,
+        idempotency_key=idempotency_key,
     )

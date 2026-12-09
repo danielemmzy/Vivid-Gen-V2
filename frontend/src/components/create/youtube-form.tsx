@@ -41,7 +41,7 @@ export function YoutubeForm() {
         maxLength={500}
       />
       <p className="text-muted-foreground text-xs">
-        Note: the Director isn&apos;t grounded in real research for this workflow yet \u2014 it plans from its own
+        Note: the Director isn&apos;t grounded in real research for this workflow yet — it plans from its own
         general knowledge, same as asking any AI a factual question. For a fact-checked video, use From URL instead.
       </p>
       <div>

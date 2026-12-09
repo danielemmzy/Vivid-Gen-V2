@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#0e0e10;color:#e5e1e4;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "error-container": "#93000a", "on-secondary-container": "#ffb8b5", "inverse-primary": "#bc0b3b", "error": "#ffb4ab", "inverse-surface": "#e5e1e4", "surface-container": "#201f21", "tertiary": "#64dca0", "outline-variant": "#5b4041", "on-secondary-fixed-variant": "#92001c", "surface-tint": "#ffb2b7", "on-error": "#690005", "surface-container-high": "#2a2a2c", "on-surface": "#e5e1e4", "surface-container-low": "#1b1b1d", "surface-container-lowest": "#0e0e10", "on-tertiary-fixed-variant": "#005233", "tertiary-fixed-dim": "#64dca0", "surface-bright": "#39393b", "primary-container": "#ff516a", "tertiary-fixed": "#82f9ba", "on-secondary": "#680011", "secondary": "#ffb3b1", "secondary-fixed-dim": "#ffb3b1", "primary-fixed-dim": "#ffb2b7", "tertiary-container": "#1fa46d", "primary-fixed": "#ffdadb", "surface-variant": "#353437", "on-tertiary-container": "#00311d", "on-primary-fixed": "#40000d", "on-tertiary": "#003822", "on-primary-container": "#5b0017", "on-error-container": "#ffdad6", "background": "#131315", "on-secondary-fixed": "#410007", "surface-dim": "#131315", "on-background": "#e5e1e4", "surface": "#131315", "surface-container-highest": "#353437", "on-surface-variant": "#e3bdbf", "on-tertiary-fixed": "#002112", "secondary-fixed": "#ffdad8", "on-primary-fixed-variant": "#92002a", "inverse-on-surface": "#303032", "on-primary": "#67001b", "secondary-container": "#ad0224", "outline": "#aa888a", "primary": "#ffb2b7" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-xl": "2rem", "gutter": "1rem", "margin-desktop": "2rem", "space-sm": "0.5rem", "margin": "1rem", "space-xs": "0.25rem", "gutter-desktop": "1.5rem", "space-lg": "1.25rem", "space-md": "0.75rem" }, "fontFamily": { "headline-md": ["Geist"], "body-lg": ["Geist"], "display-hero": ["Geist"], "label-mono": ["Space Mono"], "headline-lg": ["Geist"], "headline-sm": ["Geist"], "label-mono-bold": ["Space Mono"], "headline-lg-mobile": ["Geist"], "display-hero-mobile": ["Geist"], "body-sm": ["Geist"], "body-md": ["Geist"] }, "fontSize": { "headline-md": ["20px", {"lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500"}], "body-lg": ["15px", {"lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400"}], "display-hero": ["48px", {"lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600"}], "label-mono": ["11px", {"lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400"}], "headline-lg": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500"}], "headline-sm": ["16px", {"lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500"}], "label-mono-bold": ["11px", {"lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700"}], "headline-lg-mobile": ["24px", {"lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500"}], "display-hero-mobile": ["32px", {"lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600"}], "body-sm": ["12px", {"lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400"}], "body-md": ["13px", {"lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400"}] } } } }</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface-container-lowest font-body-md text-body-md text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 bg-surface-container-lowest/90 backdrop-blur-xl pt-safe shadow-[0_1px_8px_rgba(0,0,0,0.5)]"><div class="flex flex-col w-full"><div class="w-full flex items-center justify-center pt-2 pb-1"><div class="w-10 h-1 bg-surface-bright rounded-full"></div></div><div class="px-gutter py-1 flex items-center justify-between text-on-surface-variant font-label-mono text-label-mono bg-surface-container-low/60"><div class="flex items-center gap-1 text-tertiary"><span class="material-symbols-outlined text-[14px]">lock</span><span>S3 KMS ENCRYPTED</span></div><div class="flex items-center gap-2"><span>QUOTA:</span><span class="text-on-surface font-label-mono-bold text-label-mono-bold">42.8 GB / 100 GB</span></div></div><div class="h-14 px-gutter flex items-center justify-between"><div class="flex items-center gap-space-sm"><button aria-label="Close modal" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[20px]">close</span></button><h1 class="font-headline-sm text-headline-sm text-on-surface uppercase tracking-tight">Camera Ingest Sheet</h1></div><div class="flex items-center gap-space-sm"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></div></header><main class="flex-1 flex flex-col relative w-full pt-28 bg-surface-container-lowest"><div class="flex flex-col w-full pb-24 text-on-surface">
+<!-- Micro Telemetry & Quota Status Bar -->
+<div class="px-gutter pt-space-xs pb-space-sm flex flex-col gap-space-xs bg-surface-container-low">
+<div class="flex items-center justify-between font-label-mono text-label-mono">
+<div class="flex items-center gap-space-xs">
+<span class="relative flex h-2 w-2">
+<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-tertiary opacity-75"></span>
+<span class="relative inline-flex rounded-full h-2 w-2 bg-tertiary"></span>
+</span>
+<span class="text-tertiary font-label-mono-bold">S3 DIRECT ENCRYPTED</span>
+</div>
+<div class="flex items-center gap-1.5 text-on-surface-variant">
+<span>STORAGE:</span>
+<span class="text-on-surface font-label-mono-bold">42.8 GB / 100 GB</span>
+</div>
+</div>
+<!-- Quota Progress Line -->
+<div class="w-full h-1 bg-surface-bright rounded-full overflow-hidden">
+<div class="h-full bg-tertiary rounded-full" style="width: 42.8%;"></div>
+</div>
+</div>
+<!-- Ingest Mode Selector (Segmented Tactile Pills) -->
+<div class="px-gutter py-space-sm bg-surface-container-lowest">
+<div class="flex items-center p-1 bg-surface-container rounded-full justify-between gap-1 shadow-sm">
+<button class="flex-1 py-1.5 px-space-xs rounded-full flex items-center justify-center gap-1.5 bg-surface-container-highest text-on-surface shadow-sm transition-all duration-200" id="mode-camera">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container shadow-[0_0_8px_#ff516a]"></span>
+<span class="font-headline-sm text-[12px] tracking-tight font-medium">Live Camera</span>
+</button>
+<button class="flex-1 py-1.5 px-space-xs rounded-full flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface transition-all duration-200" id="mode-files">
+<span class="material-symbols-outlined text-[15px]">folder_open</span>
+<span class="font-headline-sm text-[12px] tracking-tight">Device Files</span>
+</button>
+<button class="flex-1 py-1.5 px-space-xs rounded-full flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface transition-all duration-200" id="mode-multi">
+<span class="material-symbols-outlined text-[15px]">auto_awesome_motion</span>
+<span class="font-headline-sm text-[12px] tracking-tight">Multi-Drop</span>
+</button>
+</div>
+</div>
+<!-- Cinema Viewfinder & HUD Section -->
+<div class="px-gutter pt-space-xs pb-space-sm flex flex-col gap-space-xs">
+<div class="relative w-full aspect-[16/9] rounded-xl overflow-hidden bg-surface-container-lowest shadow-xl flex items-center justify-center select-none group">
+<!-- Simulated Camera Stream Frame -->
+<img class="absolute inset-0 w-full h-full object-cover brightness-[0.82] contrast-[1.08]" data-alt="Cinematic low-key studio portrait with intense coral rim light, deep charcoal shadows, subtle haze, anamorphic horizontal lens flare, 4k ultra-detailed film still aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuD3YMLciA3kpsuhEir7rWy4zQSXRg3jglghAmHd2TxnlgdM_ssuyUAwVFfm3WERPJ31YqkeoYqNvN9A1PUgA0ALGaykR4Mk47k2LNH0Spmrv6l2gQ-ZsH8koviIFrJc6fsHP6Ebcmw45gZj92wgBRdz7n1t0m7AvC50opwteV2fWeb-xooPBLvNFQNESrmZGRpeTw6QJRKSWIe2e3cVwS9Gc3zwOYyMyGTzVybO_yc"/>
+<!-- Optical Frame Reticle Overlays -->
+<div class="absolute inset-0 p-3 pointer-events-none flex flex-col justify-between">
+<!-- Corner Reticles (Top) -->
+<div class="w-full flex justify-between items-start opacity-70">
+<svg class="w-4 h-4 text-on-surface" fill="none" stroke="currentColor" stroke-width="1.5" viewbox="0 0 16 16">
+<path d="M1 6V1H6"></path>
+</svg>
+<div class="flex items-center gap-2 bg-surface-container-lowest/80 backdrop-blur-md px-2 py-0.5 rounded-full">
+<span class="w-1.5 h-1.5 rounded-full bg-error animate-pulse"></span>
+<span class="font-label-mono-bold text-[10px] text-on-surface tracking-wider" id="timecode">00:00:00:00</span>
+</div>
+<svg class="w-4 h-4 text-on-surface" fill="none" stroke="currentColor" stroke-width="1.5" viewbox="0 0 16 16">
+<path d="M15 6V1H10"></path>
+</svg>
+</div>
+<!-- Center Crosshair Reticle -->
+<div class="w-full flex justify-center items-center opacity-40">
+<svg class="w-6 h-6 text-on-surface" fill="none" stroke="currentColor" stroke-width="1" viewbox="0 0 24 24">
+<line x1="12" x2="12" y1="4" y2="9"></line>
+<line x1="12" x2="12" y1="15" y2="20"></line>
+<line x1="4" x2="9" y1="12" y2="12"></line>
+<line x1="15" x2="20" y1="12" y2="12"></line>
+<circle cx="12" cy="12" r="2"></circle>
+</svg>
+</div>
+<!-- Corner Reticles (Bottom) -->
+<div class="w-full flex justify-between items-end opacity-70">
+<svg class="w-4 h-4 text-on-surface" fill="none" stroke="currentColor" stroke-width="1.5" viewbox="0 0 16 16">
+<path d="M1 10V15H6"></path>
+</svg>
+<div class="flex items-center gap-2 bg-surface-container-lowest/70 backdrop-blur-md px-2 py-0.5 rounded">
+<span class="font-label-mono text-[9px] text-tertiary">STABLE 60.0FPS</span>
+</div>
+<svg class="w-4 h-4 text-on-surface" fill="none" stroke="currentColor" stroke-width="1.5" viewbox="0 0 16 16">
+<path d="M15 10V15H10"></path>
+</svg>
+</div>
+</div>
+<!-- Top Cinematic Metadata Chips HUD -->
+<div class="absolute top-2 left-2 right-2 flex items-center justify-between pointer-events-none">
+<div class="flex items-center gap-1">
+<span class="bg-surface-container-lowest/80 backdrop-blur-md px-1.5 py-0.5 rounded font-label-mono text-[9px] text-on-surface">4K PRORES 422</span>
+<span class="bg-surface-container-lowest/80 backdrop-blur-md px-1.5 py-0.5 rounded font-label-mono text-[9px] text-on-surface-variant">LOG-C</span>
+</div>
+<div class="flex items-center gap-1">
+<span class="bg-surface-container-lowest/80 backdrop-blur-md px-1.5 py-0.5 rounded font-label-mono text-[9px] text-on-surface">ISO 400</span>
+<span class="bg-surface-container-lowest/80 backdrop-blur-md px-1.5 py-0.5 rounded font-label-mono text-[9px] text-on-surface">1/48s</span>
+</div>
+</div>
+<!-- Integrated Audio Level Scrubber / VU Meter Strip -->
+<div class="absolute bottom-1.5 left-8 right-8 flex items-center gap-1.5 bg-surface-container-lowest/85 backdrop-blur-md px-2 py-1 rounded-full pointer-events-none">
+<span class="material-symbols-outlined text-[12px] text-on-surface-variant">mic</span>
+<div class="flex-1 flex gap-0.5 items-center h-1.5">
+<div class="flex-1 h-full rounded-full bg-tertiary"></div>
+<div class="flex-1 h-full rounded-full bg-tertiary"></div>
+<div class="flex-1 h-full rounded-full bg-tertiary"></div>
+<div class="flex-1 h-full rounded-full bg-tertiary"></div>
+<div class="flex-1 h-full rounded-full bg-tertiary"></div>
+<div class="flex-1 h-full rounded-full bg-secondary-container"></div>
+<div class="w-1.5 h-full rounded-full bg-surface-bright"></div>
+</div>
+<span class="font-label-mono text-[9px] text-on-surface-variant tracking-tighter">-12 dB</span>
+</div>
+</div>
+</div>
+<!-- Optical Zoom / Focal Length Switcher -->
+<div class="flex items-center justify-center gap-2 py-1">
+<button class="lens-btn px-3 py-1 rounded-full font-label-mono text-label-mono bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" data-zoom="0.5x">0.5x</button>
+<button class="lens-btn px-3 py-1 rounded-full font-label-mono-bold text-label-mono bg-primary-container text-on-primary-container shadow-[0_0_12px_rgba(255,81,106,0.3)] transition-all" data-zoom="1x">1.0x</button>
+<button class="lens-btn px-3 py-1 rounded-full font-label-mono text-label-mono bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors" data-zoom="3x">3.0x</button>
+</div>
+<!-- Primary Ergonomic Thumb Controls Dock -->
+<div class="px-gutter py-space-sm flex items-center justify-around">
+<!-- Camera Roll Quick Shortcut / Thumbnail -->
+<button aria-label="Open Camera Roll" class="relative group min-w-[48px] min-h-[48px] flex items-center justify-center rounded-xl bg-surface-container-high overflow-hidden shadow-md active:scale-95 transition-transform">
+<img class="w-10 h-10 object-cover rounded-lg" data-alt="Miniature film still square thumbnail of neon reflections on wet asphalt at night, cinematic tones." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC8EEnrpWlPZGSSYGNpUaNswDaJiL_cbFL4PzHtXbsO9DUDsrWRzdtRue_zYZYkZ6-LtT-TsZSH30TcNVeFzSOHOcgF2W4M9LNHBNwU734bP9nnyBlRkZkUTyfaomFYCYs3UTTXEZ4qieJmvEE3fUQRaD4Mj_LzyuywsMQb9cGVJiD4XB5LrzewvS49_ZjhdBsS5CZwpX1W4A6I4XWuZT8onJpRBK5oZht8peBB1PU"/>
+<div class="absolute inset-0 bg-surface-container-lowest/30 flex items-center justify-center">
+<span class="material-symbols-outlined text-[16px] text-on-surface drop-shadow">photo_library</span>
+</div>
+</button>
+<!-- Main Shutter / Record Trigger Button -->
+<div class="relative flex items-center justify-center">
+<button aria-label="Capture or Record" class="relative w-18 h-18 p-1.5 rounded-full bg-surface-container-lowest shadow-[0_0_24px_rgba(255,81,106,0.25)] flex items-center justify-center group active:scale-95 transition-transform" id="shutter-trigger">
+<div class="w-14 h-14 rounded-full bg-surface-container-high flex items-center justify-center p-1">
+<div class="w-full h-full rounded-full bg-primary-container transition-all duration-300 shadow-[0_0_12px_#ff516a] flex items-center justify-center" id="shutter-core">
+<span class="material-symbols-outlined text-on-primary-container text-[20px] opacity-0 group-hover:opacity-100 transition-opacity" id="shutter-icon">videocam</span>
+</div>
+</div>
+</button>
+</div>
+<!-- Quick Tool Actions (Torch & Flip) -->
+<div class="flex items-center gap-2">
+<button aria-label="Toggle Torch" class="min-w-[44px] min-h-[44px] rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface active:bg-surface-bright transition-colors shadow-sm" id="torch-btn">
+<span class="material-symbols-outlined text-[20px]">flash_on</span>
+</button>
+<button aria-label="Switch Camera" class="min-w-[44px] min-h-[44px] rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-on-surface active:bg-surface-bright transition-colors shadow-sm" id="flip-btn">
+<span class="material-symbols-outlined text-[20px]">flip_camera_ios</span>
+</button>
+</div>
+</div>
+<!-- Ingest Target & AI Configuration Drawer -->
+<div class="px-gutter pt-space-xs flex flex-col gap-space-xs">
+<!-- Target Folder Selector Pill -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container rounded-xl shadow-sm">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[18px]">folder</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-label-mono text-[10px] text-on-surface-variant uppercase tracking-wider">Target Vault Path</span>
+<span class="font-headline-sm text-body-md text-on-surface truncate font-medium">/raw-footage/ep01-intro/</span>
+</div>
+</div>
+<button aria-label="Change target folder" class="min-w-[36px] min-h-[36px] flex items-center justify-center text-on-surface-variant hover:text-on-surface">
+<span class="material-symbols-outlined text-[20px]">unfold_more</span>
+</button>
+</div>
+<!-- AI LoRA Auto-Tagging Switch Card -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container rounded-xl shadow-sm">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-tertiary-container/30 flex items-center justify-center text-tertiary">
+<span class="material-symbols-outlined text-[18px]">psychology</span>
+</div>
+<div class="flex flex-col">
+<span class="font-headline-sm text-body-md text-on-surface font-medium">AI Prompt &amp; LoRA Tag</span>
+<span class="font-label-mono text-[10px] text-tertiary">AUTO-TAG DESCRIPTORS &amp; KEYFRAMES</span>
+</div>
+</div>
+<label class="relative inline-flex items-center cursor-pointer min-w-[44px] min-h-[44px] justify-center">
+<input checked="" class="sr-only peer" id="ai-toggle" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-bright peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[14px] after:left-[4px] after:bg-on-surface after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-tertiary-container"></div>
+</label>
+</div>
+<!-- S3 Presign Pipeline Telemetry Pill -->
+<div class="px-space-md py-space-xs rounded-xl bg-surface-container-low flex items-center justify-between text-on-surface-variant font-label-mono text-[10px]">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[14px] text-primary">cloud_upload</span>
+<span>TRANSFER PROTOCOL:</span>
+</div>
+<span class="text-on-surface font-label-mono-bold">DIRECT LOSSLESS S3 MULTIPART</span>
+</div>
+</div>
+<!-- Bottom Sticky Floating Action Dock -->
+<div class="px-gutter pt-space-md pb-space-sm flex gap-space-sm items-center">
+<button class="flex-1 min-h-[46px] px-space-md rounded-xl bg-surface-container hover:bg-surface-bright text-on-surface flex items-center justify-center gap-space-xs font-headline-sm text-headline-sm shadow-md active:scale-[0.98] transition-all">
+<span class="material-symbols-outlined text-[18px]">grid_view</span>
+<span class="text-body-md font-medium">Batch (0)</span>
+</button>
+<button class="flex-[2] min-h-[46px] px-space-lg rounded-xl bg-primary-container hover:brightness-110 text-on-primary-container flex items-center justify-center gap-space-xs font-headline-sm text-headline-sm shadow-[0_0_16px_rgba(255,81,106,0.35)] active:scale-[0.98] transition-all">
+<span class="material-symbols-outlined text-[20px]">upload</span>
+<span class="text-body-md font-semibold tracking-tight">Start Ingest</span>
+</button>
+</div>
+</div>
+<script>
+  // Lens zoom toggles
+  document.querySelectorAll('.lens-btn').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.lens-btn').forEach(b => {
+        b.className = 'lens-btn px-3 py-1 rounded-full font-label-mono text-label-mono bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors';
+      });
+      button.className = 'lens-btn px-3 py-1 rounded-full font-label-mono-bold text-label-mono bg-primary-container text-on-primary-container shadow-[0_0_12px_rgba(255,81,106,0.3)] transition-all';
+    });
+  });
+
+  // Simulated Shutter Trigger Record Effect
+  let isRecording = false;
+  let timerInterval = null;
+  let seconds = 0;
+  const shutterBtn = document.getElementById('shutter-trigger');
+  const shutterCore = document.getElementById('shutter-core');
+  const timecodeEl = document.getElementById('timecode');
+
+  shutterBtn.addEventListener('click', () => {
+    isRecording = !isRecording;
+    if (isRecording) {
+      shutterCore.classList.remove('rounded-full');
+      shutterCore.classList.add('rounded-lg', 'scale-75');
+      seconds = 0;
+      timerInterval = setInterval(() => {
+        seconds++;
+        const hrs = String(Math.floor(seconds / 3600)).padStart(2, '0');
+        const mins = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+        const secs = String(seconds % 60).padStart(2, '0');
+        const frames = String(Math.floor(Math.random() * 24)).padStart(2, '0');
+        timecodeEl.innerText = `${hrs}:${mins}:${secs}:${frames}`;
+      }, 1000);
+    } else {
+      shutterCore.classList.add('rounded-full');
+      shutterCore.classList.remove('rounded-lg', 'scale-75');
+      clearInterval(timerInterval);
+      timecodeEl.innerText = '00:00:00:00';
+    }
+  });
+
+  // Mode switcher logic
+  const modes = [
+    { id: 'mode-camera', text: 'Live Camera', dot: true },
+    { id: 'mode-files', text: 'Device Files', dot: false },
+    { id: 'mode-multi', text: 'Multi-Drop', dot: false }
+  ];
+
+  modes.forEach(mode => {
+    const btn = document.getElementById(mode.id);
+    btn.addEventListener('click', () => {
+      modes.forEach(m => {
+        const otherBtn = document.getElementById(m.id);
+        otherBtn.className = 'flex-1 py-1.5 px-space-xs rounded-full flex items-center justify-center gap-1.5 text-on-surface-variant hover:text-on-surface transition-all duration-200';
+      });
+      btn.className = 'flex-1 py-1.5 px-space-xs rounded-full flex items-center justify-center gap-1.5 bg-surface-container-highest text-on-surface shadow-sm transition-all duration-200';
+    });
+  });
+
+  // Torch toggle visual feedback
+  const torchBtn = document.getElementById('torch-btn');
+  let torchActive = false;
+  torchBtn.addEventListener('click', () => {
+    torchActive = !torchActive;
+    if (torchActive) {
+      torchBtn.classList.add('bg-tertiary-container', 'text-on-tertiary-container');
+      torchBtn.classList.remove('bg-surface-container', 'text-on-surface-variant');
+    } else {
+      torchBtn.classList.remove('bg-tertiary-container', 'text-on-tertiary-container');
+      torchBtn.classList.add('bg-surface-container', 'text-on-surface-variant');
+    }
+  });
+</script></main><footer class="fixed bottom-0 w-full z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-1px_12px_rgba(0,0,0,0.6)]"><div class="h-16 px-gutter flex items-center justify-between"><button class="min-h-[44px] px-space-md flex items-center justify-center font-headline-sm text-headline-sm text-on-surface-variant hover:text-on-surface" onclick="history.back()"><span class="material-symbols-outlined text-[18px] mr-1">arrow_back</span><span>Cancel</span></button><div class="flex items-center gap-space-xs font-label-mono text-label-mono text-outline"><span class="material-symbols-outlined text-[14px] text-tertiary">cloud_sync</span><span>INGEST ENGINE READY</span></div></div></footer></body></html>

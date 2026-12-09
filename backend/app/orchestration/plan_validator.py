@@ -29,6 +29,7 @@ from app.orchestration.production_plan import ProductionPlan
 from app.repository.brand_kits import BrandKitRepository
 from app.repository.projects import ProjectRepository
 from app.services.entitlements import get_user_entitlement
+from app.services.storage.upload_records import require_validated_direct_uploads
 
 
 async def _load_owned_product_references(
@@ -136,6 +137,13 @@ async def validate_plan(session: AsyncSession, user_id: str, project_id: str, pl
         brand_kit = await BrandKitRepository(session).get_owned(plan.branding.brand_kit_id, user_id)
         if not brand_kit:
             errors.append(f"branding.brand_kit_id '{plan.branding.brand_kit_id}' does not exist or is not owned by this user.")
+        elif entitlement["plan_key"] == "free" and any((
+            brand_kit.default_music_s3_key,
+            brand_kit.intro_asset_id,
+            brand_kit.outro_asset_id,
+            brand_kit.voice_id,
+        )):
+            errors.append("This brand kit uses music, intro/outro assets, or saved voice options that require a paid plan.")
 
     if plan.voiceover.enabled:
         tts_provider = plan.voiceover.provider or settings.tts_provider
@@ -170,13 +178,27 @@ async def validate_plan(session: AsyncSession, user_id: str, project_id: str, pl
             errors.append("Ambience generation is enabled but FAL_KEY is not configured on the backend.")
 
     owned_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/"
+    direct_upload_keys: list[str | None] = [plan.voiceover.reference_audio_s3_key]
     for scene in plan.scenes:
         key = scene.reference_image_s3_key
         if key and not _is_owned_upload_key(key, owned_prefix):
             errors.append(f"Scene {scene.scene_number} reference image must be imported into this user's Vivid-Gen media storage.")
+        direct_upload_keys.append(key)
         asset_key = scene.source_asset_s3_key
         if asset_key and not _is_owned_upload_key(asset_key, owned_prefix):
             errors.append(f"Scene {scene.scene_number} source asset must be an upload owned by this user.")
+        direct_upload_keys.append(asset_key)
+
+    for character in character_by_id.values() if referenced_character_ids else []:
+        direct_upload_keys.extend(character.reference_s3_keys or [])
+    try:
+        await require_validated_direct_uploads(session, user_id=user_id, keys=direct_upload_keys)
+    except Exception as exc:
+        from app.core.exceptions import InvalidGenerationParamsError
+        if isinstance(exc, InvalidGenerationParamsError):
+            errors.append("One or more direct uploads have not passed file validation. Re-upload or verify the source files.")
+        else:
+            raise
 
     scene_numbers = [s.scene_number for s in plan.scenes]
     if len(scene_numbers) != len(set(scene_numbers)):

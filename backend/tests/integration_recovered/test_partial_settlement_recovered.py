@@ -1,0 +1,243 @@
+"""Database proof for partial-production refund holds and exact-once settlement."""
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from contextlib import asynccontextmanager
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.constants import CreditTransactionType
+from app.models.credit import CreditTransaction
+from app.models.generation import Generation
+from app.models.production import Production
+from app.models.production_budget import ProductionBudget
+from app.models.production_settlement import ProductionSettlementCase
+from app.models.production_task import ProductionTask
+from app.models.project import Project, Shot
+from app.services.production.settlement_service import (
+    open_partial_settlement_case,
+    request_full_refund,
+)
+from app.jobs.cleanup import process_due_production_settlements
+from .conftest import new_id
+
+pytestmark = pytest.mark.integration
+
+
+def _factory(engine):
+    return async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+
+async def _seed_partial_production(db_engine, as_system):
+    user_id = new_id("user")
+    project_id, production_id = new_id("proj"), new_id("prod")
+    shot_id, generation_id = new_id("shot"), new_id("gen")
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        model_id = (await session.execute(text("SELECT id FROM core.ai_model LIMIT 1"))).scalar_one_or_none()
+        if not model_id:
+            pytest.skip("Test database has no AI model seed")
+        await session.execute(
+            text('INSERT INTO auth."user" (id,name,email,credits) VALUES (:id,:id,:email,40)'),
+            {"id": user_id, "email": f"{user_id}@settlement.test"},
+        )
+        project = Project(
+            id=project_id, user_id=user_id, title="Partial settlement", status="failed",
+            aspect_ratio="16:9", resolution="720p",
+        )
+        session.add(project)
+        await session.flush()
+        production = Production(
+            id=production_id, project_id=project_id, user_id=user_id,
+            status="running", execution_status="running", error="Scene 2 failed",
+        )
+        session.add(production)
+        await session.flush()
+        shot = Shot(
+            id=shot_id, project_id=project_id, production_id=production_id, order_index=0,
+            scene_number=1, status="completed", prompt="Scene one",
+            duration_seconds=5, model_id=model_id,
+        )
+        session.add(shot)
+        await session.flush()
+        session.add_all([
+            ProductionTask(
+                id=new_id("task"), production_id=production_id, project_id=project_id,
+                user_id=user_id, type="scene", scene_number=1, status="completed", shot_id=shot_id,
+            ),
+            ProductionTask(
+                id=new_id("task"), production_id=production_id, project_id=project_id,
+                user_id=user_id, type="scene", scene_number=2, status="failed", error="provider failed",
+            ),
+            Generation(
+                id=generation_id, user_id=user_id, type="text_to_video", status="completed",
+                model_id=model_id, production_id=production_id, project_id=project_id, shot_id=shot_id,
+                output_s3_key=f"generations/{user_id}/scene-one.mp4", credits_reserved=60,
+                credits_charged=60, estimated_provider_cost_usd=0.1,
+            ),
+            ProductionBudget(
+                id=new_id("budget"), production_id=production_id, project_id=project_id,
+                user_id=user_id, estimated_credits=100, reserved_credits=100,
+                consumed_credits=60, status="failed",
+            ),
+        ])
+        await session.flush()
+        session.add(CreditTransaction(
+            id=new_id("credit"), user_id=user_id, generation_id=generation_id,
+            type=CreditTransactionType.GENERATION_RESERVATION, amount=-60,
+            balance_before=100, balance_after=40, description="Original production reservation",
+        ))
+        await session.commit()
+    return user_id, production_id, generation_id
+
+
+@pytest.mark.asyncio
+async def test_partial_failure_persists_refund_only_offer_and_frozen_charge_snapshot(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await open_partial_settlement_case(session, production_id=production_id)
+        await session.commit()
+        assert case is not None
+        assert case.user_id == user_id
+        assert case.status == "awaiting_user_choice"
+        assert case.original_quote_credits == 100
+        assert case.charged_credits == 60
+        assert case.charge_snapshot_json == [{"generation_id": generation_id, "credits": 60}]
+        assert case.usable_outputs_json[0]["scene_number"] == 1
+        assert case.quote_snapshot_json["partial_quote_available"] is False
+        assert case.prompt_saved_at < case.response_deadline <= case.prompt_saved_at + timedelta(days=7)
+
+
+@pytest.mark.asyncio
+async def test_failed_production_finalization_opens_case_in_same_terminal_flow(db_engine, as_system):
+    user_id, production_id, _ = await _seed_partial_production(db_engine, as_system)
+    from app.orchestration.scheduler import _maybe_finalize_production
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await _maybe_finalize_production(session, production_id, failed=True, error="Scene 2 failed")
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        production = await session.get(Production, production_id)
+        case = (await session.execute(select(ProductionSettlementCase).where(
+            ProductionSettlementCase.production_id == production_id,
+        ))).scalar_one_or_none()
+    assert production.status == "failed"
+    assert case is not None
+    assert case.user_id == user_id
+    assert case.status == "awaiting_user_choice"
+
+
+@pytest.mark.asyncio
+async def test_user_full_refund_reverses_production_charge_once_and_keeps_output_record(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await open_partial_settlement_case(session, production_id=production_id)
+        await session.commit()
+        case_id = case.id
+
+    for _ in range(2):
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            await request_full_refund(session, case_id=case_id, user_id=user_id)
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored = await session.get(ProductionSettlementCase, case_id)
+        balance = (await session.execute(
+            text('SELECT credits FROM auth."user" WHERE id=:uid'), {"uid": user_id},
+        )).scalar_one()
+        refunds = (await session.execute(
+            select(CreditTransaction).where(
+                CreditTransaction.generation_id == generation_id,
+                CreditTransaction.user_id == user_id,
+                CreditTransaction.type == CreditTransactionType.GENERATION_REFUND,
+            )
+        )).scalars().all()
+        output_generation = await session.get(Generation, generation_id)
+
+    assert stored.status == "settled"
+    assert stored.refund_credits == 60
+    assert balance == 100
+    assert len(refunds) == 1
+    assert refunds[0].amount == 60
+    assert output_generation.status == "completed"
+    assert output_generation.output_s3_key.endswith("scene-one.mp4")
+
+
+@pytest.mark.asyncio
+async def test_expired_refund_only_offer_settles_once_and_preserves_usable_output(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await open_partial_settlement_case(session, production_id=production_id)
+        case.response_deadline = datetime.now(UTC) - timedelta(seconds=1)
+        await session.commit()
+        case_id = case.id
+
+    assert await process_due_production_settlements() >= 1
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored = await session.get(ProductionSettlementCase, case_id)
+        balance = (await session.execute(
+            text('SELECT credits FROM auth."user" WHERE id=:uid'), {"uid": user_id},
+        )).scalar_one()
+        refunds = (await session.execute(
+            select(CreditTransaction).where(
+                CreditTransaction.generation_id == generation_id,
+                CreditTransaction.type == CreditTransactionType.GENERATION_REFUND,
+            )
+        )).scalars().all()
+        output_generation = await session.get(Generation, generation_id)
+
+    assert stored.status == "settled"
+    assert stored.user_decision == "automatic_full_refund_after_expiry"
+    assert balance == 100
+    assert len(refunds) == 1
+    assert output_generation.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_day_three_and_day_six_reminders_are_durable_and_deduplicated(db_engine, as_system, monkeypatch):
+    @asynccontextmanager
+    async def test_system_session():
+        async with async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)() as session:
+            await as_system(session)
+            yield session
+
+    monkeypatch.setattr("app.jobs.cleanup.system_session", test_system_session)
+    _, production_id, _ = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await open_partial_settlement_case(session, production_id=production_id)
+        case.prompt_saved_at = datetime.now(UTC) - timedelta(days=6)
+        case.response_deadline = case.prompt_saved_at + timedelta(days=7)
+        await session.commit()
+        case_id = case.id
+
+    await process_due_production_settlements()
+    await process_due_production_settlements()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored = await session.get(ProductionSettlementCase, case_id)
+        reminders = (await session.execute(
+            select(ProductionSettlementCase.id).where(
+                ProductionSettlementCase.id == case_id,
+                ProductionSettlementCase.status == "awaiting_user_choice",
+            )
+        )).all()
+        actions = (await session.execute(text(
+            "SELECT action FROM core.production_settlement_event "
+            "WHERE case_id=:case_id AND action LIKE 'user_reminder_day_%' ORDER BY action"
+        ), {"case_id": case_id})).scalars().all()
+
+    assert stored.status == "awaiting_user_choice"
+    assert reminders
+    assert actions == ["user_reminder_day_3", "user_reminder_day_6"]

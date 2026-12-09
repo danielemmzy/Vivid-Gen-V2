@@ -22,7 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.constants import ExportStatus, ProjectStatus
-from app.core.exceptions import ProjectNotFoundError, ProjectNotRenderableError
+from app.core.exceptions import (
+    ExportPricingUnavailable,
+    ProjectNotFoundError,
+    ProjectNotRenderableError,
+)
 from app.core.logging import get_logger
 from app.models.asset import Asset
 from app.models.export import ContentVariant, Export
@@ -103,6 +107,10 @@ class ExportService:
         return variant
 
     async def create_export(self, user_id: str, project_id: str, *, platform: str, aspect_ratio: str, codec: str = "h264") -> Export:
+        raise ExportPricingUnavailable(
+            "Full-quality exports are temporarily unavailable until Vivid can show a price for your settings and get your approval."
+        )
+
         project = await self.projects.get_owned(project_id, user_id)
         if not project:
             raise ProjectNotFoundError("Project not found", details={"project_id": project_id})

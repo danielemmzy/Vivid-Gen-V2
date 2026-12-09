@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" name="viewport"/><meta content="mobile_stack" name="shell-type"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{width:100vw;margin:0;padding:0;background-color:#131315;}body{overscroll-behavior:none;}.pb-safe{padding-bottom:env(safe-area-inset-bottom,0px);}.pt-safe{padding-top:env(safe-area-inset-top,0px);}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}.material-symbols-outlined{font-variation-settings:'FILL' 0,'wght' 350,'GRAD' 0,'opsz' 24;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-surface": "#e5e1e4", "inverse-primary": "#bc0b3b", "tertiary-fixed": "#82f9ba", "secondary-fixed": "#ffdad8", "outline": "#aa888a", "surface-container-high": "#2a2a2c", "tertiary-container": "#1fa46d", "on-secondary-container": "#ffb8b5", "surface-variant": "#353437", "secondary-container": "#ad0224", "error-container": "#93000a", "outline-variant": "#5b4041", "surface": "#131315", "primary-container": "#ff516a", "surface-container-highest": "#353437", "on-tertiary-container": "#00311d", "background": "#131315", "surface-dim": "#131315", "on-tertiary-fixed-variant": "#005233", "primary-fixed-dim": "#ffb2b7", "tertiary-fixed-dim": "#64dca0", "surface-tint": "#ffb2b7", "on-primary-fixed": "#40000d", "surface-container": "#201f21", "surface-container-low": "#1b1b1d", "secondary": "#ffb3b1", "surface-container-lowest": "#0e0e10", "surface-bright": "#39393b", "on-surface-variant": "#e3bdbf", "on-secondary-fixed": "#410007", "secondary-fixed-dim": "#ffb3b1", "on-primary": "#67001b", "error": "#ffb4ab", "on-background": "#e5e1e4", "inverse-on-surface": "#303032", "inverse-surface": "#e5e1e4", "on-secondary": "#680011", "on-error-container": "#ffdad6", "on-secondary-fixed-variant": "#92001c", "tertiary": "#64dca0", "primary-fixed": "#ffdadb", "on-primary-container": "#5b0017", "on-tertiary-fixed": "#002112", "on-tertiary": "#003822", "on-error": "#690005", "primary": "#ffb2b7", "on-primary-fixed-variant": "#92002a" }, "borderRadius": { "DEFAULT": "0.125rem", "lg": "0.25rem", "xl": "0.5rem", "full": "0.75rem" }, "spacing": { "space-sm": "0.5rem", "space-xl": "2rem", "margin": "1rem", "gutter": "1rem", "gutter-desktop": "1.5rem", "margin-desktop": "2rem", "space-md": "0.75rem", "space-xs": "0.25rem", "space-lg": "1.25rem" }, "fontFamily": { "body-md": ["Geist"], "display-hero": ["Geist"], "label-mono-bold": ["Space Mono"], "headline-md": ["Geist"], "headline-lg-mobile": ["Geist"], "display-hero-mobile": ["Geist"], "headline-sm": ["Geist"], "headline-lg": ["Geist"], "body-lg": ["Geist"], "label-mono": ["Space Mono"], "body-sm": ["Geist"] }, "fontSize": { "body-md": ["13px", { "lineHeight": "20px", "letterSpacing": "0em", "fontWeight": "400" }], "display-hero": ["48px", { "lineHeight": "52px", "letterSpacing": "-0.03em", "fontWeight": "600" }], "label-mono-bold": ["11px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "500" }], "headline-lg-mobile": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.015em", "fontWeight": "500" }], "display-hero-mobile": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "600" }], "headline-sm": ["16px", { "lineHeight": "22px", "letterSpacing": "-0.005em", "fontWeight": "500" }], "headline-lg": ["32px", { "lineHeight": "38px", "letterSpacing": "-0.02em", "fontWeight": "500" }], "body-lg": ["15px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "400" }], "label-mono": ["11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "400" }], "body-sm": ["12px", { "lineHeight": "18px", "letterSpacing": "0em", "fontWeight": "400" }] } } } };</script><style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head><body class="bg-surface text-on-surface flex flex-col min-h-screen"><header class="fixed top-0 w-full z-50 pt-safe bg-surface/90 backdrop-blur-xl shadow-[0_1px_8px_rgba(0,0,0,0.5)]"><div class="h-16 px-margin flex items-center justify-between"><div class="flex items-center gap-space-sm flex-1 min-w-0 pr-space-sm"><button aria-label="Dismiss Modal" class="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors" onclick="history.back()"><span class="material-symbols-outlined text-[20px]">close</span></button><div class="flex flex-col min-w-0"><span class="font-headline-sm text-headline-sm text-on-surface truncate tracking-tight">Ingest Complete &amp; Neural Processing</span><div class="flex items-center gap-space-xs mt-0.5"><div class="flex items-center gap-1 bg-surface-container-high px-1.5 py-0.5 rounded"><span class="material-symbols-outlined text-tertiary text-[12px]">lock</span><span class="font-label-mono-bold text-label-mono-bold text-tertiary uppercase">SECURE STORAGE: ENCLAVE LOCK</span></div></div></div></div><div class="flex items-center"><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="flex flex-col relative w-full pt-16 pb-24 bg-surface flex-grow"><div class="flex flex-col w-full px-margin py-space-md space-y-space-md">
+<!-- Status Diagnostic Banner -->
+<div class="w-full bg-secondary-container rounded-xl p-space-md flex flex-col gap-space-xs shadow-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs text-on-secondary-container">
+<span class="material-symbols-outlined text-[18px]" style="font-variation-settings: 'FILL' 1;">warning</span>
+<span class="font-label-mono-bold text-label-mono-bold uppercase tracking-wider">Checksum Discrepancy Detected</span>
+</div>
+<span class="font-label-mono text-label-mono text-on-secondary-container/80">ERR_SHA256_MISMATCH</span>
+</div>
+<div class="flex items-center justify-between pt-space-xs">
+<span class="font-body-md text-body-md text-on-secondary font-medium truncate max-w-[220px]">
+        Take_03_Scene04B_ProRes.mov
+      </span>
+<span class="font-label-mono text-label-mono text-on-secondary-container bg-surface-container-lowest/40 px-1.5 py-0.5 rounded">
+        147.2 MB
+      </span>
+</div>
+<p class="font-body-sm text-body-sm text-on-secondary-container/90 mt-0.5 leading-relaxed">
+      Remote SHA-256 does not match local stream buffer. Transcoding pipeline halted at 74% frame sequence.
+    </p>
+</div>
+<!-- Cinema Asset Diagnostic Viewport -->
+<div class="relative w-full aspect-video rounded-xl bg-surface-container-lowest overflow-hidden shadow-xl">
+<!-- Cinema Still with Glitch / Error Tint -->
+<img class="w-full h-full object-cover filter contrast-125 brightness-90" data-alt="Cinematic 16:9 frame of an astronaut in a dark reflective helmet inside a modular sci-fi space station airlock. Warm amber hazard lights and deep crimson telemetry HUD overlays reflect across the gold-tinted visor. The image exhibits a subtle digital glitch tear near the bottom third, surrounded by obsidian shadows and high-tech cinematic studio grading." src="https://lh3.googleusercontent.com/aida-public/AB6AXuCWeSrLtspSdZWp9joXQiYMZ9jm1RD4Xe7F2cMZNuEU0oniJQm6JMyCBZxP7eShfUsuingc7j5iFc6edJV272y36ROb6MoAo52yiZ-PwTTWbNWshU_SvyJPCMCy3a11Dw6iffdRirtHmYFmx3dRGf3-M9zUtHX9ocUBd_2zVPWqazL5jbqya25OGKJXiKgl_0vQpO74VzO-QP0AUq7Xl7a974EDSzdu_jgcebbMkIE"/>
+<!-- Diagnostic Scrim & HUD Grid -->
+<div class="absolute inset-0 bg-gradient-to-t from-surface-container-lowest/90 via-transparent to-surface-container-lowest/40 pointer-events-none flex flex-col justify-between p-space-sm">
+<!-- Top HUD Telemetry -->
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5 bg-surface-container-lowest/80 backdrop-blur-md px-2 py-1 rounded">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse"></span>
+<span class="font-label-mono text-label-mono text-secondary uppercase">FRAME DESYNC // 00:03:41:04</span>
+</div>
+<div class="bg-surface-container-lowest/80 backdrop-blur-md px-2 py-1 rounded">
+<span class="font-label-mono text-label-mono text-on-surface-variant uppercase">BLOCK: #882B</span>
+</div>
+</div>
+<!-- Playback Glitch Scrub Line -->
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-mono text-label-mono">STREAM CACHE BUFFER</span>
+<span class="font-label-mono text-label-mono text-secondary">CORRUPTED MOOV SECTOR</span>
+</div>
+<div class="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden flex">
+<div class="h-full bg-tertiary" style="width: 74%;"></div>
+<div class="h-full bg-primary-container animate-pulse" style="width: 8%;"></div>
+<div class="h-full bg-surface-bright" style="width: 18%;"></div>
+</div>
+</div>
+</div>
+<!-- Center Play/Inspect Overlay Trigger -->
+<button aria-label="Review corrupt sector snippet" class="absolute inset-0 m-auto w-11 h-11 rounded-full bg-surface-container-highest/80 backdrop-blur-md flex items-center justify-center text-on-surface shadow-md hover:scale-105 active:scale-95 transition-transform">
+<span class="material-symbols-outlined text-[24px]">replay</span>
+</button>
+</div>
+<!-- Neural Ingest Matrix Status -->
+<div class="w-full bg-surface-container rounded-xl p-space-md space-y-space-md shadow-sm">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="material-symbols-outlined text-[18px] text-on-surface-variant">hub</span>
+<span class="font-headline-sm text-headline-sm text-on-surface">Ingest Processing Pipeline</span>
+</div>
+<span class="font-label-mono-bold text-label-mono-bold text-secondary bg-surface-container-high px-2 py-0.5 rounded">
+        FROZEN 74%
+      </span>
+</div>
+<!-- Stage List -->
+<div class="space-y-space-sm">
+<!-- Stage 1: KMS Storage (Success) -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-6 h-6 rounded-full bg-tertiary-container/30 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-tertiary text-[14px]">check</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Lossless KMS Storage</span>
+<span class="font-label-mono text-label-mono text-tertiary">SAVED TO LOCAL CACHE (SAFE)</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">verified</span>
+</div>
+<!-- Stage 2: Neural Vectors (Success) -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-6 h-6 rounded-full bg-tertiary-container/30 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-tertiary text-[14px]">check</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Neural Vector Embedding</span>
+<span class="font-label-mono text-label-mono text-tertiary">INDEXED (3 Entities // Face, Suit, Cockpit)</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">memory</span>
+</div>
+<!-- Stage 3: Proxy (Failed) -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-secondary-container/40">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-6 h-6 rounded-full bg-primary-container flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-primary-container text-[14px]" style="font-variation-settings: 'FILL' 1;">close</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">720p Mobile Preview Proxy</span>
+<span class="font-label-mono-bold text-label-mono-bold text-secondary">FAILED (Corrupted moov atom @ frame 482)</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-secondary text-[16px]">error</span>
+</div>
+<!-- Stage 4: LoRA Sync (Paused) -->
+<div class="flex items-center justify-between p-space-sm rounded-lg bg-surface-container-low opacity-75">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-6 h-6 rounded-full bg-surface-container-high flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-on-surface-variant text-[14px]">pause</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-body-md text-body-md text-on-surface truncate">LoRA Tagging &amp; Cloud Vault</span>
+<span class="font-label-mono text-label-mono text-on-surface-variant">PAUSED (Awaiting clean proxy verification)</span>
+</div>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">sync_disabled</span>
+</div>
+</div>
+</div>
+<!-- Recovery & Resolution Options -->
+<div class="w-full space-y-space-sm">
+<div class="flex items-center justify-between">
+<span class="font-label-mono text-label-mono uppercase text-on-surface-variant tracking-wider">Select Recovery Strategy</span>
+<span class="font-label-mono text-label-mono text-tertiary">SAFE BUFFER LOCKED</span>
+</div>
+<!-- Strategy Selector Cards -->
+<div class="space-y-space-sm" id="recovery-options">
+<!-- Option A (Recommended) -->
+<label class="relative flex items-start gap-space-md p-space-md rounded-xl bg-surface-container-high cursor-pointer shadow-md transition-all active:scale-[0.99] select-none block" for="opt-resync">
+<input checked="" class="mt-1 accent-primary shrink-0 w-4 h-4" id="opt-resync" name="recovery-strategy" type="radio"/>
+<div class="flex flex-col flex-1 min-w-0">
+<div class="flex items-center justify-between">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Resync From Local RAM Buffer</span>
+<span class="font-label-mono-bold text-label-mono-bold bg-tertiary-container text-on-tertiary px-1.5 py-0.5 rounded uppercase">Recommended</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Executes targeted chunk repair (~14.2 MB) without re-encoding existing safe frames.
+          </p>
+<div class="flex items-center gap-space-xs mt-1.5 text-tertiary">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+<span class="font-label-mono text-label-mono">ESTIMATED TIME: 3.2 SECONDS</span>
+</div>
+</div>
+</label>
+<!-- Option B -->
+<label class="relative flex items-start gap-space-md p-space-md rounded-xl bg-surface-container cursor-pointer shadow-sm transition-all active:scale-[0.99] select-none block" for="opt-bypass">
+<input class="mt-1 accent-primary shrink-0 w-4 h-4" id="opt-bypass" name="recovery-strategy" type="radio"/>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-on-surface font-medium truncate">Bypass Proxy &amp; Commit Raw Take</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Archives 147.2 MB ProRes directly to secure vault. Web/mobile previews will generate asynchronously.
+          </p>
+<div class="flex items-center gap-space-xs mt-1.5 text-on-surface-variant">
+<span class="material-symbols-outlined text-[14px]">cloud_upload</span>
+<span class="font-label-mono text-label-mono">CLOUD PROCESSING QUEUE // 14 MIN</span>
+</div>
+</div>
+</label>
+<!-- Option C (Reshoot) -->
+<label class="relative flex items-start gap-space-md p-space-md rounded-xl bg-surface-container cursor-pointer shadow-sm transition-all active:scale-[0.99] select-none block" for="opt-discard">
+<input class="mt-1 accent-primary shrink-0 w-4 h-4" id="opt-discard" name="recovery-strategy" type="radio"/>
+<div class="flex flex-col flex-1 min-w-0">
+<span class="font-body-md text-body-md text-error font-medium truncate">Discard Corrupted Take &amp; Retake</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">
+            Flushes local staging registers and re-arms the cinema camera rig for Scene 04B Take 04.
+          </p>
+</div>
+</label>
+</div>
+</div>
+<!-- Graceful Retention Guarantee Note -->
+<div class="flex items-center justify-between p-space-sm bg-surface-container-lowest rounded-lg">
+<div class="flex items-center gap-space-xs text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-tertiary">check_circle</span>
+<span class="font-label-mono text-label-mono">LOCAL ENCLAVE BACKUP: 23H 59M RETAINED</span>
+</div>
+<span class="font-label-mono text-label-mono text-on-surface-variant">SLOT_B // PASS</span>
+</div>
+<!-- Local Interactive Script for Card Selection Feedback -->
+<script>
+    (function() {
+      const inputs = document.querySelectorAll('input[name="recovery-strategy"]');
+      inputs.forEach(input => {
+        input.addEventListener('change', () => {
+          inputs.forEach(i => {
+            const card = i.closest('label');
+            if (i.checked) {
+              card.classList.remove('bg-surface-container');
+              card.classList.add('bg-surface-container-high');
+            } else {
+              card.classList.remove('bg-surface-container-high');
+              card.classList.add('bg-surface-container');
+            }
+          });
+        });
+      });
+    })();
+  </script>
+</div></main><aside class="fixed bottom-0 w-full z-50 pb-safe bg-surface-container-lowest/90 backdrop-blur-xl shadow-[0_-12px_32px_-4px_rgba(0,0,0,0.8)]"><div class="h-20 px-margin flex items-center justify-between gap-space-md"><div class="flex items-center gap-space-xs min-h-[44px]"><span class="material-symbols-outlined text-on-surface-variant text-[18px]">dns</span><span class="font-label-mono text-label-mono text-on-surface-variant uppercase">CLUSTER 08 // READY</span></div><div class="flex items-center gap-space-sm"><button class="min-h-[44px] px-space-md flex items-center justify-center bg-surface-variant hover:bg-surface-bright text-on-surface font-body-md text-body-md rounded transition-colors">Review Pipeline</button><button class="min-h-[44px] px-space-lg flex items-center justify-center bg-primary hover:bg-primary-container text-on-primary font-body-md text-body-md font-medium rounded shadow-[0_0_16px_-2px_rgba(244,63,94,0.25)] transition-all">Commit Artifacts</button></div></div></aside></body></html>
