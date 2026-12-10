@@ -92,6 +92,7 @@ def _row(
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=row_id or f"gen_{uuid4().hex[:20]}",
+        created_at=FIXED_NOW,
         model_id=model_id,
         user_id=user_id,
         status=status,
@@ -128,7 +129,7 @@ def _install(
         def __init__(self, session) -> None:
             self.session = session
 
-        async def list_stuck(self, cutoff):
+        async def list_stuck(self, cutoff, cursor=None):
             harness.cutoffs.append(cutoff)
             return list(harness.stuck)
 
@@ -169,6 +170,20 @@ def _install(
     async def fake_system_session():
         yield _Session(harness)
 
+    class FakeCursorPool:
+        cursor = None
+
+        async def get(self, _key):
+            return self.cursor
+
+        async def set(self, _key, value):
+            self.cursor = value
+
+    cursor_pool = FakeCursorPool()
+
+    async def fake_get_queue():
+        return cursor_pool
+
     async def fake_finalize(generation_id: str) -> None:
         harness.finalize.append(generation_id)
 
@@ -194,6 +209,7 @@ def _install(
         return True
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
+    monkeypatch.setattr(tasks, "get_queue", fake_get_queue)
 
     async def fake_review_queue(_generation_id: str) -> bool:
         # These decision-table tests cover whether an old unsubmitted
@@ -307,7 +323,7 @@ async def test_processing_with_reconciliation_required_is_left_reserved(monkeypa
         metadata_json={"reconciliation": {"status": "required"}},
     )
 
-    result, harness = await _run(monkeypatch, [row])
+    _result, harness = await _run(monkeypatch, [row])
 
     assert harness.submission == []
     assert harness.refunds == []

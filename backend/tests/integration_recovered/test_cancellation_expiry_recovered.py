@@ -24,6 +24,13 @@ from .conftest import new_id
 pytestmark = pytest.mark.integration
 
 
+async def no_cursor():
+    # A shared isolated Redis DB carries the scheduler cursor between tests.
+    # Start these targeted fixture tests at the beginning of the scan without
+    # writing or deleting shared cursor data.
+    return None, None
+
+
 @pytest.mark.asyncio
 async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes(
     db_engine, as_system, monkeypatch,
@@ -53,7 +60,7 @@ async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes
             }},
             # Keep this fixture in the bounded scheduler scan despite old rows
             # accumulated in the persistent isolated test database.
-            created_at=datetime(2000, 1, 1, tzinfo=UTC),
+            created_at=datetime(1900, 1, 1, tzinfo=UTC),
         ))
         await session.commit()
 
@@ -64,10 +71,11 @@ async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes
             yield session
 
     monkeypatch.setattr(tasks, "system_session", test_system_session)
+    monkeypatch.setattr(tasks, "_load_stuck_generation_cursor", no_cursor)
 
     class ScopedGenerationRepository(GenerationRepository):
-        async def list_stuck(self, cutoff):
-            rows = await super().list_stuck(cutoff)
+        async def list_stuck(self, cutoff, cursor=None):
+            rows = await super().list_stuck(cutoff, cursor=cursor)
             return [row for row in rows if row.id == generation_id]
 
     monkeypatch.setattr(tasks, "GenerationRepository", ScopedGenerationRepository)
@@ -141,7 +149,7 @@ async def test_concurrent_sweeps_settle_expired_unsubmitted_cancellation_once(
         row.metadata_json = {**row.metadata_json, "cancellation": cancellation}
         # Keep the row inside the scheduler's oldest-200 scan when the
         # persistent isolated test database contains fixtures from prior runs.
-        row.created_at = datetime(2000, 1, 1, tzinfo=UTC)
+        row.created_at = datetime(1900, 1, 1, tzinfo=UTC)
         await session.commit()
 
     @asynccontextmanager
@@ -151,13 +159,14 @@ async def test_concurrent_sweeps_settle_expired_unsubmitted_cancellation_once(
             yield session
 
     monkeypatch.setattr(tasks, "system_session", test_system_session)
+    monkeypatch.setattr(tasks, "_load_stuck_generation_cursor", no_cursor)
     monkeypatch.setattr(settings, "unsubmitted_cancellation_expiry_minutes", 60)
 
     class TargetGenerationRepository(GenerationRepository):
-        async def list_stuck(self, cutoff):
+        async def list_stuck(self, cutoff, cursor=None):
             # The shared disposable test DB may contain old fixtures from other
             # runs; this test scopes the real repository scan to its own row.
-            rows = await super().list_stuck(cutoff)
+            rows = await super().list_stuck(cutoff, cursor=cursor)
             return [candidate for candidate in rows if candidate.id == result.id]
 
     monkeypatch.setattr(tasks, "GenerationRepository", TargetGenerationRepository)

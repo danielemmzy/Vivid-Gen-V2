@@ -41,7 +41,7 @@ async def test_completed_fal_result_failure_opens_durable_review_without_refund(
             credits_reserved=17,
             credits_charged=0,
             metadata_json={},
-            created_at=datetime(2000, 1, 1, tzinfo=UTC),
+            created_at=datetime(1900, 1, 1, tzinfo=UTC),
         ))
         await session.commit()
 
@@ -53,11 +53,17 @@ async def test_completed_fal_result_failure_opens_durable_review_without_refund(
 
     original_list_stuck = GenerationRepository.list_stuck
 
-    async def list_only_this_generation(repository, cutoff):
-        rows = await original_list_stuck(repository, cutoff)
+    async def list_only_this_generation(repository, cutoff, *, cursor=None):
+        rows = await original_list_stuck(repository, cutoff, cursor=cursor)
         return [row for row in rows if row.id == generation_id]
 
+    async def _no_cursor():
+        # Scheduler cursor state is durable across tests, so start this focused
+        # fixture at the beginning of the bounded scan without changing Redis.
+        return None, None
+
     monkeypatch.setattr(tasks, "system_session", test_system_session)
+    monkeypatch.setattr(tasks, "_load_stuck_generation_cursor", _no_cursor)
     monkeypatch.setattr(tasks.GenerationRepository, "list_stuck", list_only_this_generation)
     monkeypatch.setattr(settings, "generation_provider", "fal")
     monkeypatch.setattr(tasks.fal_client, "status", lambda _app, _request, **_kwargs: {"status": "COMPLETED"})

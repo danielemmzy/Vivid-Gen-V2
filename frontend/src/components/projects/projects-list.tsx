@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, Search } from "lucide-react";
+import { ArrowUpRight, FolderOpen, Loader2, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -29,6 +29,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
+import {
+  getProjectLibraryState,
+  getProjectSummary,
+} from "~/components/projects/projects-library-model";
 
 const PAGE_SIZE = 50;
 
@@ -49,6 +53,11 @@ export function ProjectsList({
   const [appliedStatus, setAppliedStatus] = useState("");
   const [searching, setSearching] = useState(false);
   const filteredProjects = items;
+  const libraryState = getProjectLibraryState(
+    filteredProjects,
+    appliedQuery,
+    appliedStatus,
+  );
 
   async function searchProjects(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -128,7 +137,7 @@ export function ProjectsList({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div className="bg-card/40 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-end sm:justify-between sm:p-4">
         <form
           onSubmit={(event) => void searchProjects(event)}
           className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row"
@@ -139,7 +148,7 @@ export function ProjectsList({
               className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
             />
             <Input
-              aria-label="Search all projects"
+              aria-label="Search projects"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search all projects…"
@@ -150,7 +159,7 @@ export function ProjectsList({
           <Select value={status} onValueChange={setStatus}>
             <SelectTrigger
               aria-label="Filter projects by status"
-              className="w-full sm:w-44"
+              className="min-h-11 w-full sm:min-h-9 sm:w-44"
             >
               <SelectValue placeholder="All statuses" />
             </SelectTrigger>
@@ -166,13 +175,18 @@ export function ProjectsList({
               <SelectItem value="failed">Failed</SelectItem>
             </SelectContent>
           </Select>
-          <Button type="submit" disabled={searching || loadingMore}>
+          <Button
+            type="submit"
+            className="min-h-11 sm:min-h-9"
+            disabled={searching || loadingMore}
+          >
             {searching ? "Searching…" : "Search"}
           </Button>
           {appliedQuery || appliedStatus ? (
             <Button
               type="button"
               variant="outline"
+              className="min-h-11 sm:min-h-9"
               onClick={() => void clearSearch()}
               disabled={searching || loadingMore}
             >
@@ -183,52 +197,88 @@ export function ProjectsList({
         <NewProjectDialog />
       </div>
 
-      {items.length === 0 && !appliedQuery && !appliedStatus ? (
-        <div className="text-muted-foreground rounded-xl border py-16 text-center text-sm">
-          <p className="text-foreground text-base font-medium">
+      {libraryState === "empty" ? (
+        <div className="rounded-xl border border-dashed px-5 py-16 text-center text-sm">
+          <FolderOpen
+            className="text-primary mx-auto size-8"
+            aria-hidden="true"
+          />
+          <p className="text-foreground mt-4 text-base font-medium">
             No projects yet
           </p>
-          <p className="mx-auto mt-2 max-w-md px-4">
+          <p className="text-muted-foreground mx-auto mt-2 max-w-md">
             Start with a free AI storyboard, review and edit it, then decide
             whether to generate the video. Generation always requires a separate
             quote and approval.
           </p>
           <div className="mt-5">
-            <Button asChild>
+            <Button asChild className="min-h-11">
               <Link href="/create/text-to-video">Create a storyboard</Link>
             </Button>
           </div>
         </div>
-      ) : filteredProjects.length === 0 ? (
-        <div className="text-muted-foreground rounded-xl border py-16 text-center text-sm">
-          No projects match those filters.
+      ) : libraryState === "no-results" ? (
+        <div className="rounded-xl border border-dashed px-5 py-16 text-center text-sm">
+          <Search
+            className="text-muted-foreground mx-auto size-8"
+            aria-hidden="true"
+          />
+          <p className="text-foreground mt-4 text-base font-medium">
+            No projects match those filters.
+          </p>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-md">
+            Try a different title, description, or project status.
+          </p>
           {hasMore ? (
-            <p className="mt-2 text-xs">
+            <p className="text-muted-foreground mt-2 text-xs">
               Older projects aren&apos;t loaded yet.
             </p>
           ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-5 min-h-11"
+            onClick={() => void clearSearch()}
+            disabled={searching || loadingMore}
+          >
+            Clear filters
+          </Button>
         </div>
       ) : (
-        <div className="divide-border overflow-hidden rounded-xl border">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filteredProjects.map((p) => (
             <Link
               key={p.id}
               href={`/projects/${p.id}`}
-              className="hover:bg-muted flex flex-col items-start gap-3 border-b px-4 py-3 transition-colors last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+              className="group bg-card/40 hover:border-primary/60 hover:bg-muted/40 focus-visible:ring-primary flex min-h-40 flex-col justify-between rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-5"
             >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{p.title}</p>
-                {p.description && (
-                  <p className="text-muted-foreground truncate text-xs">
-                    {p.description}
-                  </p>
-                )}
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-lg">
+                    <FolderOpen className="size-4" aria-hidden="true" />
+                  </span>
+                  <ProjectStatusBadge status={p.status} />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold">{p.title}</p>
+                  {p.description ? (
+                    <p className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">
+                      {p.description}
+                    </p>
+                  ) : (
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      Storyboard project
+                    </p>
+                  )}
+                </div>
               </div>
-              <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:w-auto sm:shrink-0 sm:justify-start sm:gap-3">
-                <span className="text-muted-foreground font-data text-xs">
-                  {p.aspect_ratio} · {p.resolution}
+              <div className="text-muted-foreground mt-5 flex items-center justify-between gap-3 text-xs">
+                <span className="font-data truncate">
+                  {getProjectSummary(p).join(" · ")}
                 </span>
-                <ProjectStatusBadge status={p.status} />
+                <span className="text-foreground inline-flex shrink-0 items-center gap-1 font-medium">
+                  Open <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </span>
               </div>
             </Link>
           ))}
@@ -253,6 +303,7 @@ export function ProjectsList({
               onClick={() => void loadMore()}
               disabled={loadingMore}
               aria-label="Load older projects"
+              className="min-h-11"
             >
               {loadingMore ? (
                 <>
@@ -317,7 +368,7 @@ function NewProjectDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm">
+        <Button size="sm" className="min-h-11 sm:min-h-9">
           <Plus className="size-4" />
           New project
         </Button>
