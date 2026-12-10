@@ -149,7 +149,11 @@ async def test_provider_terminal_failure_observation_does_not_authorize_refund(
     monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
     monkeypatch.setattr(
         "app.routers.admin.fal_client.status",
-        lambda *_args, **_kwargs: SimpleNamespace(status="ERROR"),
+        lambda *_args, **_kwargs: SimpleNamespace(
+            status="COMPLETED",
+            error="synthetic terminal inference failure",
+            error_type="inference_error",
+        ),
         raising=False,
     )
     principal = InternalPrincipal(user_id="admin_test", role="admin")
@@ -301,7 +305,11 @@ async def test_authenticated_terminal_failure_can_be_refunded_once_by_admin(
     monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
     monkeypatch.setattr(
         "app.routers.admin.fal_client.status",
-        lambda *_args, **_kwargs: SimpleNamespace(status="ERROR"),
+        lambda *_args, **_kwargs: SimpleNamespace(
+            status="COMPLETED",
+            error="synthetic terminal inference failure",
+            error_type="inference_error",
+        ),
         raising=False,
     )
     principal = InternalPrincipal(user_id="admin_test", role="admin")

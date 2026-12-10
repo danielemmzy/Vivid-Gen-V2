@@ -66,6 +66,13 @@ def _fal_status_observation(status) -> tuple[str, str]:
         value = status.get("status")
     value = getattr(value, "value", value)
     normalized = str(value or "").upper()
+    provider_error = getattr(status, "error", None)
+    provider_error_type = getattr(status, "error_type", None)
+    if isinstance(status, dict):
+        provider_error = status.get("error", provider_error)
+        provider_error_type = status.get("error_type", provider_error_type)
+    if normalized == "COMPLETED" and (provider_error or provider_error_type):
+        return normalized, "provider_terminal_failure"
     outcomes = {
         "IN_QUEUE": ("accepted", "processing"),
         "IN_PROGRESS": ("processing", "processing"),
