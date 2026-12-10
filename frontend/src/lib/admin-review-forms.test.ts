@@ -13,6 +13,17 @@ void test("provider acceptance requires a request id and a decision reason", () 
   );
 });
 
+void test("provider failure refunds also require a confirmed request id", () => {
+  assert.equal(
+    validateResolutionInput({
+      decision: "provider_failed",
+      reason: "Provider confirms this generation failed.",
+      provider_request_id: "",
+    }),
+    "Enter the provider request ID before continuing.",
+  );
+});
+
 void test("a not-accepted decision rejects a conflicting provider request ID", () => {
   assert.equal(
     validateResolutionInput({

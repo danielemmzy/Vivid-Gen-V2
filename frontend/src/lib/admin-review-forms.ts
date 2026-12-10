@@ -1,4 +1,7 @@
-export type ReviewDecision = "provider_not_accepted" | "provider_accepted";
+export type ReviewDecision =
+  | "provider_not_accepted"
+  | "provider_accepted"
+  | "provider_failed";
 
 export interface ReviewResolutionInput {
   decision: ReviewDecision;
@@ -15,7 +18,10 @@ export function validateResolutionInput(
     return "Add a decision reason of at least 12 characters.";
   if (reason.length > 2000) return "The decision reason is too long.";
 
-  if (input.decision === "provider_accepted") {
+  if (
+    input.decision === "provider_accepted" ||
+    input.decision === "provider_failed"
+  ) {
     if (!requestId) return "Enter the provider request ID before continuing.";
     if (requestId.length > 255) return "The provider request ID is too long.";
   } else if (requestId) {

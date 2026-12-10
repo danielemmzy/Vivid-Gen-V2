@@ -41,7 +41,6 @@ from app.core.database import system_session
 from app.core.logging import get_logger
 from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
-from app.models.generation import Generation
 from app.models.webhook_event import WebhookEvent
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
@@ -169,6 +168,18 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 await enqueue_generation_finalize(row.id)
                 recovered += 1
                 logger.info("reconciliation_reenqueued_finalize", generation_id=row.id)
+                continue
+
+            if (
+                row.status == GenerationStatus.PROCESSING
+                and (row.metadata_json or {}).get("reconciliation", {}).get("status") == "required"
+            ):
+                # The external outcome is ambiguous and an admin review case
+                # owns its resolution. A status poll alone cannot supply a
+                # durable output URL or authorize a refund.
+                logger.warning(
+                    "reconciliation_required_admin_review", generation_id=row.id,
+                )
                 continue
 
             if not row.provider_request_id:

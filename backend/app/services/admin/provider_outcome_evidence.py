@@ -29,7 +29,9 @@ def has_verified_provider_outcome(
         return False
     outcome = observation.get("outcome")
     if decision == "provider_accepted":
-        return outcome in {"accepted", "processing", "completed"} and bool(provider_request_id)
+        return outcome in {"accepted", "processing"} and bool(provider_request_id)
+    if decision == "provider_failed":
+        return outcome == "provider_terminal_failure" and bool(provider_request_id)
     if decision == "provider_not_accepted":
         return outcome == "definitively_not_accepted"
     return False

@@ -1,3 +1,5 @@
+import type { ReviewDecision } from "~/lib/admin-review-forms";
+
 const MAX_EVIDENCE_CHARS = 4000;
 
 export function formatReviewEvidence(evidence: unknown): string {
@@ -16,7 +18,7 @@ export function formatReviewEvidence(evidence: unknown): string {
   return `${serialized.slice(0, MAX_EVIDENCE_CHARS)}\n… evidence shortened`;
 }
 
-export function hasResolutionEligibleProviderEvidence(
+export function hasVerifiedProviderObservation(
   evidence: Record<string, unknown>,
 ): boolean {
   const observation = evidence.verified_provider_observation;
@@ -28,6 +30,26 @@ export function hasResolutionEligibleProviderEvidence(
     value.provider_request_id === evidence.provider_request_id &&
     typeof value.model_id === "string" &&
     typeof value.provider_model_id === "string" &&
-    ["accepted", "processing", "completed"].includes(String(value.outcome))
+    [
+      "accepted",
+      "processing",
+      "completed",
+      "provider_terminal_failure",
+      "definitively_not_accepted",
+    ].includes(String(value.outcome))
   );
+}
+
+export function providerReviewDecisions(
+  evidence: Record<string, unknown>,
+): ReviewDecision[] {
+  const observation = evidence.verified_provider_observation;
+  if (!observation || typeof observation !== "object") return [];
+  const value = observation as Record<string, unknown>;
+  if (!hasVerifiedProviderObservation(evidence)) return [];
+  if (value.outcome === "provider_terminal_failure") return ["provider_failed"];
+  if (value.outcome === "definitively_not_accepted")
+    return ["provider_not_accepted"];
+  if (value.outcome === "completed") return [];
+  return ["provider_accepted"];
 }

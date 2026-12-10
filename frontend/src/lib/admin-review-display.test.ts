@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   formatReviewEvidence,
-  hasResolutionEligibleProviderEvidence,
+  hasVerifiedProviderObservation,
+  providerReviewDecisions,
 } from "./admin-review-display.ts";
 
 void test("review evidence is rendered as readable, bounded JSON", () => {
@@ -10,7 +11,7 @@ void test("review evidence is rendered as readable, bounded JSON", () => {
   assert.equal(formatReviewEvidence(null), "No evidence recorded.");
 });
 
-void test("only matching authenticated active Fal evidence enables resolution", () => {
+void test("matching authenticated Fal evidence offers only its safe resolution", () => {
   const evidence = {
     provider_request_id: "fal-request-1",
     verified_provider_observation: {
@@ -22,19 +23,30 @@ void test("only matching authenticated active Fal evidence enables resolution", 
       outcome: "processing",
     },
   };
-  assert.equal(hasResolutionEligibleProviderEvidence(evidence), true);
-  assert.equal(
-    hasResolutionEligibleProviderEvidence({
+  assert.equal(hasVerifiedProviderObservation(evidence), true);
+  assert.deepEqual(providerReviewDecisions(evidence), ["provider_accepted"]);
+  assert.deepEqual(
+    providerReviewDecisions({
       ...evidence,
       verified_provider_observation: {
         ...evidence.verified_provider_observation,
         outcome: "provider_terminal_failure",
       },
     }),
-    false,
+    ["provider_failed"],
+  );
+  assert.deepEqual(
+    providerReviewDecisions({
+      ...evidence,
+      verified_provider_observation: {
+        ...evidence.verified_provider_observation,
+        outcome: "completed",
+      },
+    }),
+    [],
   );
   assert.equal(
-    hasResolutionEligibleProviderEvidence({
+    hasVerifiedProviderObservation({
       ...evidence,
       verified_provider_observation: {
         ...evidence.verified_provider_observation,

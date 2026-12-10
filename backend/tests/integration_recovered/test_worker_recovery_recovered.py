@@ -1,10 +1,11 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.scheduler.tasks import sweep_stuck_generations
+
 from .conftest import new_id
 
 pytestmark = pytest.mark.integration
@@ -18,7 +19,9 @@ async def test_postprocessing_worker_crash_is_reenqueued(db_engine, as_system, m
         await as_system(session)
         await session.execute(text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), 100)'), {"id": user_id, "name": user_id, "email": f"{user_id}@test.local"})
         await session.execute(text("""INSERT INTO core.ai_model (id, provider, provider_model_id, name, generation_type, pricing_unit, provider_price_usd) VALUES ('recovered-worker-model', 'fal', 'recovered-worker-model', 'Recovered', 'text_to_image', 'image', 0.01) ON CONFLICT (id) DO NOTHING"""))
-        await session.execute(text("""INSERT INTO core.generation (id, user_id, type, status, model_id, provider_request_id, estimated_provider_cost_usd, credits_reserved, metadata_json, created_at) VALUES (:gid, :uid, 'text_to_image', 'postprocessing', 'recovered-worker-model', :rid, 0.01, 5, '{"provider_output_url":"https://example.test/output.png"}', :created)"""), {"gid": generation_id, "uid": user_id, "rid": new_id("fal"), "created": datetime.now(timezone.utc) - timedelta(minutes=60)})
+        # Keep this row inside the scheduler's oldest-200 bounded scan even
+        # when the persistent test database contains rows from prior runs.
+        await session.execute(text("""INSERT INTO core.generation (id, user_id, type, status, model_id, provider_request_id, estimated_provider_cost_usd, credits_reserved, metadata_json, created_at) VALUES (:gid, :uid, 'text_to_image', 'postprocessing', 'recovered-worker-model', :rid, 0.01, 5, '{"provider_output_url":"https://example.test/output.png"}', :created)"""), {"gid": generation_id, "uid": user_id, "rid": new_id("fal"), "created": datetime(2000, 1, 1, tzinfo=timezone.utc)})
         await session.commit()
 
     calls = []

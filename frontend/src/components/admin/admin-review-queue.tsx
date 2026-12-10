@@ -13,7 +13,7 @@ import {
 import { Button } from "~/components/ui/button";
 import {
   formatReviewEvidence,
-  hasResolutionEligibleProviderEvidence,
+  providerReviewDecisions,
 } from "~/lib/admin-review-display";
 import {
   validateAdminAction,
@@ -165,7 +165,9 @@ export function AdminReviewQueue({
       setNotice(
         observation.resolution_eligible
           ? "Fal status was verified and recorded. Review the evidence before resolving the case."
-          : "Fal reports a terminal failure. Credits remain held while the case stays under review.",
+          : observation.outcome === "provider_terminal_failure"
+            ? "Fal reports a terminal failure. Credits remain held until an admin records the refund decision."
+            : "Fal reports completion, but the saved output must be recovered before this case can be resolved.",
       );
       await load(status);
     } catch {
@@ -450,9 +452,7 @@ export function AdminReviewQueue({
                     {canAdminister &&
                     (reviewCase.status === "in_review" ||
                       reviewCase.status === "escalated") &&
-                    hasResolutionEligibleProviderEvidence(
-                      reviewCase.evidence,
-                    ) ? (
+                    providerReviewDecisions(reviewCase.evidence).length > 0 ? (
                       <Button
                         type="button"
                         size="sm"
@@ -505,6 +505,9 @@ function ResolveReviewDialog({
     provider_request_id: string;
   }) => Promise<void>;
 }) {
+  const availableDecisions = reviewCase
+    ? providerReviewDecisions(reviewCase.evidence)
+    : [];
   const [decision, setDecision] = useState<ReviewDecision | "">("");
   const [reason, setReason] = useState("");
   const [providerRequestId, setProviderRequestId] = useState("");
@@ -565,15 +568,25 @@ function ResolveReviewDialog({
               disabled={busy}
             >
               <option value="">Choose an outcome</option>
-              <option value="provider_not_accepted">
-                Provider did not accept the request
-              </option>
-              <option value="provider_accepted">
-                Provider accepted the request
-              </option>
+              {availableDecisions.includes("provider_not_accepted") ? (
+                <option value="provider_not_accepted">
+                  Provider did not accept the request
+                </option>
+              ) : null}
+              {availableDecisions.includes("provider_accepted") ? (
+                <option value="provider_accepted">
+                  Provider accepted the request
+                </option>
+              ) : null}
+              {availableDecisions.includes("provider_failed") ? (
+                <option value="provider_failed">
+                  Provider failed; refund remaining credits
+                </option>
+              ) : null}
             </select>
           </label>
-          {decision === "provider_accepted" ? (
+          {decision === "provider_accepted" ||
+          decision === "provider_failed" ? (
             <label className="block space-y-1.5 text-sm">
               <span>Confirmed provider request ID</span>
               <input
@@ -604,6 +617,12 @@ function ResolveReviewDialog({
             <p className="border-border rounded-md border p-3 text-sm">
               Confirming resumes the generation as processing with the matched
               provider request ID. It does not issue a refund.
+            </p>
+          ) : decision === "provider_failed" ? (
+            <p className="border-border rounded-md border p-3 text-sm">
+              Confirming records the provider failure and refunds remaining held
+              credits once. Vivid may absorb provider costs; this does not make
+              another provider request.
             </p>
           ) : null}
           {validation ? (

@@ -26,6 +26,7 @@ All collaborators are fakes. `fal_client`, the ARQ enqueue helpers, the
 repository, the credit service and `system_session` are replaced, so nothing
 connects to any service.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -137,7 +138,11 @@ def _install(
             self.session = session
 
         async def _settle_unsubmitted_cancellation(
-            self, row, *, settled_by, requested_before,
+            self,
+            row,
+            *,
+            settled_by,
+            requested_before,
         ):
             harness.cancellation_settlements.append((row.id, settled_by, requested_before))
             requested_at = datetime.fromisoformat(row.metadata_json["cancellation"]["requested_at"])
@@ -167,6 +172,7 @@ def _install(
         return statuses[provider_request_id]
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
+
     async def fake_review_queue(_generation_id: str) -> bool:
         # These decision-table tests cover whether an old unsubmitted
         # cancellation may settle. Persistent review queue writes require the
@@ -275,6 +281,36 @@ async def test_processing_with_reconciliation_required_is_left_reserved(monkeypa
     assert harness.refunds == []
     assert harness.commits == 0
     assert row.status == GenerationStatus.PROCESSING
+
+
+@pytest.mark.parametrize("provider_status", ["COMPLETED", "ERROR", "CANCELLED"])
+async def test_admin_review_reconciliation_is_not_settled_by_background_sweep(
+    monkeypatch,
+    provider_status,
+):
+    row = _row(
+        GenerationStatus.PROCESSING,
+        provider_request_id="fal_review_pending",
+        metadata_json={
+            "reconciliation": {
+                "status": "required",
+                "reason": "provider_submission_outcome_unknown",
+            }
+        },
+    )
+
+    result, harness = await _run(
+        monkeypatch,
+        [row],
+        statuses={"fal_review_pending": SimpleNamespace(status=provider_status)},
+        provider="fal",
+    )
+
+    assert harness.status_calls == []
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert row.status == GenerationStatus.PROCESSING
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
     assert row.error_code is None
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
@@ -405,9 +441,7 @@ async def test_the_blocking_provider_client_runs_off_the_event_loop(monkeypatch)
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_thread")
     statuses = {"fal_thread": SimpleNamespace(status="IN_PROGRESS")}
 
-    _result, harness = await _run(
-        monkeypatch, [row], statuses=statuses, provider="fal"
-    )
+    _result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
 
     assert harness.status_threads, "the status API must have been polled"
     assert all(name != threading.main_thread().name for name in harness.status_threads)
@@ -423,7 +457,9 @@ async def test_pending_fal_callback_recovery_replays_unmatched_event(monkeypatch
     from app.scheduler import tasks as task_module
 
     event = SimpleNamespace(
-        provider="fal", provider_event_id="fal-request-early", processed=False,
+        provider="fal",
+        provider_event_id="fal-request-early",
+        processed=False,
         processing_error="awaiting_generation_correlation",
         payload={"request_id": "fal-request-early", "status": "COMPLETED"},
     )
@@ -564,8 +600,10 @@ async def test_shutdown_before_the_loop_starts_runs_no_sweep(monkeypatch):
         calls.append(1)
 
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+
     async def no_pending_callbacks() -> int:
         return 0
+
     monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", no_pending_callbacks)
     stop_event = asyncio.Event()
     stop_event.set()

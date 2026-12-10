@@ -41,7 +41,7 @@ async def _seed_uncertain_case(engine, as_system, *, provider="fal", request_id=
         await session.execute(
             text(
                 'INSERT INTO auth."user" (id, name, email, "updatedAt", credits) '
-                "VALUES (:id, :id, :email, now(), 100)"
+                "VALUES (:id, :id, :email, now(), 90)"
             ),
             {"id": user_id, "email": f"{user_id}@test.local"},
         )
@@ -196,7 +196,7 @@ async def test_provider_terminal_failure_observation_does_not_authorize_refund(
     assert generation.status == "processing"
     assert generation.credits_reserved == 10
     assert generation.credits_charged == 0
-    assert balance == 100
+    assert balance == 90
 
 
 @pytest.mark.asyncio
@@ -245,7 +245,142 @@ async def test_authenticated_active_status_allows_admin_to_resolve_as_accepted(
     assert generation.status == "processing"
     assert generation.provider_request_id == request_id
     assert (generation.metadata_json or {})["reconciliation"]["status"] == "resolved"
+    assert balance == 90
+
+
+@pytest.mark.asyncio
+async def test_completed_fal_status_without_saved_output_cannot_close_review_case(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status",
+        lambda *_args, **_kwargs: SimpleNamespace(status="COMPLETED"),
+        raising=False,
+    )
+    principal = InternalPrincipal(user_id="admin_test", role="admin")
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        observed = await observe_review_case_provider_status(case_id, principal, session)
+        assert observed["resolution_eligible"] is False
+        with pytest.raises(InvalidGenerationParamsError):
+            await resolve_review_case(
+                case_id,
+                ResolveReviewRequest(
+                    decision="provider_accepted",
+                    reason="Completion status alone does not prove an output was saved",
+                    provider_request_id=request_id,
+                ),
+                principal,
+                session,
+            )
+        case = await session.get(AdminReviewCase, case_id)
+        generation = await session.get(Generation, generation_id)
+        balance = (await session.execute(text(
+            'SELECT credits FROM auth."user" WHERE id = '
+            "(SELECT user_id FROM core.generation WHERE id = :gid)"
+        ), {"gid": generation_id})).scalar_one()
+
+    assert case.status == "open"
+    assert generation.status == "processing"
+    assert generation.output_s3_key is None
+    assert balance == 90
+
+
+@pytest.mark.asyncio
+async def test_authenticated_terminal_failure_can_be_refunded_once_by_admin(
+    db_engine,
+    as_system,
+    monkeypatch,
+):
+    case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status",
+        lambda *_args, **_kwargs: SimpleNamespace(status="ERROR"),
+        raising=False,
+    )
+    principal = InternalPrincipal(user_id="admin_test", role="admin")
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await observe_review_case_provider_status(case_id, principal, session)
+        result = await resolve_review_case(
+            case_id,
+            ResolveReviewRequest(
+                decision="provider_failed",
+                reason="Fal confirms terminal failure and the user receives a full credit refund",
+                provider_request_id=request_id,
+            ),
+            principal,
+            session,
+        )
+        balance = (
+            await session.execute(
+                text(
+                    'SELECT credits FROM auth."user" WHERE id = '
+                    "(SELECT user_id FROM core.generation WHERE id = :gid)"
+                ),
+                {"gid": generation_id},
+            )
+        ).scalar_one()
+        ledger_count = (
+            await session.execute(
+                text(
+                    "SELECT count(*) FROM core.credit_transaction WHERE generation_id = :gid "
+                    "AND type = 'GENERATION_REFUND'"
+                ),
+                {"gid": generation_id},
+            )
+        ).scalar_one()
+        generation = await session.get(Generation, generation_id)
+        case = await session.get(AdminReviewCase, case_id)
+
+    assert result["decision"] == "provider_failed"
+    assert case.status == "resolved"
+    assert case.decision == "provider_failed"
+    assert generation.status == "refunded"
+    assert generation.error_code == "PROVIDER_CONFIRMED_FAILED"
     assert balance == 100
+    assert ledger_count == 1
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError):
+            await resolve_review_case(
+                case_id,
+                ResolveReviewRequest(
+                    decision="provider_failed",
+                    reason="Repeated settlement request must be rejected by resolved case state",
+                    provider_request_id=request_id,
+                ),
+                principal,
+                session,
+            )
+        balance = (
+            await session.execute(
+                text(
+                    'SELECT credits FROM auth."user" WHERE id = '
+                    "(SELECT user_id FROM core.generation WHERE id = :gid)"
+                ),
+                {"gid": generation_id},
+            )
+        ).scalar_one()
+        ledger_count = (
+            await session.execute(
+                text(
+                    "SELECT count(*) FROM core.credit_transaction WHERE generation_id = :gid "
+                    "AND type = 'GENERATION_REFUND'"
+                ),
+                {"gid": generation_id},
+            )
+        ).scalar_one()
+    assert balance == 100
+    assert ledger_count == 1
 
 
 @pytest.mark.asyncio

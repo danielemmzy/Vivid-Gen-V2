@@ -54,7 +54,7 @@ class ReviewEvidenceRequest(BaseModel):
 
 
 class ResolveReviewRequest(BaseModel):
-    decision: str = Field(pattern=r"^(provider_not_accepted|provider_accepted)$")
+    decision: str = Field(pattern=r"^(provider_not_accepted|provider_accepted|provider_failed)$")
     reason: str = Field(min_length=12, max_length=2000)
     provider_request_id: str | None = Field(default=None, min_length=1, max_length=255)
 
@@ -246,7 +246,7 @@ async def observe_review_case_provider_status(
         "provider_request_id": provider_request_id,
         "model_id": model_id,
         "outcome": outcome,
-        "resolution_eligible": outcome in {"accepted", "processing", "completed"},
+        "resolution_eligible": outcome in {"accepted", "processing"},
         "observed_at": observed_at.isoformat(),
     }
 
@@ -384,16 +384,37 @@ async def resolve_review_case(
             details={"code": "VERIFIED_PROVIDER_EVIDENCE_REQUIRED"},
         )
 
+    refund_amount = 0
     if body.decision == "provider_not_accepted":
         dispatch_intent = (generation.metadata_json or {}).get("dispatch_intent") or {}
         if body.provider_request_id or generation.provider_request_id or dispatch_intent.get("provider_request_id"):
             raise InvalidGenerationParamsError("A recorded provider request ID conflicts with a not-accepted decision")
-        amount = int(generation.credits_reserved) - int(generation.credits_charged)
+        refund_amount = int(generation.credits_reserved) - int(generation.credits_charged)
+        if refund_amount <= 0:
+            raise InvalidGenerationParamsError("No held generation credits remain to refund")
         await CreditService(session).refund(
-            generation.user_id, generation.id, amount, "Admin-confirmed provider submission was not accepted",
+            generation.user_id, generation.id, refund_amount,
+            "Admin-confirmed provider submission was not accepted",
         )
         generation.status = GenerationStatus.REFUNDED
         generation.error_code = "PROVIDER_CONFIRMED_NOT_ACCEPTED"
+        generation.failed_at = datetime.now(UTC)
+    elif body.decision == "provider_failed":
+        if not body.provider_request_id:
+            raise InvalidGenerationParamsError("A confirmed provider request ID is required")
+        if generation.provider_request_id != body.provider_request_id:
+            raise InvalidGenerationParamsError("Provider request ID does not match the generation")
+        refund_amount = int(generation.credits_reserved) - int(generation.credits_charged)
+        if refund_amount <= 0:
+            raise InvalidGenerationParamsError("No held generation credits remain to refund")
+        await CreditService(session).refund(
+            generation.user_id,
+            generation.id,
+            refund_amount,
+            "Admin-confirmed provider failure; no usable result was delivered",
+        )
+        generation.status = GenerationStatus.REFUNDED
+        generation.error_code = "PROVIDER_CONFIRMED_FAILED"
         generation.failed_at = datetime.now(UTC)
     else:
         if not body.provider_request_id:
@@ -432,10 +453,10 @@ async def resolve_review_case(
         actor_id=principal.user_id, actor_role=principal.role, action="case_resolved",
         details_json={"decision": body.decision, "reason": body.reason, "provider_request_id": body.provider_request_id},
     ))
-    if body.decision == "provider_not_accepted" and generation.production_id and amount > 0:
+    if body.decision in {"provider_not_accepted", "provider_failed"} and generation.production_id and refund_amount > 0:
         from app.services.production.budget_service import ProductionBudgetService
         await ProductionBudgetService(session).record_refund(
-            generation.production_id, generation_id=generation.id, amount=amount,
+            generation.production_id, generation_id=generation.id, amount=refund_amount,
         )
     await session.commit()
     return {"case_id": case.id, "generation_id": generation.id, "status": case.status, "decision": case.decision}

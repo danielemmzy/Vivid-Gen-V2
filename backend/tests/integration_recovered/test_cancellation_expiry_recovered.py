@@ -12,12 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import settings
 from app.core.constants import CreditTransactionType, GenerationStatus
-from app.models.generation import Generation
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
+from app.models.generation import Generation
 from app.repository.generations import GenerationRepository
+from app.scheduler import tasks
 from app.services.generation.service import GenerationService
 from app.services.providers.registry import _instances
-from app.scheduler import tasks
+
 from .conftest import new_id
 
 pytestmark = pytest.mark.integration
@@ -136,7 +137,9 @@ async def test_concurrent_sweeps_settle_expired_unsubmitted_cancellation_once(
         cancellation = dict(row.metadata_json["cancellation"])
         cancellation["requested_at"] = requested_at.isoformat()
         row.metadata_json = {**row.metadata_json, "cancellation": cancellation}
-        row.created_at = requested_at - timedelta(minutes=1)
+        # Keep the row inside the scheduler's oldest-200 scan when the
+        # persistent isolated test database contains fixtures from prior runs.
+        row.created_at = datetime(2000, 1, 1, tzinfo=UTC)
         await session.commit()
 
     @asynccontextmanager
