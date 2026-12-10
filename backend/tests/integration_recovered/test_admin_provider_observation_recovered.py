@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -279,7 +280,9 @@ async def test_mismatched_request_identity_in_provider_response_is_not_recorded(
 
 @pytest.mark.asyncio
 async def test_case_changed_during_fal_lookup_is_refreshed_before_recording(
-    db_engine, as_system, monkeypatch,
+    db_engine,
+    as_system,
+    monkeypatch,
 ):
     case_id, _, _ = await _seed_uncertain_case(db_engine, as_system)
     monkeypatch.setattr(settings, "generation_provider", "fal")
@@ -298,9 +301,7 @@ async def test_case_changed_during_fal_lookup_is_refreshed_before_recording(
         asyncio.run(resolve_case_while_provider_is_queried())
         return SimpleNamespace(status="IN_PROGRESS")
 
-    monkeypatch.setattr(
-        "app.routers.admin.fal_client.status", fake_status, raising=False
-    )
+    monkeypatch.setattr("app.routers.admin.fal_client.status", fake_status, raising=False)
     async with _factory(db_engine)() as session:
         await as_system(session)
         with pytest.raises(InvalidGenerationParamsError):
@@ -314,6 +315,72 @@ async def test_case_changed_during_fal_lookup_is_refreshed_before_recording(
         await as_system(session)
         case = await session.get(AdminReviewCase, case_id)
     assert case.status == "resolved"
+    assert "verified_provider_observation" not in case.evidence_json
+
+
+@pytest.mark.asyncio
+async def test_fal_lookup_exception_keeps_case_unchanged_and_hides_provider_error(
+    db_engine,
+    as_system,
+    monkeypatch,
+):
+    case_id, _, _ = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+
+    def fail_status(*_args, **_kwargs):
+        raise RuntimeError("provider-secret-response-body")
+
+    monkeypatch.setattr("app.routers.admin.fal_client.status", fail_status, raising=False)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(HTTPException) as exc_info:
+            await observe_review_case_provider_status(
+                case_id,
+                InternalPrincipal(user_id="admin_test", role="admin"),
+                session,
+            )
+    assert exc_info.value.status_code == 503
+    assert "provider-secret-response-body" not in exc_info.value.detail
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await session.get(AdminReviewCase, case_id)
+        events = await session.execute(
+            text("SELECT count(*) FROM core.admin_review_event WHERE case_id = :cid"),
+            {"cid": case_id},
+        )
+    assert case.status == "open"
+    assert "verified_provider_observation" not in case.evidence_json
+    assert events.scalar_one() == 0
+
+
+@pytest.mark.asyncio
+async def test_unknown_fal_status_fails_closed_without_recording_evidence(
+    db_engine,
+    as_system,
+    monkeypatch,
+):
+    case_id, _, _ = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status",
+        lambda *_args, **_kwargs: SimpleNamespace(status="UNRECOGNIZED"),
+        raising=False,
+    )
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError):
+            await observe_review_case_provider_status(
+                case_id,
+                InternalPrincipal(user_id="admin_test", role="admin"),
+                session,
+            )
+        case = await session.get(AdminReviewCase, case_id)
+
+    assert case.status == "open"
     assert "verified_provider_observation" not in case.evidence_json
 
 
