@@ -3,7 +3,7 @@
 Date: 2026-12-10 (Africa/Lagos)
 Branch: `codex/performance-integration-clean`
 Investigation base: `99d20abd9bb41a3a459d65ef64cf6d7ba6266d32`
-Implementation candidate: `2a085881cb7413f414f54b2fec5e4cbed70346be` (not independent acceptance; findings remain open pending Kevin's review).
+Implementation candidate: `1afc94f1c1321b2554922e993ef2aa1d6a26cb53` (not independent acceptance; findings remain open pending Kevin's review).
 
 All 19 findings remain **OPEN** until Kevin independently verifies and accepts them. “Corrected” below means source changes and local regression evidence exist, not that the finding is closed or production-ready.
 
