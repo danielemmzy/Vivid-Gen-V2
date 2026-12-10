@@ -6,6 +6,31 @@ export interface BrandKitPatchInput {
   cta_text: string | null;
 }
 
+export function normalizeBrandKitCreate(input: {
+  name: string;
+  primary_color?: string;
+  secondary_color?: string;
+  font_family?: string;
+  cta_text?: string;
+}) {
+  const optionalText = (value?: string) => {
+    const trimmed = value?.trim();
+    return trimmed || undefined;
+  };
+  const primaryColor = optionalText(input.primary_color);
+  const secondaryColor = optionalText(input.secondary_color);
+  const fontFamily = optionalText(input.font_family);
+  const ctaText = optionalText(input.cta_text);
+
+  return {
+    name: input.name.trim(),
+    ...(primaryColor && { primary_color: primaryColor }),
+    ...(secondaryColor && { secondary_color: secondaryColor }),
+    ...(fontFamily && { font_family: fontFamily }),
+    ...(ctaText && { cta_text: ctaText }),
+  };
+}
+
 export function normalizeBrandKitPatch(
   input: BrandKitPatchInput,
 ): BrandKitPatchInput {

@@ -33,6 +33,7 @@ import { Input } from "~/components/ui/input";
 import { DirectUploadStatus } from "~/components/create/direct-upload-status";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
 import { getBrandKitAssetSummary } from "~/lib/brand-kit-display";
+import { normalizeBrandKitCreate } from "~/lib/brand-kit-patch";
 
 export function BrandKitsList({
   brandKits,
@@ -359,14 +360,16 @@ function NewBrandKitDialog({
         ? await upload(music, "brandKitMusic")
         : undefined;
       const kit = await createBrandKit({
-        name,
+        ...normalizeBrandKitCreate({
+          name,
+          primary_color: primaryColor,
+          secondary_color: secondaryColor,
+          font_family: fontFamily,
+          cta_text: ctaText,
+        }),
         logo_s3_key,
         watermark_s3_key,
         default_music_s3_key,
-        primary_color: primaryColor || undefined,
-        secondary_color: secondaryColor || undefined,
-        font_family: fontFamily || undefined,
-        cta_text: ctaText || undefined,
       });
       onCreated(kit);
       setOpen(false);
