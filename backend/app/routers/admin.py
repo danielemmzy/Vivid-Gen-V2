@@ -88,6 +88,41 @@ def _fal_status_observation(status) -> tuple[str, str]:
     return normalized, outcomes[normalized][0]
 
 
+async def _lock_generation_then_review_case(
+    session: AsyncSession, case_id: str,
+) -> tuple[AdminReviewCase, Generation] | tuple[None, None]:
+    """Lock a review's generation before its case and refresh both rows.
+
+    The case's generation identity is immutable. Read it without a row lock,
+    then follow the repository-wide generation -> review-case lock order and
+    revalidate the relationship after both locks are held.
+    """
+    generation_id = (await session.execute(
+        select(AdminReviewCase.generation_id).where(AdminReviewCase.id == case_id)
+    )).scalar_one_or_none()
+    if generation_id is None:
+        return None, None
+
+    generation = (await session.execute(
+        select(Generation)
+        .where(Generation.id == generation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if generation is None:
+        return None, None
+
+    case = (await session.execute(
+        select(AdminReviewCase)
+        .where(AdminReviewCase.id == case_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if case is None or case.generation_id != generation.id:
+        return None, None
+    return case, generation
+
+
 @router.post(
     "/review-cases/{case_id}/observe-provider",
     dependencies=[Depends(require_role("admin"))],
@@ -181,18 +216,7 @@ async def observe_review_case_provider_status(
         )
 
     await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
-    case = (await session.execute(
-        select(AdminReviewCase)
-        .where(AdminReviewCase.id == case_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )).scalar_one_or_none()
-    generation = (await session.execute(
-        select(Generation)
-        .where(Generation.id == (case.generation_id if case else ""))
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )).scalar_one_or_none() if case else None
+    case, generation = await _lock_generation_then_review_case(session, case_id)
     current_model = None
     if generation:
         current_model = (await session.execute(
@@ -360,16 +384,11 @@ async def resolve_review_case(
     principal=Depends(require_role("admin")),
     session: AsyncSession = Depends(system_db_session),
 ):
-    case = (await session.execute(
-        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
-    )).scalar_one_or_none()
+    case, generation = await _lock_generation_then_review_case(session, case_id)
     if not case:
         raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
     if case.status not in ("open", "in_review", "escalated"):
         raise InvalidGenerationParamsError("Review case is already resolved")
-    generation = (await session.execute(
-        select(Generation).where(Generation.id == case.generation_id).with_for_update()
-    )).scalar_one_or_none()
     if not generation or GenerationStatus(generation.status).is_terminal:
         raise InvalidGenerationParamsError("Generation is no longer awaiting outcome review")
     model = await session.get(AIModel, generation.model_id)

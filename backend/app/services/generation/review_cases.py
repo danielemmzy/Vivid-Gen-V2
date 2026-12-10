@@ -18,7 +18,7 @@ async def resolve_cancellation_review_case(
             AdminReviewCase.id == case_id,
             AdminReviewCase.generation_id == generation_id,
             AdminReviewCase.reason == "cancellation_unresolved",
-        ).with_for_update()
+        ).with_for_update().execution_options(populate_existing=True)
     )).scalar_one_or_none()
     if not case or case.status in {"resolved", "closed"}:
         return

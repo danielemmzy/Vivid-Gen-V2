@@ -109,7 +109,7 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
         case = (await session.execute(
             select(AdminReviewCase).where(
                 AdminReviewCase.generation_id == generation_id,
-            ).with_for_update()
+            ).with_for_update().execution_options(populate_existing=True)
         )).scalar_one_or_none()
         if case and case.status in {"resolved", "closed"}:
             return False
@@ -209,6 +209,7 @@ async def _queue_provider_result_review(
         select(AdminReviewCase)
         .where(AdminReviewCase.generation_id == row.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )).scalar_one_or_none()
     action = "case_opened"
     if case is None:
