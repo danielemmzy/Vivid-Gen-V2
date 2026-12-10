@@ -1,14 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
+import { validatePlaywrightIsolation } from "./e2e/playwright-isolation.ts";
 
-const baseURL = process.env.PLAYWRIGHT_BASE_URL;
-const expectedBaseURL = "http://127.0.0.1:13001";
-
-if (baseURL !== expectedBaseURL) {
-  throw new Error(`Playwright requires the isolated V2 frontend at ${expectedBaseURL}`);
-}
-if (!process.env.VIVIDGEN_TEST_INSTANCE_ID) {
-  throw new Error("Playwright requires VIVIDGEN_TEST_INSTANCE_ID from the isolated test runtime");
-}
+const baseURL = validatePlaywrightIsolation(process.env);
 
 export default defineConfig({
   testDir: "./e2e",

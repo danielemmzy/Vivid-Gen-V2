@@ -138,6 +138,7 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile.test
+      target: frontend
     environment:
       NODE_ENV: test
       NEXT_TELEMETRY_DISABLED: "1"
@@ -152,8 +153,8 @@ services:
       POLAR_SERVER: sandbox
       POLAR_WEBHOOK_SECRET: test-disabled-webhook-secret
       BETTER_AUTH_SECRET: test-only-better-auth-secret-not-for-any-other-environment
-      BETTER_AUTH_URL: http://127.0.0.1:13001
-      BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:13001
+      BETTER_AUTH_URL: http://test-frontend:3000
+      BETTER_AUTH_TRUSTED_ORIGINS: http://test-frontend:3000
       EMAIL_PROVIDER: capture
       NEXT_PUBLIC_SMALL_CREDIT_ID: test-small-credit-pack
       NEXT_PUBLIC_MEDIUM_CREDIT_ID: test-medium-credit-pack
@@ -169,6 +170,27 @@ services:
       interval: 5s
       timeout: 6s
       retries: 24
+    restart: "no"
+
+  test-browser-runner:
+    profiles: ["browser-tests"]
+    image: vividgen-p0-test-browser-runner
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.test
+      target: browser-runner
+    environment:
+      NODE_ENV: test
+      PLAYWRIGHT_E2E: "1"
+      PLAYWRIGHT_BASE_URL: http://test-frontend:3000
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "true"
+      VIVIDGEN_TEST_PREFLIGHT_TOKEN: ${VIVIDGEN_TEST_PREFLIGHT_TOKEN:?Run the host preflight launcher}
+    networks: [isolated]
+    depends_on:
+      test-frontend:
+        condition: service_healthy
     restart: "no"
 
 networks:
