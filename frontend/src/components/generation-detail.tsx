@@ -16,6 +16,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { useGenerationPoll } from "~/hooks/use-generation-poll";
 import { isVideoType, TYPE_LABELS } from "~/lib/generation-types";
+import { normalizeGenerationTitle } from "~/components/generation-detail-model";
 
 // gap-closure: matches backend/app/core/constants.py::GenerationStatus —
 // only these states are actually cancellable server-side (see
@@ -32,21 +33,30 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
   const generation = useGenerationPoll(initial);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(generation.title ?? "");
+  const [savedTitle, setSavedTitle] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [cancelling, setCancelling] = useState(false);
   const cancelLock = useRef(false);
 
   async function save() {
+    const nextTitle = normalizeGenerationTitle(title);
+    if (nextTitle === null) {
+      toast.error("Enter a name for this generation.");
+      return;
+    }
+    if (saveLock.current) return;
+    saveLock.current = true;
     setSaving(true);
     try {
-      await updateCreationName(
-        generation.id,
-        title ?? TYPE_LABELS[generation.type] ?? generation.type,
-      );
+      await updateCreationName(generation.id, nextTitle);
+      setSavedTitle(nextTitle);
+      setTitle(nextTitle);
       setEditing(false);
     } catch {
       toast.error("Couldn't rename that generation.");
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   }
@@ -79,13 +89,19 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
           {editing ? (
             <div className="flex items-center gap-2">
               <Input
+                aria-label="Generation name"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 autoFocus
+                maxLength={200}
                 onKeyDown={(e) => e.key === "Enter" && void save()}
                 className="font-display max-w-sm text-xl"
               />
-              <Button size="sm" onClick={() => void save()} disabled={saving}>
+              <Button
+                size="sm"
+                onClick={() => void save()}
+                disabled={saving || !title.trim()}
+              >
                 Save
               </Button>
               <Button
@@ -102,7 +118,8 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
               className="group flex items-center gap-2 text-left"
             >
               <h1 className="font-display truncate text-2xl font-semibold">
-                {generation.title ??
+                {savedTitle ??
+                  generation.title ??
                   TYPE_LABELS[generation.type] ??
                   generation.type}
               </h1>
@@ -144,9 +161,9 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
                 : "Cancellation is taking longer than expected. Vivid is reviewing the provider outcome; your credits remain on hold."
               : generation.cancellation_resolution === "rejected"
                 ? "The provider could not cancel this job. It may still finish; credits remain on hold until the final outcome is known."
-              : generation.cancellation_resolution === "unsupported"
+                : generation.cancellation_resolution === "unsupported"
                   ? "This provider does not support cancellation for this job. It may still finish; credits remain on hold until the final outcome is known."
-              : generation.cancellation_resolution === "accepted"
+                  : generation.cancellation_resolution === "accepted"
                     ? "The provider received the cancellation request. We are waiting for its final confirmation; credits remain on hold."
                     : "Cancellation was requested. Your credits remain on hold until the provider confirms the outcome."}
           </div>
