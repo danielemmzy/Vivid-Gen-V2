@@ -8,34 +8,40 @@ ownership policy would otherwise block — see the RLS migration's
 `app.is_system_context` bypass, which exists specifically for cases like
 this, not as a general escape hatch.
 """
-from datetime import datetime, timedelta, timezone
+import asyncio
+import logging
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, Query
+import fal_client
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.constants import GenerationStatus, ModerationVerdict
 from app.core.exceptions import IdempotencyConflictError, InvalidGenerationParamsError
 from app.dependencies import require_role, system_db_session
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
+from app.models.ai_model import AIModel
 from app.models.credit_correction import CreditCorrectionCase, CreditCorrectionEvent
 from app.models.generation import Generation
 from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.models.user_entitlement import UserEntitlement
 from app.repository.generations import GenerationRepository
-from app.services.credits.corrections import CreditCorrectionService
-from app.services.credits.service import CreditService
 from app.services.admin.provider_outcome_evidence import has_verified_provider_outcome
-from app.services.entitlements import PLAN_CATALOG
 from app.services.admin.review_history import (
     evidence_event_id,
     evidence_event_matches,
     serialize_admin_history,
 )
+from app.services.credits.corrections import CreditCorrectionService
+from app.services.credits.service import CreditService
+from app.services.entitlements import PLAN_CATALOG
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+logger = logging.getLogger(__name__)
 
 
 class ReviewActionRequest(BaseModel):
@@ -51,6 +57,194 @@ class ResolveReviewRequest(BaseModel):
     decision: str = Field(pattern=r"^(provider_not_accepted|provider_accepted)$")
     reason: str = Field(min_length=12, max_length=2000)
     provider_request_id: str | None = Field(default=None, min_length=1, max_length=255)
+
+
+def _fal_status_observation(status) -> tuple[str, str]:
+    """Map only known Fal status values to safe, non-provider-controlled data."""
+    value = getattr(status, "status", None)
+    if value is None and isinstance(status, dict):
+        value = status.get("status")
+    value = getattr(value, "value", value)
+    normalized = str(value or "").upper()
+    outcomes = {
+        "IN_QUEUE": ("accepted", "processing"),
+        "IN_PROGRESS": ("processing", "processing"),
+        "COMPLETED": ("completed", "processing"),
+        "ERROR": ("provider_terminal_failure", "processing"),
+        "CANCELLED": ("provider_terminal_failure", "processing"),
+    }
+    if normalized not in outcomes:
+        raise InvalidGenerationParamsError(
+            "Provider returned an unsupported status; the outcome remains under review",
+            details={"code": "UNSUPPORTED_PROVIDER_STATUS"},
+        )
+    return normalized, outcomes[normalized][0]
+
+
+@router.post(
+    "/review-cases/{case_id}/observe-provider",
+    dependencies=[Depends(require_role("admin"))],
+)
+async def observe_review_case_provider_status(
+    case_id: str,
+    principal=Depends(require_role("admin")),
+    session: AsyncSession = Depends(system_db_session),
+):
+    """Query Fal's authenticated status API for the exact uncertain request.
+
+    This records evidence only. It never charges, refunds, retries, or changes
+    generation state; an administrator must still make an audited decision.
+    """
+    if settings.generation_provider != "fal" or not settings.fal_key:
+        raise HTTPException(
+            status_code=503,
+            detail="Authenticated Fal reconciliation is unavailable",
+        )
+
+    case = (await session.execute(
+        select(AdminReviewCase).where(AdminReviewCase.id == case_id)
+    )).scalar_one_or_none()
+    if not case:
+        raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
+    if case.status not in ("open", "in_review", "escalated"):
+        raise InvalidGenerationParamsError(
+            "Review case is no longer awaiting provider reconciliation"
+        )
+    generation = (await session.execute(
+        select(Generation).where(Generation.id == case.generation_id)
+    )).scalar_one_or_none()
+    if not generation or GenerationStatus(generation.status).is_terminal:
+        raise InvalidGenerationParamsError(
+            "Generation is no longer awaiting outcome review"
+        )
+    model = await session.get(AIModel, generation.model_id)
+    if not model or model.provider != "fal":
+        raise InvalidGenerationParamsError("The generation is not linked to a Fal model")
+    provider_model_id = model.provider_model_id
+    reconciliation = (generation.metadata_json or {}).get("reconciliation") or {}
+    evidence_request_id = (
+        case.evidence_json.get("provider_request_id")
+        if isinstance(case.evidence_json, dict)
+        else None
+    )
+    recorded_ids = {
+        value for value in (
+            evidence_request_id,
+            generation.provider_request_id,
+            reconciliation.get("provider_request_id"),
+        ) if value
+    }
+    if (
+        case.provider != "fal"
+        or reconciliation.get("status") != "required" or len(recorded_ids) != 1
+    ):
+        raise InvalidGenerationParamsError(
+            "A consistent Fal request identity is required before provider reconciliation",
+            details={"code": "PROVIDER_REQUEST_IDENTITY_UNVERIFIED"},
+        )
+    provider_request_id = recorded_ids.pop()
+    model_id = generation.model_id
+
+    # End the read transaction before waiting on the provider. No database row
+    # lock is held across the network call.
+    await session.commit()
+    try:
+        provider_status = await asyncio.to_thread(
+            fal_client.status, provider_request_id, with_logs=False,
+        )
+    except Exception as exc:  # provider/network detail is staff-only; do not return it
+        logger.warning("admin_fal_status_observation_failed", extra={"case_id": case_id})
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Fal status could not be verified; credits remain held and the case is unchanged"
+            ),
+        ) from exc
+
+    status_name, outcome = _fal_status_observation(provider_status)
+    observed_request_id = getattr(provider_status, "request_id", None)
+    if isinstance(provider_status, dict):
+        observed_request_id = provider_status.get(
+            "request_id", provider_status.get("requestId", observed_request_id)
+        )
+    if observed_request_id is not None and str(observed_request_id) != provider_request_id:
+        raise InvalidGenerationParamsError(
+            "Fal returned a status for a different provider request; the case remains unchanged",
+            details={"code": "PROVIDER_REQUEST_ID_MISMATCH"},
+        )
+
+    await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
+    case = (await session.execute(
+        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
+    )).scalar_one_or_none()
+    generation = (await session.execute(
+        select(Generation)
+        .where(Generation.id == (case.generation_id if case else ""))
+        .with_for_update()
+    )).scalar_one_or_none() if case else None
+    current_model = None
+    if generation:
+        current_model = (await session.execute(
+            select(AIModel)
+            .where(AIModel.id == model_id)
+            .execution_options(populate_existing=True)
+        )).scalar_one_or_none()
+    if (
+        not case or case.status not in ("open", "in_review", "escalated")
+        or not generation or GenerationStatus(generation.status).is_terminal
+        or not current_model or current_model.provider != "fal"
+        or current_model.provider_model_id != provider_model_id
+        or generation.model_id != model_id
+        or generation.provider_request_id not in (None, provider_request_id)
+        or case.provider != "fal"
+        or (case.evidence_json or {}).get("provider_request_id") != provider_request_id
+        or ((generation.metadata_json or {}).get("reconciliation") or {}).get("status")
+        != "required"
+    ):
+        raise InvalidGenerationParamsError(
+            "The review case changed during provider reconciliation; no evidence was recorded",
+            details={"code": "REVIEW_CASE_CHANGED"},
+        )
+
+    observed_at = datetime.now(UTC)
+    observation = {
+        "verification": "provider_adapter_authenticated",
+        "provider": "fal",
+        "provider_request_id": provider_request_id,
+        "model_id": model_id,
+        "provider_model_id": provider_model_id,
+        "outcome": outcome,
+        "source": "fal_client.status",
+    }
+    case.evidence_json = {
+        **(case.evidence_json or {}),
+        "verified_provider_observation": observation,
+    }
+    session.add(AdminReviewEvent(
+        id="revent_" + uuid4().hex,
+        case_id=case.id,
+        actor_id=principal.user_id,
+        actor_role=principal.role,
+        action="provider_status_observed",
+        details_json={
+            "provider": "fal",
+            "provider_request_id": provider_request_id,
+            "model_id": model_id,
+            "status": status_name,
+            "outcome": outcome,
+            "observed_at": observed_at.isoformat(),
+        },
+    ))
+    await session.commit()
+    return {
+        "case_id": case.id,
+        "provider": "fal",
+        "provider_request_id": provider_request_id,
+        "model_id": model_id,
+        "outcome": outcome,
+        "resolution_eligible": outcome in {"accepted", "processing", "completed"},
+        "observed_at": observed_at.isoformat(),
+    }
 
 
 @router.get("/review-cases", dependencies=[Depends(require_role("admin", "support", "operator"))])
@@ -97,7 +291,7 @@ async def accept_review_case(
         raise InvalidGenerationParamsError("Review case is not open", details={"status": case.status})
     case.status = "in_review"
     case.accepted_by = principal.user_id
-    case.accepted_at = datetime.now(timezone.utc)
+    case.accepted_at = datetime.now(UTC)
     case.initial_action = body.action
     session.add(AdminReviewEvent(
         id="revent_" + uuid4().hex, case_id=case.id,
@@ -167,6 +361,9 @@ async def resolve_review_case(
     )).scalar_one_or_none()
     if not generation or GenerationStatus(generation.status).is_terminal:
         raise InvalidGenerationParamsError("Generation is no longer awaiting outcome review")
+    model = await session.get(AIModel, generation.model_id)
+    if not model or model.provider != "fal":
+        raise InvalidGenerationParamsError("Generation is not linked to the observed Fal model")
     reconciliation = (generation.metadata_json or {}).get("reconciliation") or {}
     if reconciliation.get("status") != "required":
         raise InvalidGenerationParamsError("Generation is not marked as requiring outcome reconciliation")
@@ -176,6 +373,7 @@ async def resolve_review_case(
         decision=body.decision,
         provider_request_id=body.provider_request_id,
         model_id=generation.model_id,
+        provider_model_id=model.provider_model_id,
     ):
         raise InvalidGenerationParamsError(
             "A verified provider observation bound to this request and model is required",
@@ -192,7 +390,7 @@ async def resolve_review_case(
         )
         generation.status = GenerationStatus.REFUNDED
         generation.error_code = "PROVIDER_CONFIRMED_NOT_ACCEPTED"
-        generation.failed_at = datetime.now(timezone.utc)
+        generation.failed_at = datetime.now(UTC)
     else:
         if not body.provider_request_id:
             raise InvalidGenerationParamsError("A confirmed provider request ID is required")
@@ -211,7 +409,7 @@ async def resolve_review_case(
             "decision": body.decision,
             "decision_reason": body.reason,
             "resolved_by": principal.user_id,
-            "resolved_at": datetime.now(timezone.utc).isoformat(),
+            "resolved_at": datetime.now(UTC).isoformat(),
             "provider_request_id": body.provider_request_id,
         },
     }
@@ -219,7 +417,7 @@ async def resolve_review_case(
     case.decision = body.decision
     case.decision_reason = body.reason
     case.resolved_by = principal.user_id
-    case.resolved_at = datetime.now(timezone.utc)
+    case.resolved_at = datetime.now(UTC)
     case.evidence_json = {
         **(case.evidence_json or {}),
         "resolution_evidence": body.reason,
@@ -301,7 +499,7 @@ async def accept_production_settlement_review(
         raise InvalidGenerationParamsError("Settlement case not found", details={"case_id": case_id})
     if case.status not in {"escalated", "open", "in_review", "waiting_for_evidence"}:
         raise InvalidGenerationParamsError("Settlement case is not awaiting admin review", details={"status": case.status})
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     case.status = "in_review"
     case.accepted_by = principal.user_id
     case.accepted_at = now
@@ -339,7 +537,7 @@ async def retry_production_settlement_refund(
         status=case.status, user_decision=case.user_decision, accepted_by=case.accepted_by,
     ):
         raise InvalidGenerationParamsError("Only an escalated or accepted full refund can be retried", details={"status": case.status})
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     case.status = "refund_processing"
     case.refund_started_at = now
     case.refund_attempts = 1
@@ -548,7 +746,7 @@ async def operations_summary(session: AsyncSession = Depends(system_db_session))
     """Small authenticated operational snapshot; detailed timeseries stay in Prometheus /metrics."""
     from app.models.generation import Generation
     from app.models.provider_health import ProviderHealth
-    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    since = datetime.now(UTC) - timedelta(hours=24)
     counts = (await session.execute(
         select(Generation.status, func.count(Generation.id))
         .where(Generation.created_at >= since).group_by(Generation.status)

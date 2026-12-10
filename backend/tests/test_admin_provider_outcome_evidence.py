@@ -8,14 +8,17 @@ from app.services.admin.provider_outcome_evidence import has_verified_provider_o
     ({"note": "provider confirmed"}, "provider-1", "model-1", False),
     ({"verified_provider_observation": {
         "verification": "provider_adapter_authenticated",
+        "provider": "fal",
         "provider_request_id": "other-request", "model_id": "model-1", "outcome": "accepted",
     }}, "provider-1", "model-1", False),
     ({"verified_provider_observation": {
         "verification": "provider_adapter_authenticated",
+        "provider": "fal",
         "provider_request_id": "provider-1", "model_id": "other-model", "outcome": "accepted",
     }}, "provider-1", "model-1", False),
     ({"verified_provider_observation": {
         "verification": "provider_adapter_authenticated",
+        "provider": "fal",
         "provider_request_id": "provider-1", "model_id": "model-1", "outcome": "accepted",
     }}, "provider-1", "model-1", True),
 ])
@@ -28,3 +31,29 @@ def test_provider_outcome_requires_adapter_verified_request_and_model(
         provider_request_id=request_id,
         model_id=model_id,
     ) is expected
+
+
+def test_provider_outcome_requires_current_provider_model_snapshot():
+    evidence = {"verified_provider_observation": {
+        "verification": "provider_adapter_authenticated",
+        "provider": "fal",
+        "provider_request_id": "provider-1",
+        "model_id": "model-1",
+        "provider_model_id": "provider/model-v1",
+        "outcome": "processing",
+    }}
+
+    assert has_verified_provider_outcome(
+        evidence,
+        decision="provider_accepted",
+        provider_request_id="provider-1",
+        model_id="model-1",
+        provider_model_id="provider/model-v1",
+    )
+    assert not has_verified_provider_outcome(
+        evidence,
+        decision="provider_accepted",
+        provider_request_id="provider-1",
+        model_id="model-1",
+        provider_model_id="provider/model-v2",
+    )

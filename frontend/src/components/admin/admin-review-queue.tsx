@@ -5,12 +5,16 @@ import {
   addAdminReviewEvidence,
   acceptAdminReviewCase,
   listAdminReviewCases,
+  observeAdminReviewCaseProviderStatus,
   resolveAdminReviewCase,
   type AdminReviewCase,
   type ReviewStatus,
 } from "~/actions/admin-review";
 import { Button } from "~/components/ui/button";
-import { formatReviewEvidence } from "~/lib/admin-review-display";
+import {
+  formatReviewEvidence,
+  hasResolutionEligibleProviderEvidence,
+} from "~/lib/admin-review-display";
 import {
   validateAdminAction,
   validateEvidenceForm,
@@ -145,6 +149,28 @@ export function AdminReviewQueue({
     } catch {
       setError(
         "Couldn’t confirm the outcome. Refresh the queue before trying again.",
+      );
+    } finally {
+      setMutatingCaseId(null);
+    }
+  }
+
+  async function observeProviderStatus(reviewCase: AdminReviewCase) {
+    setMutatingCaseId(reviewCase.id);
+    setError("");
+    try {
+      const observation = await observeAdminReviewCaseProviderStatus(
+        reviewCase.id,
+      );
+      setNotice(
+        observation.resolution_eligible
+          ? "Fal status was verified and recorded. Review the evidence before resolving the case."
+          : "Fal reports a terminal failure. Credits remain held while the case stays under review.",
+      );
+      await load(status);
+    } catch {
+      setError(
+        "Couldn’t verify the provider status. The case and held credits were left unchanged.",
       );
     } finally {
       setMutatingCaseId(null);
@@ -406,18 +432,41 @@ export function AdminReviewQueue({
               ) : null}
 
               {canAdminister &&
-              (reviewCase.status === "in_review" ||
-                reviewCase.status === "escalated") ? (
+              reviewCase.provider === "fal" &&
+              reviewCase.status !== "resolved" ? (
                 <div className="border-border mt-4 border-t pt-3">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setResolveTarget(reviewCase)}
-                    disabled={mutatingCaseId !== null || loading}
-                  >
-                    Resolve provider outcome…
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void observeProviderStatus(reviewCase)}
+                      disabled={mutatingCaseId !== null || loading}
+                    >
+                      {mutatingCaseId === reviewCase.id
+                        ? "Checking Fal status…"
+                        : "Check Fal status"}
+                    </Button>
+                    {canAdminister &&
+                    (reviewCase.status === "in_review" ||
+                      reviewCase.status === "escalated") &&
+                    hasResolutionEligibleProviderEvidence(
+                      reviewCase.evidence,
+                    ) ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => setResolveTarget(reviewCase)}
+                        disabled={mutatingCaseId !== null || loading}
+                      >
+                        Resolve provider outcome…
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    A status check records provider evidence only. Credits
+                    change only after an eligible, audited admin decision.
+                  </p>
                 </div>
               ) : null}
             </article>

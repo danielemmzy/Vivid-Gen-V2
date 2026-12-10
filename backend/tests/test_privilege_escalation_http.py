@@ -101,6 +101,7 @@ async def test_correctly_signed_non_admin_role_is_forbidden_not_unauthorized():
             "/api/v1/admin/review-cases/review_test/resolve",
             {"decision": "provider_not_accepted", "reason": "Provider evidence confirms no accepted request"},
         ),
+        ("/api/v1/admin/review-cases/review_test/observe-provider", {}),
     ],
 )
 @pytest.mark.asyncio

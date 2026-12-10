@@ -7,6 +7,7 @@ def has_verified_provider_outcome(
     decision: str,
     provider_request_id: str | None,
     model_id: str,
+    provider_model_id: str | None = None,
 ) -> bool:
     """Accept only a server-recorded provider observation bound to this call.
 
@@ -18,7 +19,11 @@ def has_verified_provider_outcome(
         return False
     if observation.get("verification") != "provider_adapter_authenticated":
         return False
+    if observation.get("provider") != "fal":
+        return False
     if observation.get("model_id") != model_id:
+        return False
+    if provider_model_id is not None and observation.get("provider_model_id") != provider_model_id:
         return False
     if observation.get("provider_request_id") != provider_request_id:
         return False

@@ -118,6 +118,28 @@ export async function resolveAdminReviewCase(
   );
 }
 
+export async function observeAdminReviewCaseProviderStatus(caseId: string) {
+  const { userId, role } = await requireAdmin();
+  return backendFetch<{
+    case_id: string;
+    provider: "fal";
+    provider_request_id: string;
+    model_id: string;
+    outcome:
+      | "accepted"
+      | "processing"
+      | "completed"
+      | "provider_terminal_failure";
+    resolution_eligible: boolean;
+    observed_at: string;
+  }>(
+    userId,
+    `/admin/review-cases/${caseId}/observe-provider`,
+    { method: "POST" },
+    role,
+  );
+}
+
 async function requireAdmin() {
   const identity = await requireStaff();
   if (identity.role !== "admin") throw new Error("Admin access is required.");
