@@ -23,6 +23,30 @@ class WebhookVerificationError(Exception):
     pass
 
 
+def extract_provider_media_output(payload: dict, *, require_https: bool = False) -> dict | None:
+    """Extract one supported media URL from Fal's callback or result body."""
+    data = payload.get("payload", payload)
+    if not isinstance(data, dict):
+        return None
+
+    output = None
+    if isinstance(data.get("images"), list) and data["images"]:
+        output = data["images"][0]
+    elif isinstance(data.get("video"), dict):
+        output = data["video"]
+    elif isinstance(data.get("video_url"), str):
+        output = {"url": data["video_url"]}
+    elif isinstance(data.get("audio"), dict):
+        output = data["audio"]
+
+    if not isinstance(output, dict):
+        return None
+    url = output.get("url")
+    if not isinstance(url, str) or (require_https and not url.startswith("https://")):
+        return None
+    return {"url": url, "content_type": output.get("content_type")}
+
+
 async def handle_fal_webhook(session: AsyncSession, payload: dict) -> dict:
     webhook_received_total.labels(provider="fal").inc()
     request_id = payload.get("request_id")
@@ -110,18 +134,8 @@ async def handle_fal_webhook(session: AsyncSession, payload: dict) -> dict:
         await session.commit()
         return {"ok": True}
 
-    data = payload.get("payload") or {}
-    output = None
-    if isinstance(data.get("images"), list) and data["images"]:
-        output = data["images"][0]
-    elif isinstance(data.get("video"), dict):
-        output = data["video"]
-    elif isinstance(data.get("video_url"), str):
-        output = {"url": data["video_url"]}
-    elif isinstance(data.get("audio"), dict):
-        output = data["audio"]
-
-    if not output or not output.get("url"):
+    output = extract_provider_media_output(payload)
+    if not output:
         event_row.processed = True
         event_row.processing_error = "no_recognized_media_output"
         await session.commit()

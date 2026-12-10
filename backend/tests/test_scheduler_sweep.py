@@ -15,7 +15,8 @@ database, Redis, ARQ pool or provider call:
 * a row replaced by another process between scan and repair -> no double
   refund, no commit;
 * provider pinning: a non-`fal` provider never polls a status API;
-* fal COMPLETED -> finalize; ERROR/CANCELLED -> refund; in-progress -> leave;
+* fal COMPLETED -> retrieve and persist output before finalizing;
+  ERROR/CANCELLED -> refund; in-progress -> leave;
 * a provider status failure is logged and skipped, not raised, and does not
   abort the rest of the pass;
 * the blocking provider client is called through `asyncio.to_thread`;
@@ -74,6 +75,8 @@ class Harness:
         self.status_calls: list[str] = []
         self.status_applications: list[str] = []
         self.status_threads: list[str] = []
+        self.result_calls: list[tuple[str, str]] = []
+        self.result_review_calls: list[tuple[str, str]] = []
         self.cancellation_settlements: list[tuple[str, str, datetime]] = []
 
 
@@ -95,6 +98,7 @@ def _row(
         provider_request_id=provider_request_id,
         metadata_json=metadata_json,
         credits_reserved=credits,
+        credits_charged=0,
         error_code=None,
         failed_at=None,
     )
@@ -106,7 +110,9 @@ def _install(
     *,
     rows: list[SimpleNamespace],
     statuses: dict[str, object] | None = None,
+    results: dict[str, object] | None = None,
     failing_request_ids: set[str] | None = None,
+    failing_result_ids: set[str] | None = None,
     provider: str = "fake",
     stuck_minutes: int = 30,
     locked: dict[str, SimpleNamespace] | None = None,
@@ -114,7 +120,9 @@ def _install(
     harness.stuck = rows
     harness.by_id = locked if locked is not None else {row.id: row for row in rows}
     statuses = statuses or {}
+    results = results or {}
     failing = failing_request_ids or set()
+    failing_results = failing_result_ids or set()
 
     class FakeRepository:
         def __init__(self, session) -> None:
@@ -175,6 +183,16 @@ def _install(
             raise RuntimeError("provider status endpoint unavailable")
         return statuses[provider_request_id]
 
+    def fake_result(application, provider_request_id):
+        harness.result_calls.append((application, provider_request_id))
+        if provider_request_id in failing_results:
+            raise RuntimeError("provider result endpoint unavailable")
+        return results[provider_request_id]
+
+    async def fake_result_review(_session, generation_id, _model_id, _request_id, issue):
+        harness.result_review_calls.append((generation_id, issue))
+        return True
+
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
 
     async def fake_review_queue(_generation_id: str) -> bool:
@@ -184,6 +202,7 @@ def _install(
         return False
 
     monkeypatch.setattr(tasks, "_queue_unresolved_cancellation_review", fake_review_queue)
+    monkeypatch.setattr(tasks, "_queue_provider_result_review", fake_result_review)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
 
     class FakeAIModelRepository:
@@ -199,7 +218,7 @@ def _install(
     monkeypatch.setattr(tasks, "claim_lease_seconds", lambda: 16 * 60)
     monkeypatch.setattr(tasks, "enqueue_generation_finalize", fake_finalize)
     monkeypatch.setattr(tasks, "enqueue_generation_submission", fake_submission)
-    monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=fake_status))
+    monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=fake_status, result=fake_result))
     monkeypatch.setattr(
         tasks,
         "settings",
@@ -388,14 +407,81 @@ async def test_non_fal_provider_never_polls_a_status_api(monkeypatch):
 async def test_fal_completed_is_reenqueued_for_finalize(monkeypatch):
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
     statuses = {"fal_done": {"status": "COMPLETED"}}
+    results = {"fal_done": {"images": [{"url": "https://fal.example/image.png", "content_type": "image/png"}]}}
 
-    result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
 
     assert harness.status_calls == ["fal_done"]
     assert harness.status_applications == ["fal-model:model_sweep"]
+    assert harness.result_calls == [("fal-model:model_sweep", "fal_done")]
     assert harness.finalize == [row.id]
     assert harness.refunds == []
     assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+    assert row.status == GenerationStatus.POSTPROCESSING
+    assert row.metadata_json["provider_output_url"] == "https://fal.example/image.png"
+    assert row.metadata_json["provider_content_type"] == "image/png"
+
+
+async def test_fal_result_retrieval_failure_keeps_generation_reserved(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_result_unavailable", credits=7)
+    statuses = {"fal_result_unavailable": {"status": "COMPLETED"}}
+
+    result, harness = await _run(
+        monkeypatch,
+        [row],
+        statuses=statuses,
+        failing_result_ids={"fal_result_unavailable"},
+        provider="fal",
+    )
+
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert harness.result_calls == [("fal-model:model_sweep", "fal_result_unavailable")]
+    assert harness.result_review_calls == [(row.id, "result_retrieval_failed")]
+    assert row.status == GenerationStatus.PROCESSING
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_fal_unrecognized_result_keeps_generation_reserved(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_bad_result", credits=7)
+    statuses = {"fal_bad_result": {"status": "COMPLETED"}}
+    results = {"fal_bad_result": {"unexpected": {"url": "https://fal.example/image.png"}}}
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
+
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert harness.result_review_calls == [(row.id, "result_payload_unrecognized")]
+    assert row.status == GenerationStatus.PROCESSING
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_fal_result_recovery_does_not_overwrite_a_concurrent_callback(monkeypatch):
+    scanned = _row(GenerationStatus.PROCESSING, provider_request_id="fal_callback_won")
+    callback_winner = _row(
+        GenerationStatus.POSTPROCESSING,
+        provider_request_id="fal_callback_won",
+        row_id=scanned.id,
+        metadata_json={"provider_output_url": "https://fal.example/callback.png"},
+    )
+    statuses = {"fal_callback_won": {"status": "COMPLETED"}}
+    results = {"fal_callback_won": {"images": [{"url": "https://fal.example/recovered.png"}]}}
+
+    result, harness = await _run(
+        monkeypatch,
+        [scanned],
+        statuses=statuses,
+        results=results,
+        provider="fal",
+        locked={scanned.id: callback_winner},
+    )
+
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert harness.commits == 0
+    assert callback_winner.status == GenerationStatus.POSTPROCESSING
+    assert callback_winner.metadata_json["provider_output_url"] == "https://fal.example/callback.png"
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
 @pytest.mark.parametrize("provider_status", ["ERROR", "CANCELLED"])
@@ -436,11 +522,13 @@ async def test_a_status_failure_is_skipped_without_aborting_the_pass(monkeypatch
     broken = _row(GenerationStatus.PROCESSING, provider_request_id="fal_broken")
     completed = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
     statuses = {"fal_done": SimpleNamespace(status="COMPLETED")}
+    results = {"fal_done": {"images": [{"url": "https://fal.example/image.png"}]}}
 
     result, harness = await _run(
         monkeypatch,
         [broken, completed],
         statuses=statuses,
+        results=results,
         failing_request_ids={"fal_broken"},
         provider="fal",
     )
@@ -569,6 +657,7 @@ async def test_mixed_batch_reports_recovered_and_repaired_separately(monkeypatch
         "fal_error": SimpleNamespace(status="ERROR"),
         "fal_running": SimpleNamespace(status="IN_PROGRESS"),
     }
+    results = {completed.provider_request_id: {"video": {"url": "https://fal.example/clip.mp4", "content_type": "video/mp4"}}}
 
     result, harness = await _run(
         monkeypatch,
@@ -583,10 +672,12 @@ async def test_mixed_batch_reports_recovered_and_repaired_separately(monkeypatch
             ambiguous,
         ],
         statuses=statuses,
+        results=results,
         provider="fal",
     )
 
     assert harness.finalize == [postprocessing.id, completed.id]
+    assert harness.result_calls == [("fal-model:model_sweep", completed.provider_request_id)]
     assert harness.submission == [queued.id]
     assert harness.refunds == [
         (

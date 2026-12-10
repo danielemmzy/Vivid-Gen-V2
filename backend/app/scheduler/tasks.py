@@ -52,7 +52,7 @@ from app.services.generation.submission_claim import (
     claim_lease_seconds,
     release_submission_claim,
 )
-from app.webhooks.fal import handle_fal_webhook
+from app.webhooks.fal import extract_provider_media_output, handle_fal_webhook
 
 logger = get_logger(__name__)
 
@@ -137,6 +137,100 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
         }
         await session.commit()
         return True
+
+
+async def _queue_provider_result_review(
+    session,
+    generation_id: str,
+    provider_model_id: str,
+    provider_request_id: str,
+    issue: str,
+) -> bool:
+    """Persist review when completed Fal work has no usable result body."""
+    row = await GenerationRepository(session).get_for_update(generation_id)
+    if (
+        not row
+        or row.provider_request_id != provider_request_id
+        or row.status not in (GenerationStatus.PROCESSING, GenerationStatus.CANCELLATION_REQUESTED)
+    ):
+        return False
+
+    reconciliation = (row.metadata_json or {}).get("reconciliation") or {}
+    if reconciliation.get("status") == "required" and reconciliation.get("reason") == "provider_result_unavailable":
+        return False
+
+    detected_at = datetime.now(timezone.utc)
+    held = max(0, int(row.credits_reserved) - int(row.credits_charged))
+    row.metadata_json = {
+        **(row.metadata_json or {}),
+        "reconciliation": {
+            **reconciliation,
+            "status": "required",
+            "reason": "provider_result_unavailable",
+            "result_issue": issue,
+            "detected_at": detected_at.isoformat(),
+            "provider_request_id": provider_request_id,
+            "credits_held": held,
+        },
+    }
+    row.error_code = "PROVIDER_RESULT_UNAVAILABLE"
+
+    case = (await session.execute(
+        select(AdminReviewCase)
+        .where(AdminReviewCase.generation_id == row.id)
+        .with_for_update()
+    )).scalar_one_or_none()
+    action = "case_opened"
+    if case is None:
+        case = AdminReviewCase(
+            id="review_" + uuid4().hex,
+            generation_id=row.id,
+            user_id=row.user_id,
+            provider="fal",
+            status="open",
+            reason="provider_result_unavailable",
+            evidence_json={},
+        )
+        session.add(case)
+    elif case.status == "resolved":
+        # No ledger settlement occurred; retain the old decision in its event
+        # history while reopening the unresolved output-delivery case.
+        case.status = "open"
+        case.accepted_by = None
+        case.accepted_at = None
+        case.initial_action = None
+        case.decision = None
+        case.decision_reason = None
+        case.resolved_by = None
+        case.resolved_at = None
+        action = "case_reopened"
+    else:
+        action = "provider_result_recovery_failed"
+    case.provider = "fal"
+    case.reason = "provider_result_unavailable"
+    case.evidence_json = {
+        **(case.evidence_json or {}),
+        "provider_request_id": provider_request_id,
+        "model_id": row.model_id,
+        "provider_model_id": provider_model_id,
+        "result_recovery_issue": issue,
+        "credits_held": held,
+        "detected_at": detected_at.isoformat(),
+    }
+    session.add(AdminReviewEvent(
+        id="revent_" + uuid4().hex,
+        case_id=case.id,
+        actor_id="system:fal_result_reconciliation",
+        actor_role="system",
+        action=action,
+        details_json={
+            "generation_id": row.id,
+            "provider_request_id": provider_request_id,
+            "issue": issue,
+        },
+    ))
+    await session.commit()
+    return True
 
 
 async def sweep_stuck_generations() -> dict[str, int]:
@@ -241,8 +335,63 @@ async def sweep_stuck_generations() -> dict[str, int]:
 
             status_name = getattr(status, "status", None) or (status.get("status") if isinstance(status, dict) else None)
             if status_name == "COMPLETED":
-                await enqueue_generation_finalize(row.id)
+                try:
+                    provider_result = await asyncio.to_thread(
+                        fal_client.result, model.provider_model_id, row.provider_request_id,
+                    )
+                except Exception as exc:  # noqa: BLE001 - unavailable output is not proof of failure
+                    await _queue_provider_result_review(
+                        session,
+                        row.id,
+                        model.provider_model_id,
+                        row.provider_request_id,
+                        "result_retrieval_failed",
+                    )
+                    logger.warning(
+                        "reconciliation_result_retrieval_failed",
+                        generation_id=row.id,
+                        error_type=type(exc).__name__,
+                    )
+                    continue
+
+                output = extract_provider_media_output(provider_result, require_https=True)
+                if not output:
+                    await _queue_provider_result_review(
+                        session,
+                        row.id,
+                        model.provider_model_id,
+                        row.provider_request_id,
+                        "result_payload_unrecognized",
+                    )
+                    logger.warning("reconciliation_result_unrecognized", generation_id=row.id)
+                    continue
+
+                current = await repo.get_for_update(row.id)
+                if (
+                    not current
+                    or current.provider_request_id != row.provider_request_id
+                    or current.status not in (GenerationStatus.PROCESSING, GenerationStatus.CANCELLATION_REQUESTED)
+                ):
+                    continue
+                metadata = {
+                    **(current.metadata_json or {}),
+                    "provider_output_url": output["url"],
+                    "provider_content_type": output.get("content_type"),
+                }
+                if current.status == GenerationStatus.CANCELLATION_REQUESTED:
+                    cancellation = (current.metadata_json or {}).get("cancellation")
+                    if isinstance(cancellation, dict):
+                        metadata["cancellation"] = {
+                            **cancellation,
+                            "status": "superseded_by_completion",
+                            "superseded_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                current.metadata_json = metadata
+                current.status = GenerationStatus.POSTPROCESSING
+                await session.commit()
+                await enqueue_generation_finalize(current.id)
                 recovered += 1
+                logger.info("reconciliation_recovered_provider_result", generation_id=row.id)
             elif status_name in ("ERROR", "CANCELLED"):
                 await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_PROVIDER_FAILED")
                 repaired += 1

@@ -51,7 +51,9 @@ async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes
                 "status": "requested", "source": "user",
                 "requested_at": requested_at.isoformat(), "provider_contacted": True,
             }},
-            created_at=requested_at - timedelta(hours=1),
+            # Keep this fixture in the bounded scheduler scan despite old rows
+            # accumulated in the persistent isolated test database.
+            created_at=datetime(2000, 1, 1, tzinfo=UTC),
         ))
         await session.commit()
 
