@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isNextRedirectError, readDashboard } from "./dashboard-data.ts";
+import {
+  formatDashboardCount,
+  isNextRedirectError,
+  readDashboard,
+} from "./dashboard-data.ts";
 
 void test("dashboard preserves Next redirect errors from expired sessions", () => {
   assert.equal(
@@ -23,4 +27,9 @@ void test("dashboard does not swallow an authentication redirect", async () => {
   await assert.rejects(readDashboard(Promise.reject(redirect)), (error) => {
     return error === redirect;
   });
+});
+
+void test("dashboard marks paged counts as lower bounds", () => {
+  assert.equal(formatDashboardCount(5, false), "5");
+  assert.equal(formatDashboardCount(50, true), "50+");
 });

@@ -5,7 +5,10 @@ import { listGenerations } from "~/actions/generation";
 import { getCreditBalance, getCreditTransactions } from "~/actions/credits";
 import { listProjects } from "~/actions/projects";
 import { HomeDashboard } from "~/components/home/home-dashboard";
-import { readDashboard } from "~/components/home/dashboard-data";
+import {
+  formatDashboardCount,
+  readDashboard,
+} from "~/components/home/dashboard-data";
 
 export default async function Page() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -61,7 +64,11 @@ export default async function Page() {
       generations={generations}
       balance={balance}
       transactions={transactions}
-      projectsCount={projectsResult !== null ? projects.length : null}
+      projectsCount={
+        projectsResult !== null
+          ? formatDashboardCount(projects.length, projectsResult.has_more)
+          : null
+      }
       projects={projects}
       dataStatus={{
         generations: generationsResult !== null ? "ready" : "unavailable",

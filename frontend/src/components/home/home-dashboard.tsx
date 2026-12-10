@@ -48,7 +48,7 @@ const quickStarts: {
   {
     href: "/create/image-to-video",
     label: "Image to video",
-    hint: "Bring a still image to life with motion and camera direction.",
+    hint: "Use a still image as a visual reference for an editable storyboard.",
     icon: ImageIcon,
     meta: "Reference led",
   },
@@ -144,7 +144,7 @@ export function HomeDashboard({
   generations: GenerationResult[];
   balance: CreditBalance | null;
   transactions: CreditTransaction[];
-  projectsCount: number | null;
+  projectsCount: string | null;
   projects?: Project[];
   dataStatus?: {
     generations: "ready" | "unavailable";
@@ -337,7 +337,7 @@ export function HomeDashboard({
             label="Projects"
             value={
               dataStatus.projects === "ready" && projectsCount !== null
-                ? String(projectsCount)
+                ? projectsCount
                 : "Unavailable"
             }
             href="/projects"

@@ -16,3 +16,7 @@ export async function readDashboard<T>(read: Promise<T>): Promise<T | null> {
     return null;
   }
 }
+
+export function formatDashboardCount(count: number, hasMore: boolean) {
+  return hasMore ? `${count}+` : String(count);
+}
