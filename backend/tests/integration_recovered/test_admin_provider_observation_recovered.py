@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -273,6 +274,46 @@ async def test_mismatched_request_identity_in_provider_response_is_not_recorded(
         case = await session.get(AdminReviewCase, case_id)
 
     assert case.evidence_json["provider_request_id"] == request_id
+    assert "verified_provider_observation" not in case.evidence_json
+
+
+@pytest.mark.asyncio
+async def test_case_changed_during_fal_lookup_is_refreshed_before_recording(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, _, _ = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+
+    async def resolve_case_while_provider_is_queried():
+        async with _factory(db_engine)() as concurrent_session:
+            await as_system(concurrent_session)
+            await concurrent_session.execute(
+                text("UPDATE core.admin_review_case SET status = 'resolved' WHERE id = :cid"),
+                {"cid": case_id},
+            )
+            await concurrent_session.commit()
+
+    def fake_status(*_args, **_kwargs):
+        asyncio.run(resolve_case_while_provider_is_queried())
+        return SimpleNamespace(status="IN_PROGRESS")
+
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status", fake_status, raising=False
+    )
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError):
+            await observe_review_case_provider_status(
+                case_id,
+                InternalPrincipal(user_id="admin_test", role="admin"),
+                session,
+            )
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await session.get(AdminReviewCase, case_id)
+    assert case.status == "resolved"
     assert "verified_provider_observation" not in case.evidence_json
 
 

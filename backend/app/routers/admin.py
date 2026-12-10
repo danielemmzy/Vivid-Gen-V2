@@ -175,12 +175,16 @@ async def observe_review_case_provider_status(
 
     await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
     case = (await session.execute(
-        select(AdminReviewCase).where(AdminReviewCase.id == case_id).with_for_update()
+        select(AdminReviewCase)
+        .where(AdminReviewCase.id == case_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )).scalar_one_or_none()
     generation = (await session.execute(
         select(Generation)
         .where(Generation.id == (case.generation_id if case else ""))
         .with_for_update()
+        .execution_options(populate_existing=True)
     )).scalar_one_or_none() if case else None
     current_model = None
     if generation:
