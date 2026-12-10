@@ -172,19 +172,9 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                 output_size = await asyncio.to_thread(object_size, output_key)
             except Exception:  # noqa: BLE001 - retain the usable preview and reconcile its size later
                 output_size = None
-            await register_stored_file(
-                session,
-                user_id=project.user_id,
-                project_id=project.id,
-                storage_key=output_key,
-                category="preview",
-                source_record_type="render_job",
-                source_record_id=render_job.id,
-                content_type="video/mp4",
-                size_bytes=output_size,
-            )
             # Edits may also land while FFmpeg is running. Do not mark an
-            # output as the requested preview if its source revision changed.
+            # output as the requested preview or add it to user-visible storage
+            # if its source revision changed.
             preview_project_id = project.id
             project = (
                 await session.execute(
@@ -213,6 +203,17 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                 manifest.target_duration_seconds
                 if manifest.target_duration_seconds is not None
                 else sum(float(track.duration_seconds or 0.0) for track in manifest.video_tracks)
+            )
+            await register_stored_file(
+                session,
+                user_id=project.user_id,
+                project_id=project.id,
+                storage_key=output_key,
+                category="preview",
+                source_record_type="render_job",
+                source_record_id=render_job.id,
+                content_type="video/mp4",
+                size_bytes=output_size,
             )
 
             render_job.status = RenderJobStatus.COMPLETED
