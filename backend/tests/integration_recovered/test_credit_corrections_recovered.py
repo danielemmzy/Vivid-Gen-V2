@@ -35,7 +35,7 @@ async def _seed_settled_charge(engine, as_system, *, credits: int = 50):
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
         )
         await session.execute(text(
@@ -100,7 +100,7 @@ async def _seed_settled_refund(engine, as_system, *, credits: int = 20):
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
         )
         session.add(CreditTransaction(
@@ -120,7 +120,7 @@ async def _seed_settled_refund(engine, as_system, *, credits: int = 20):
 async def test_requester_cannot_approve_and_distinct_admin_applies_once(db_engine, as_system):
     user_id, source_id = await _seed_settled_charge(db_engine, as_system)
     correction_id, created = await _request(
-        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key="corr-request-1",
+        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key=f"{source_id}:corr-request-1",
     )
     assert created is True
 
@@ -152,10 +152,10 @@ async def test_requester_cannot_approve_and_distinct_admin_applies_once(db_engin
 async def test_same_idempotency_key_returns_same_request_and_changed_body_conflicts(db_engine, as_system):
     user_id, source_id = await _seed_settled_charge(db_engine, as_system)
     first_id, created = await _request(
-        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key="same-key",
+        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key=f"{source_id}:same-key",
     )
     replay_id, replay_created = await _request(
-        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key="same-key",
+        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key=f"{source_id}:same-key",
     )
     assert created is True
     assert replay_created is False
@@ -170,14 +170,14 @@ async def test_same_idempotency_key_returns_same_request_and_changed_body_confli
                 reason="Changed correction amount",
                 requester_id="admin_a",
                 requester_role="admin",
-                idempotency_key="same-key",
+                idempotency_key=f"{source_id}:same-key",
             )
 
 
 async def test_concurrent_approval_cannot_apply_twice(db_engine, as_system):
     user_id, source_id = await _seed_settled_charge(db_engine, as_system)
     correction_id, _ = await _request(
-        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key="concurrent-key",
+        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key=f"{source_id}:concurrent-key",
     )
 
     async def approve(admin_id: str):
@@ -202,7 +202,7 @@ async def test_concurrent_approval_cannot_apply_twice(db_engine, as_system):
 async def test_rejected_correction_is_audited_and_never_changes_balance(db_engine, as_system):
     user_id, source_id = await _seed_settled_charge(db_engine, as_system)
     correction_id, _ = await _request(
-        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key="reject-key",
+        db_engine, as_system, requester="admin_a", user_id=user_id, source_id=source_id, key=f"{source_id}:reject-key",
     )
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -234,7 +234,7 @@ async def test_correction_that_would_create_negative_balance_rolls_back(db_engin
             reason="Reverse a refund that was incorrectly issued",
             requester_id="admin_a",
             requester_role="admin",
-            idempotency_key="negative-balance-key",
+            idempotency_key=f"{source_id}:negative-balance-key",
         )
         correction_id = case.id
         await session.commit()

@@ -36,8 +36,9 @@ def _extract_slide_text(local_path: str) -> str:
 
 async def build_plan_inputs(body: PresentationRequest, user_id: str | None = None) -> dict:
     if user_id:
-        expected_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/presentationSource/"
-        if not body.pptx_s3_key.startswith(expected_prefix) or ".." in body.pptx_s3_key.split("/"):
+        root = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}"
+        expected_prefixes = (f"{root}/direct/presentationSource/", f"{root}/verified/presentationSource/")
+        if not body.pptx_s3_key.startswith(expected_prefixes) or ".." in body.pptx_s3_key.split("/"):
             raise InvalidGenerationParamsError("Presentation file must be an upload owned by this user.", details={"reason": "source_asset_not_owned"})
     with tempfile.TemporaryDirectory(prefix="vivid-pptx-") as tmpdir:
         local_path = str(Path(tmpdir) / "deck.pptx")

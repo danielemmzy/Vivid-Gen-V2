@@ -72,7 +72,7 @@ async def _new_user(engine, as_system, *, credits: int = 100) -> str:
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
         )
         await session.commit()

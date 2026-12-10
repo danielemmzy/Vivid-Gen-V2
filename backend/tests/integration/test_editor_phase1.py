@@ -14,7 +14,6 @@ from __future__ import annotations
 import pytest
 import pytest_asyncio
 from datetime import UTC, datetime, timedelta
-from fastapi import HTTPException
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -22,6 +21,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings as app_settings
 from app.core.exceptions import (
     AssetEntitlementRequired,
+    ExportPricingUnavailable,
     EditorRenderBlocked,
     EditorTimelineConflict,
     EditorTimelineInvalid,
@@ -919,47 +919,38 @@ async def _renderable_project(db_session, *, timeline: dict | None = None):
     return project, production, render_task
 
 
-async def test_render_editor_requires_a_production(db_session):
+async def test_render_editor_is_unavailable_without_approved_export_pricing(db_session):
     await _project(db_session, timeline=_timeline("shot_editor_1"))
     await _shot(db_session, "proj_editor_test")
 
-    with pytest.raises(HTTPException) as no_production:
+    with pytest.raises(ExportPricingUnavailable):
         await render_editor_timeline(
             "proj_editor_test", user_id=USER_ID, session=db_session
         )
-    assert no_production.value.status_code == 409
-    assert "before rendering editor changes" in no_production.value.detail
 
 
-async def test_render_editor_blocks_on_unfinished_or_running_tasks(db_session):
+async def test_render_editor_unavailable_does_not_change_production_or_tasks(db_session):
     project, production, render_task = await _renderable_project(db_session)
     await _shot(db_session, project.id)
     await _task(
         db_session, project.id, production.id, "task_voice", task_type="voice", status="running"
     )
 
-    with pytest.raises(EditorRenderBlocked) as unfinished:
+    with pytest.raises(ExportPricingUnavailable):
         await render_editor_timeline(project.id, user_id=USER_ID, session=db_session)
-    assert unfinished.value.details["reason"] == "unfinished_tasks"
-    assert unfinished.value.details["task_ids"] == ["task_voice"]
 
-    task = await db_session.get(ProductionTask, "task_voice")
-    task.status = "completed"
-    render_task.status = "running"
-    await db_session.flush()
-
-    with pytest.raises(EditorRenderBlocked) as running:
-        await render_editor_timeline(project.id, user_id=USER_ID, session=db_session)
-    assert running.value.details["reason"] == "render_running"
+    assert (await db_session.get(ProductionTask, "task_voice")).status == "running"
+    assert render_task.status == "completed"
+    assert production.status == "completed"
 
 
-async def test_render_editor_rejects_empty_or_locked_timelines(db_session):
+async def test_render_editor_unavailable_does_not_mutate_invalid_or_locked_timeline(db_session):
     project, _production_row, _render_task_row = await _renderable_project(
         db_session, timeline={"version": 2, "revision": 1, "clips": []}
     )
     await _shot(db_session, project.id)
 
-    with pytest.raises(EditorTimelineInvalid):
+    with pytest.raises(ExportPricingUnavailable):
         await render_editor_timeline(project.id, user_id=USER_ID, session=db_session)
 
     project.metadata_json = {"editor_timeline": _timeline("shot_editor_1")}
@@ -967,12 +958,12 @@ async def test_render_editor_rejects_empty_or_locked_timelines(db_session):
     shot.status = "processing"
     await db_session.flush()
 
-    with pytest.raises(EditorTimelineInvalid) as locked:
+    with pytest.raises(ExportPricingUnavailable):
         await render_editor_timeline(project.id, user_id=USER_ID, session=db_session)
-    assert locked.value.details["locked_shot_ids"] == ["shot_editor_1"]
+    assert shot.status == "processing"
 
 
-async def test_render_editor_queues_only_the_render_task(db_session, monkeypatch):
+async def test_render_editor_never_queues_without_approved_pricing(db_session, monkeypatch):
     project, production, render_task = await _renderable_project(db_session)
     await _shot(db_session, project.id)
 
@@ -986,22 +977,14 @@ async def test_render_editor_queues_only_the_render_task(db_session, monkeypatch
 
     monkeypatch.setattr(projects_router.scheduler, "start_production", _start)
 
-    response = await render_editor_timeline(
-        project.id, user_id=USER_ID, session=db_session
-    )
+    with pytest.raises(ExportPricingUnavailable):
+        await render_editor_timeline(project.id, user_id=USER_ID, session=db_session)
 
-    assert response == {
-        "queued": True,
-        "production_id": production.id,
-        "render_job_id": "rj_queued",
-        "purpose": "master",
-        "message": "Editor render queued",
-    }
-    assert calls == [production.id]
+    assert calls == []
     refreshed = await db_session.get(ProductionTask, "task_render")
-    assert refreshed.status == "ready"
+    assert refreshed.status == "completed"
     assert refreshed.id == render_task.id
     refreshed_production = await db_session.get(Production, production.id)
-    assert refreshed_production.status == "running"
+    assert refreshed_production.status == "completed"
     refreshed_project = await db_session.get(Project, project.id)
-    assert refreshed_project.status == "assembling"
+    assert refreshed_project.status == "ready"

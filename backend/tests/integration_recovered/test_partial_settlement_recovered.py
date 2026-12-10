@@ -1,14 +1,17 @@
 """Database proof for partial-production refund holds and exact-once settlement."""
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from contextlib import asynccontextmanager
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.constants import CreditTransactionType
+from app.core.exceptions import InvalidGenerationParamsError
+from app.jobs.cleanup import process_due_production_settlements
 from app.models.credit import CreditTransaction
 from app.models.generation import Generation
 from app.models.production import Production
@@ -16,11 +19,12 @@ from app.models.production_budget import ProductionBudget
 from app.models.production_settlement import ProductionSettlementCase
 from app.models.production_task import ProductionTask
 from app.models.project import Project, Shot
+from app.services.credits.corrections import CreditCorrectionService
 from app.services.production.settlement_service import (
     open_partial_settlement_case,
     request_full_refund,
 )
-from app.jobs.cleanup import process_due_production_settlements
+
 from .conftest import new_id
 
 pytestmark = pytest.mark.integration
@@ -40,7 +44,7 @@ async def _seed_partial_production(db_engine, as_system):
         if not model_id:
             pytest.skip("Test database has no AI model seed")
         await session.execute(
-            text('INSERT INTO auth."user" (id,name,email,credits) VALUES (:id,:id,:email,40)'),
+            text('INSERT INTO auth."user" (id,name,email,"updatedAt",credits) VALUES (:id,:id,:email,now(),40)'),
             {"id": user_id, "email": f"{user_id}@settlement.test"},
         )
         project = Project(
@@ -171,6 +175,151 @@ async def test_user_full_refund_reverses_production_charge_once_and_keeps_output
 
 
 @pytest.mark.asyncio
+async def test_correction_first_blocks_a_second_production_refund(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        reservation = (await session.execute(select(CreditTransaction).where(
+            CreditTransaction.generation_id == generation_id,
+            CreditTransaction.type == CreditTransactionType.GENERATION_RESERVATION,
+        ))).scalar_one()
+        correction, _ = await CreditCorrectionService(session).request(
+            source_transaction_id=reservation.id, amount=60,
+            reason="Reverse a confirmed duplicate production charge",
+            requester_id="admin_a", requester_role="admin",
+            idempotency_key=f"shared-budget-correction-{generation_id}",
+        )
+        correction_id = correction.id
+        await session.commit()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await CreditCorrectionService(session).approve(
+            correction_id=correction_id, approver_id="admin_b", approver_role="admin",
+        )
+        await session.commit()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settlement = await open_partial_settlement_case(session, production_id=production_id)
+        await session.commit()
+        case_id = settlement.id
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await request_full_refund(session, case_id=case_id, user_id=user_id)
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored = await session.get(ProductionSettlementCase, case_id)
+        balance = (await session.execute(text(
+            'SELECT credits FROM auth."user" WHERE id=:uid'
+        ), {"uid": user_id})).scalar_one()
+        reversals = (await session.execute(select(CreditTransaction).where(
+            CreditTransaction.generation_id == generation_id,
+            CreditTransaction.type.in_((
+                CreditTransactionType.GENERATION_REFUND,
+                CreditTransactionType.ADMIN_ADJUSTMENT,
+            )),
+        ))).scalars().all()
+    assert stored.status == "refund_processing"
+    assert balance == 100
+    assert sum(row.amount for row in reversals) == 60
+
+
+@pytest.mark.asyncio
+async def test_production_refund_first_blocks_a_later_correction(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settlement = await open_partial_settlement_case(session, production_id=production_id)
+        await session.commit()
+        case_id = settlement.id
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await request_full_refund(session, case_id=case_id, user_id=user_id)
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        reservation = (await session.execute(select(CreditTransaction).where(
+            CreditTransaction.generation_id == generation_id,
+            CreditTransaction.type == CreditTransactionType.GENERATION_RESERVATION,
+        ))).scalar_one()
+        with pytest.raises(InvalidGenerationParamsError):
+            await CreditCorrectionService(session).request(
+                source_transaction_id=reservation.id, amount=1,
+                reason="Reverse a confirmed duplicate production charge",
+                requester_id="admin_a", requester_role="admin",
+                idempotency_key=f"refund-first-correction-{generation_id}",
+            )
+        await session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_correction_and_production_refund_share_one_budget(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settlement = await open_partial_settlement_case(session, production_id=production_id)
+        await session.commit()
+        case_id = settlement.id
+
+    async def request_correction():
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            reservation = (await session.execute(select(CreditTransaction).where(
+                CreditTransaction.generation_id == generation_id,
+                CreditTransaction.type == CreditTransactionType.GENERATION_RESERVATION,
+            ))).scalar_one()
+            case, created = await CreditCorrectionService(session).request(
+                source_transaction_id=reservation.id, amount=60,
+                reason="Reverse a confirmed duplicate production charge",
+                requester_id="admin_a", requester_role="admin",
+                idempotency_key=f"shared-budget-concurrent-{generation_id}",
+            )
+            await session.commit()
+            return case.id if created else None
+
+    async def settle_refund():
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            return await request_full_refund(session, case_id=case_id, user_id=user_id)
+
+    correction_id, settlement_result = await asyncio.gather(
+        request_correction(), settle_refund(), return_exceptions=True,
+    )
+    if isinstance(correction_id, Exception):
+        assert isinstance(correction_id, InvalidGenerationParamsError)
+        assert settlement_result.status == "settled"
+    else:
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            await CreditCorrectionService(session).approve(
+                correction_id=correction_id, approver_id="admin_b", approver_role="admin",
+            )
+            await session.commit()
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            await request_full_refund(session, case_id=case_id, user_id=user_id)
+            settlement_result = await session.get(ProductionSettlementCase, case_id)
+        assert settlement_result.status == "refund_processing"
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        balance = (await session.execute(text(
+            'SELECT credits FROM auth."user" WHERE id=:uid'
+        ), {"uid": user_id})).scalar_one()
+        reversal_rows = (await session.execute(select(CreditTransaction).where(
+            CreditTransaction.generation_id == generation_id,
+            CreditTransaction.type.in_((
+                CreditTransactionType.GENERATION_REFUND,
+                CreditTransactionType.ADMIN_ADJUSTMENT,
+            )),
+        ))).scalars().all()
+    assert balance == 100
+    assert sum(row.amount for row in reversal_rows) == 60
+
+
+@pytest.mark.asyncio
 async def test_expired_refund_only_offer_settles_once_and_preserves_usable_output(db_engine, as_system):
     user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
     async with _factory(db_engine)() as session:
@@ -201,6 +350,38 @@ async def test_expired_refund_only_offer_settles_once_and_preserves_usable_outpu
     assert balance == 100
     assert len(refunds) == 1
     assert output_generation.status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_refund_processing_without_retry_timestamp_recovers_after_restart(db_engine, as_system):
+    user_id, production_id, generation_id = await _seed_partial_production(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await open_partial_settlement_case(session, production_id=production_id)
+        case.status = "refund_processing"
+        case.user_decision = "full_refund"
+        case.user_decision_at = datetime.now(UTC)
+        case.refund_started_at = datetime.now(UTC)
+        case.refund_attempts = 1
+        case.next_refund_retry_at = None  # legacy crash window
+        await session.commit()
+        case_id = case.id
+
+    assert await process_due_production_settlements() >= 1
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored = await session.get(ProductionSettlementCase, case_id)
+        balance = (await session.execute(text(
+            'SELECT credits FROM auth."user" WHERE id=:uid'
+        ), {"uid": user_id})).scalar_one()
+        refunds = (await session.execute(select(CreditTransaction).where(
+            CreditTransaction.generation_id == generation_id,
+            CreditTransaction.type == CreditTransactionType.GENERATION_REFUND,
+        ))).scalars().all()
+    assert stored.status == "settled"
+    assert balance == 100
+    assert len(refunds) == 1
 
 
 @pytest.mark.asyncio

@@ -59,19 +59,11 @@ export interface GenerationResult {
   title: string | null;
   credits_reserved: number;
   credits_charged: number;
-  estimated_provider_cost_usd: number;
-  // gap-closure: previously these two backend fields existed but the
-  // frontend type didn't even declare them — see
-  // backend/app/schemas/generation.py::GenerationResponse.
-  actual_provider_cost_usd: number | null;
-  actual_cost_source: string | null;
-  retry_count: number;
   output_url: string | null;
   thumbnail_url: string | null;
-  error_code: string | null;
-  error_message: string | null;
+  error_code: "PROVIDER_OUTCOME_UNKNOWN" | "GENERATION_FAILED" | null;
+  cancellation_resolution: "accepted" | "rejected" | "unsupported" | null;
   cancellation_status: string | null;
-  provider_cancel_status: string | null;
   cancellation_under_review_at: string | null;
   created_at: string | null;
 }
@@ -166,18 +158,10 @@ export interface GenerationEstimate {
   generation_type: string;
   model_id: string;
   model_name: string;
-  provider: string;
-  provider_model_id: string;
   quality_tier: string;
   duration_seconds: number | null;
   resolution: string | null;
-  estimated_provider_cost_usd: number;
-  estimated_reservation_cost_usd: number;
   credits_to_reserve: number;
-  credit_usd_value: number;
-  pricing_strategy: string;
-  cost_estimate_basis: string;
-  cost_rate_version: string | null;
   capabilities: {
     resolutions: string[];
     duration_options: number[];
@@ -187,7 +171,6 @@ export interface GenerationEstimate {
     image_input: boolean;
     movie_shots: boolean;
     resolution_mode?: string;
-    provider_resolution?: string;
     output_resolution_mode?: string;
   };
   note?: string | null;

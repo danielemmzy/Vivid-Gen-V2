@@ -49,9 +49,11 @@ async def handle_fal_webhook(session: AsyncSession, payload: dict) -> dict:
     repo = GenerationRepository(session)
     row = await repo.get_by_provider_request_id_for_update(request_id)
     if not row:
-        event_row.processed = True
+        # Provider callbacks can precede the submitting worker's commit of
+        # provider_request_id. Keep authenticated evidence pending for replay.
+        event_row.processing_error = "awaiting_generation_correlation"
         await session.commit()
-        return {"ok": True, "ignored": True}
+        return {"ok": True, "pending_correlation": True}
 
     if GenerationStatus(row.status).is_terminal:
         event_row.processed = True

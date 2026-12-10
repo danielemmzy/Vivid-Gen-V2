@@ -89,11 +89,14 @@ class GenerationRepository:
                     Generation.thumbnail_s3_key,
                     Generation.error_code,
                     Generation.error_message,
+                    Generation.metadata_json,
                     Generation.created_at,
                 )
             )
             .where(Generation.user_id == user_id)
-            .order_by(Generation.created_at.desc())
+            # Include a unique tie-breaker so rows sharing the same database
+            # timestamp have a stable relative order across page reads.
+            .order_by(Generation.created_at.desc(), Generation.id.desc())
             .limit(limit)
             .offset(offset)
         )

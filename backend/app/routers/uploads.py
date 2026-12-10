@@ -1,6 +1,7 @@
 """Issue scoped direct-upload URLs with durable size reservations and a
 post-upload content check before the key is treated as a validated asset."""
 import asyncio
+import hashlib
 import tempfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,7 +17,14 @@ from app.core.exceptions import InvalidGenerationParamsError, UnsupportedUploadT
 from app.dependencies import current_user_id, db_session, require_verified_email
 from app.models.stored_file import StoredFile
 from app.models.temporary_upload import TemporaryUpload
-from app.services.storage.s3 import download_to_path, object_size, presign_download, presign_upload
+from app.services.storage.s3 import (
+    download_to_path,
+    object_size,
+    presign_download,
+    presign_upload,
+    upload_from_path,
+)
+from app.services.storage.upload_records import validated_upload_key
 from app.services.storage.upload_validation import validate_uploaded_file
 from app.services.storage.usage import summarize_storage_usage
 
@@ -257,6 +265,28 @@ async def complete_upload(
             valid_contents = await asyncio.to_thread(
                 validate_uploaded_file, local_path, upload.declared_content_type,
             )
+            digest = await asyncio.to_thread(_sha256_file, local_path) if valid_contents else None
+            if valid_contents and digest:
+                source_key = upload.object_key
+                verified_key = validated_upload_key(
+                    input_prefix=settings.s3_input_prefix,
+                    user_id=user_id,
+                    purpose=upload.purpose,
+                    upload_id=upload.id,
+                    sha256=digest,
+                    extension=suffix,
+                )
+                await asyncio.to_thread(upload_from_path, local_path, verified_key, upload.declared_content_type)
+                if await asyncio.to_thread(object_size, verified_key) != actual_size:
+                    raise InvalidGenerationParamsError(
+                        "The verified upload could not be confirmed in Vivid storage. Retry validation."
+                    )
+                pinned_path = str(Path(tmpdir) / ("pinned" + suffix))
+                await asyncio.to_thread(download_to_path, verified_key, pinned_path)
+                if await asyncio.to_thread(_sha256_file, pinned_path) != digest:
+                    raise InvalidGenerationParamsError(
+                        "The verified upload changed while being saved. Retry the upload."
+                    )
     except Exception:
         # Storage/parser failures are not proof of invalid data. Leave the
         # reservation unresolved so the caller can retry or the cleanup job
@@ -271,8 +301,14 @@ async def complete_upload(
             details={"declared_content_type": upload.declared_content_type},
         )
 
+    if not digest:
+        raise InvalidGenerationParamsError("The uploaded file could not be pinned safely. Upload it again.")
+
     upload.actual_size_bytes = actual_size
     upload.verified_content_type = upload.declared_content_type
+    upload.source_object_key = source_key
+    upload.object_key = verified_key
+    upload.validated_sha256 = digest
     upload.status = "validated"
     upload.validated_at = datetime.now(UTC)
     await session.commit()
@@ -283,3 +319,11 @@ async def complete_upload(
         "size_bytes": upload.actual_size_bytes,
         "content_type": upload.verified_content_type,
     }
+
+
+def _sha256_file(path: str) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()

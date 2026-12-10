@@ -34,7 +34,7 @@ async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes
         await as_system(session)
         model_id = (await session.execute(text("SELECT id FROM core.ai_model LIMIT 1"))).scalar_one()
         await session.execute(
-            text('INSERT INTO auth."user" (id,name,email,credits) VALUES (:id,:id,:email,100)'),
+            text('INSERT INTO auth."user" (id,name,email,"updatedAt",credits) VALUES (:id,:id,:email,now(),100)'),
             {"id": user_id, "email": f"{user_id}@test.local"},
         )
         session.add(Generation(
@@ -99,7 +99,7 @@ async def test_concurrent_sweeps_settle_expired_unsubmitted_cancellation_once(
     async with async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": 500},
         )
         await session.commit()

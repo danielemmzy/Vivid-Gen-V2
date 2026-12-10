@@ -129,14 +129,41 @@ class CreditService:
         amount = int(amount)
         if amount <= 0:
             return False
-        reservation = await self.repo.get_reservation_for_generation(generation_id, user_id)
-        if reservation is None or amount > abs(int(reservation.amount)):
+        reservation = await self.repo.get_reservation_for_generation(generation_id, user_id, for_update=True)
+        if reservation is None:
             raise ValueError("Settlement refund does not match an existing generation reservation")
+        from sqlalchemy import select
+
+        from app.models.generation import Generation
+        from app.services.credits.correction_rules import remaining_charge_reversal_budget
+        from app.services.credits.reversal_budget import settled_charge_reversals
+
+        generation = (await self.session.execute(
+            select(Generation).where(Generation.id == generation_id).with_for_update()
+        )).scalar_one_or_none()
+        if (
+            not generation
+            or generation.user_id != user_id
+            or generation.credits_charged is None
+            or amount > int(generation.credits_charged)
+            or amount > abs(int(reservation.amount))
+        ):
+            raise ValueError("Settlement refund does not match a settled generation charge")
         digest = sha256(f"{settlement_case_id}:{generation_id}".encode()).hexdigest()
         external_reference = f"production-settlement-refund:{digest}"
         before = await self.repo.get_balance_for_update(user_id)
         if await self.repo.get_by_external_reference(external_reference):
             return False
+        prior_production_refunds, corrections = await settled_charge_reversals(
+            self.session, reservation_id=reservation.id, generation_id=generation_id,
+        )
+        remaining = remaining_charge_reversal_budget(
+            int(generation.credits_charged),
+            production_refunds=prior_production_refunds,
+            corrections=corrections,
+        )
+        if amount > remaining:
+            raise ValueError("Settlement refund exceeds the remaining settled-charge reversal budget")
         after = before + amount
         recorded = await self.repo.record_transaction_once(CreditTransaction(
             id=uuid4().hex,
@@ -267,6 +294,14 @@ class CreditService:
             or abs(case.amount) > abs(settled_amount)
         ):
             raise InvalidGenerationParamsError("Correction amount is not a valid reversal of the settled entry")
+        if source.type == CreditTransactionType.GENERATION_RESERVATION and case.amount > 0:
+            from app.services.credits.reversal_budget import settled_charge_reversals
+
+            production_refunds, corrections = await settled_charge_reversals(
+                self.session, reservation_id=source.id, generation_id=source.generation_id,
+            )
+            if production_refunds + sum(max(0, value) for value in corrections) > -settled_amount:
+                raise InvalidGenerationParamsError("Correction exceeds the shared settled-charge reversal budget")
         prior_amount = (await self.session.execute(
             select(func.coalesce(func.sum(CreditCorrectionCase.amount), 0)).where(
                 CreditCorrectionCase.source_transaction_id == source.id,

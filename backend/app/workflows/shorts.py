@@ -42,9 +42,12 @@ class ShortsRequest(BaseModel):
 
 def validate_owned_media_key(key: str, *, user_id: str, input_prefix: str) -> bool:
     input_prefix = input_prefix.rstrip("/")
-    owned_upload = f"{input_prefix}/{user_id}/direct/shortsSource/"
+    owned_uploads = (
+        f"{input_prefix}/{user_id}/direct/shortsSource/",
+        f"{input_prefix}/{user_id}/verified/shortsSource/",
+    )
     owned_generated = f"generations/{user_id}/"
-    if ".." in key.split("/") or not (key.startswith(owned_upload) or key.startswith(owned_generated)):
+    if ".." in key.split("/") or not (key.startswith(owned_uploads) or key.startswith(owned_generated)):
         raise InvalidGenerationParamsError(
             "Choose a verified video uploaded to this account or a video already in your library.",
             details={"reason": "source_asset_not_owned"},

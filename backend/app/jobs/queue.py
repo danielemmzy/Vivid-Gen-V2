@@ -85,7 +85,10 @@ async def _enqueue(
 async def enqueue_generation_submission(generation_id: str) -> None:
     """Durably hand a reserved generation to the worker pool."""
     pool = await get_queue()
-    await _enqueue(pool, "submit_generation", generation_id, expires=3600)
+    await _enqueue(
+        pool, "submit_generation", generation_id, expires=3600,
+        job_id=f"generation-submission:{generation_id}",
+    )
 
 
 async def enqueue_generation_finalize(generation_id: str) -> None:

@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.constants import PlanningJobStatus, ProjectStatus
-from app.core.exceptions import InvalidGenerationParamsError, VividGenError
+from app.core.exceptions import IdempotencyConflictError, InvalidGenerationParamsError, VividGenError
 from app.core.logging import get_logger
 from app.models.planning_job import PlanningJob
 from app.models.project import Project
@@ -56,6 +56,14 @@ class PlanRequest(BaseModel):
     audience: str | None = None
     language: str = "en"
     source_facts: str | None = Field(default=None, max_length=20000)
+
+
+def assert_same_planning_intent(existing_request: dict[str, Any] | None, request: PlanRequest) -> None:
+    """Prevent a different brief from being reported as an accepted retry."""
+    if existing_request != request.model_dump(mode="json"):
+        raise IdempotencyConflictError(
+            "A different Director request is already active for this project. Wait for it to finish before starting another.",
+        )
 
 
 class PlanningJobError(VividGenError):
@@ -224,6 +232,7 @@ async def start_planning_job(
         await _fail_if_stale(existing)
         await session.commit()
         if existing.status in (PlanningJobStatus.QUEUED, PlanningJobStatus.RUNNING):
+            assert_same_planning_intent(existing.request_json, request)
             logger.info("planning_job_reused", job_id=existing.id, project_id=project.id)
             return existing, False
 
@@ -249,6 +258,7 @@ async def start_planning_job(
         competing = await active_planning_job(session, project.id)
         if competing is None:
             raise
+        assert_same_planning_intent(competing.request_json, request)
         logger.info("planning_job_race_reused", job_id=competing.id, project_id=project.id)
         return competing, False
 

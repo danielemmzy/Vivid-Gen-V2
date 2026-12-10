@@ -42,6 +42,7 @@ from app.core.logging import get_logger
 from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.generation import Generation
+from app.models.webhook_event import WebhookEvent
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
@@ -51,6 +52,7 @@ from app.services.generation.submission_claim import (
     claim_lease_seconds,
     release_submission_claim,
 )
+from app.webhooks.fal import handle_fal_webhook
 
 logger = get_logger(__name__)
 
@@ -231,6 +233,34 @@ async def sweep_stuck_generations() -> dict[str, int]:
 
     logger.info("reconciliation_sweep_complete", stuck=len(stuck), recovered=recovered, repaired=repaired)
     return {"stuck": len(stuck), "recovered": recovered, "repaired": repaired}
+
+
+async def replay_pending_fal_callbacks() -> int:
+    """Recover callbacks persisted before their generation's provider ID.
+
+    This closes the crash window after the provider ID commit but before the
+    submitting worker can replay the event. Unmatched records remain pending
+    and are reconsidered by a later scheduler iteration.
+    """
+    async with system_session() as session:
+        events = (await session.execute(
+            select(WebhookEvent)
+            .where(
+                WebhookEvent.provider == "fal",
+                WebhookEvent.processed.is_(False),
+                WebhookEvent.processing_error == "awaiting_generation_correlation",
+            )
+            .order_by(WebhookEvent.received_at)
+            .limit(100)
+        )).scalars().all()
+        replayed = 0
+        for event in events:
+            result = await handle_fal_webhook(session, event.payload)
+            if result.get("queued") or result.get("cancelled") or event.processed:
+                replayed += 1
+        if replayed:
+            logger.info("pending_fal_callbacks_replayed", count=replayed)
+        return replayed
 
 
 async def _refund_and_fail(session, generation_id: str, user_id: str, credits: int, error_code: str) -> None:

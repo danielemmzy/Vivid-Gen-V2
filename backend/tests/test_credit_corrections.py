@@ -2,7 +2,10 @@ import pytest
 
 from app.core.constants import CreditTransactionType, GenerationStatus
 from app.core.exceptions import InvalidGenerationParamsError
-from app.services.credits.correction_rules import settled_credit_amount
+from app.services.credits.correction_rules import (
+    remaining_charge_reversal_budget,
+    settled_credit_amount,
+)
 from app.services.credits.corrections import (
     CreditCorrectionService,
     correction_fingerprint,
@@ -26,6 +29,13 @@ def test_correction_must_reverse_and_not_exceed_settled_entry(settled_amount, co
 def test_invalid_correction_amount_is_rejected(settled_amount, correction_amount):
     with pytest.raises(ValueError):
         validate_correction_amount(settled_amount, correction_amount)
+
+
+def test_remaining_charge_reversal_budget_is_shared_across_refund_mechanisms():
+    # Either execution order sees the same canonical remaining amount.
+    assert remaining_charge_reversal_budget(72, production_refunds=40, corrections=[20]) == 12
+    assert remaining_charge_reversal_budget(72, production_refunds=60, corrections=[20]) == 0
+    assert remaining_charge_reversal_budget(72, production_refunds=60, corrections=[20, 1]) == 0
 
 
 def test_correction_fingerprint_is_stable_and_covers_material_fields():

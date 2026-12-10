@@ -1,0 +1,6 @@
+# Reuse the already-built isolated test runtime with dependencies installed,
+# then copy the current checkout so the app service and test runner use the
+# same tested source without another external package installation.
+FROM vividgen-p0-test-runner:latest
+
+COPY . /app

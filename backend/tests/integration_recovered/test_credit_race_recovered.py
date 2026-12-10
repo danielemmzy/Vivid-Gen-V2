@@ -17,7 +17,7 @@ async def test_concurrent_reservations_reconcile_without_oversell(db_engine, as_
     factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     async with factory() as session:
         await as_system(session)
-        await session.execute(text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, 100)'), {"id": user_id, "name": user_id, "email": f"{user_id}@test.local"})
+        await session.execute(text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), 100)'), {"id": user_id, "name": user_id, "email": f"{user_id}@test.local"})
         await session.commit()
 
     async def attempt():

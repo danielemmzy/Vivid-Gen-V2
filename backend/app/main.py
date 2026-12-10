@@ -7,6 +7,7 @@ scheduler/run.py and its leader-election lock for why (N API replicas
 must not each run their own reconciliation sweep).
 """
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,6 +42,7 @@ from app.routers import (
     webhooks,
     workflows,
 )
+from app.routers import test_isolation
 
 configure_logging(
     level=settings.log_level,
@@ -50,6 +52,21 @@ configure_logging(
 logger = get_logger(__name__)
 init_sentry()
 
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    if settings.app_env == "test":
+        from app.testing.isolation import (
+            validate_isolated_test_environment,
+            verify_live_isolated_test_services,
+        )
+
+        target = validate_isolated_test_environment()
+        if settings.database_url != target.database_url or settings.redis_url != target.redis_url:
+            raise RuntimeError("Test application endpoints do not match the isolated-test manifest")
+        await verify_live_isolated_test_services(target)
+    yield
+
 _is_prod = settings.app_env == "production"
 
 app = FastAPI(
@@ -58,6 +75,7 @@ app = FastAPI(
     docs_url=None if _is_prod else "/docs",
     redoc_url=None if _is_prod else "/redoc",
     openapi_url=None if _is_prod else "/openapi.json",
+    lifespan=_lifespan,
 )
 
 app.add_middleware(
@@ -206,6 +224,8 @@ async def metrics(
 
 
 app.include_router(health.router)
+if settings.app_env == "test":
+    app.include_router(test_isolation.router)
 app.include_router(generations.router, prefix=settings.api_prefix)
 app.include_router(uploads.router, prefix=settings.api_prefix)
 app.include_router(credits.router, prefix=settings.api_prefix)

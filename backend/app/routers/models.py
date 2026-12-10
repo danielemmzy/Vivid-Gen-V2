@@ -6,7 +6,13 @@ from app.core.config import settings
 from app.core.exceptions import InvalidGenerationParamsError
 from app.core.constants import GenerationType
 from app.dependencies import current_user_id, db_session
-from app.schemas.generation import (GenerationEstimateRequest, GenerationEstimateResponse, ProductionEstimateRequest, ProductionEstimateResponse)
+from app.schemas.generation import (
+    GenerationEstimateRequest,
+    GenerationEstimateResponse,
+    ModelCatalogResponse,
+    ProductionEstimateRequest,
+    ProductionEstimateResponse,
+)
 from app.services.generation.capabilities import get_capabilities, validate_generation_request
 from app.services.generation.pricing import calculate_credits, estimate_reservation, provider_cost_usd
 from app.services.generation.production_estimate import plan_inference_units, production_shot_count
@@ -40,6 +46,7 @@ def _build_catalog() -> dict:
             example_duration = settings.unknown_media_reservation_seconds
         result.append({
             **m,
+            "execution_family": "modal" if m["provider"] == "modal" else "fal",
             # `price` is the estimated provider cost per billing unit, not
             # the customer-facing credit price. Modal is computed from runtime
             # and current configured resource rates.
@@ -57,7 +64,7 @@ def _build_catalog() -> dict:
     return {"models": result}
 
 
-@router.get("")
+@router.get("", response_model=ModelCatalogResponse)
 async def list_models():
     return await cache_get_or_set("vividgen:cache:model_catalog", settings.model_catalog_cache_ttl_seconds, _load_catalog)
 
@@ -131,35 +138,27 @@ async def estimate_production(
     # Keep this aligned with the production budget implementation, which
     # rounds each actual scene-generation reservation upward independently.
     per_shot_costs = [provider_cost_usd(model, duration_seconds=seconds) for seconds in inference_units]
-    total_provider_cost = sum(per_shot_costs)
     credits = sum(calculate_credits(cost, markup_multiplier=model.get("retail_multiplier")) for cost in per_shot_costs)
-    basis = model.get("cost_estimate_basis", "catalog price snapshot; not provider-invoice-reconciled")
     notes = [
-        "This is a preflight estimate for visual generation only; final cost is rechecked when the storyboard is approved.",
+        "This is a planning estimate for visual generation only; it is not an approved production quote.",
         "The target runtime is split into the selected model's supported inference durations; clips are trimmed and assembled to the requested timeline.",
     ]
     if capability == "image_to_video" and not caps.get("aspect_ratios"):
         notes.append("The selected model derives native framing from the uploaded image; the final renderer applies the chosen delivery aspect ratio.")
     if caps.get("output_resolution_mode") == "ffmpeg_scale" or body.resolution == "420p":
-        notes.append("420p is a final output resize for this route; it does not lower the provider inference charge.")
-    if model.get("cost_strategy") == "modal_runtime_estimate":
-        notes.append("Modal cost is a runtime/resource estimate, not a reconciled invoice amount.")
+        notes.append("420p is a final output resize for this option and does not reduce the estimated credit amount.")
     return ProductionEstimateResponse(
         generation_type=capability,
         target_duration_seconds=body.target_duration_seconds,
-        model_id=model["id"], model_name=model["name"], provider=model["provider"],
-        provider_model_id=model["provider_model_id"], quality_tier=model.get("quality_tier", "standard"),
+        model_id=model["id"], model_name=model["name"],
+        quality_tier=model.get("quality_tier", "standard"),
         resolution=body.resolution, max_shot_duration_seconds=max(supported_durations), shot_count=shot_count,
         scene_count_estimate=(body.target_duration_seconds + 29) // 30,
         billable_generation_seconds=billable_seconds,
-        estimated_provider_cost_usd=round(total_provider_cost, 8),
-        credits_to_reserve=credits, credit_usd_value=settings.credit_usd_value,
-        pricing_strategy=model.get("cost_strategy", "catalog_unit_price"),
-        cost_estimate_basis=basis,
-        cost_rate_version=settings.modal_cost_rate_version if model["provider"] == "modal" else None,
+        credits_to_reserve=credits,
         capabilities=caps,
         included=["visual generation for planned shots", "clip trimming and assembly estimate"],
-        excluded=["voiceover/TTS", "music or sound effects", "licensed stock fees if any", "additional regeneration/retries", "provider charges not represented by the current rate snapshot"],
+        excluded=["voiceover/TTS", "music or sound effects", "licensed stock fees if any", "additional regeneration/retries"],
         note=" ".join(notes),
     )
 
@@ -243,40 +242,26 @@ async def estimate_generation(
     elif reserve_duration is None and body.generation_type in (GenerationType.VIDEO_TRANSLATION, GenerationType.AUDIO_REPLACE):
         reserve_duration = settings.unknown_media_reservation_seconds
     safety_margin = 1.5 if body.generation_type == GenerationType.AVATAR else 1.0
-    reservation_cost, credits = estimate_reservation(
+    _reservation_cost, credits = estimate_reservation(
         model, duration_seconds=reserve_duration, num_images=body.num_images,
         safety_margin=safety_margin,
     )
-    provider_cost_estimate = provider_cost_usd(model, duration_seconds=reserve_duration, num_images=body.num_images)
-    source = model.get("cost_strategy", "catalog_unit_price")
-    basis = model.get("cost_estimate_basis", "catalog provider-price snapshot; not provider-invoice-reconciled")
     notes = []
-    if source == "modal_runtime_estimate":
-        notes.append("Modal runtime-based estimate using configured resource rates; reconcile against Modal billing reports.")
-    else:
-        notes.append("Estimate only; provider invoice costs are not currently reported per job.")
+    notes.append("The credits shown are the amount reserved before generation. The final charge cannot exceed that reservation.")
     if body.generation_type in (GenerationType.TEXT_TO_VIDEO, GenerationType.IMAGE_TO_VIDEO) and resolution in ("420p", "720p"):
-        notes.append("Selected resolution is the final export size. The model may generate at a fixed/native size first; 420p does not reduce the provider's generation charge.")
+        notes.append("Selected resolution is the final export size. Some options render at a fixed/native size first, so 420p does not reduce the estimated credit amount.")
     if body.duration_seconds is None and body.generation_type == GenerationType.AVATAR:
-        notes.append(f"Source duration was unavailable; reservation uses the conservative {settings.avatar_reservation_seconds}s default until the backend verifies the uploaded audio.")
+        notes.append(f"Source duration is not available yet; the estimate uses a conservative {settings.avatar_reservation_seconds}s allowance until Vivid checks the uploaded audio.")
     elif body.duration_seconds is None and body.generation_type in (GenerationType.VIDEO_TRANSLATION, GenerationType.AUDIO_REPLACE):
-        notes.append(f"Source duration was unavailable; reservation uses the conservative {settings.unknown_media_reservation_seconds}s default until the backend verifies the uploaded video.")
+        notes.append(f"Source duration is not available yet; the estimate uses a conservative {settings.unknown_media_reservation_seconds}s allowance until Vivid checks the uploaded video.")
     return GenerationEstimateResponse(
         generation_type=body.generation_type,
         model_id=model["id"],
         model_name=model["name"],
-        provider=model["provider"],
-        provider_model_id=model["provider_model_id"],
         quality_tier=model.get("quality_tier", "standard"),
         duration_seconds=duration,
         resolution=resolution,
-        estimated_provider_cost_usd=round(provider_cost_estimate, 8),
-        estimated_reservation_cost_usd=round(reservation_cost, 8),
         credits_to_reserve=credits,
-        credit_usd_value=settings.credit_usd_value,
-        pricing_strategy=source,
-        cost_estimate_basis=basis,
-        cost_rate_version=settings.modal_cost_rate_version if model["provider"] == "modal" else None,
         capabilities=caps,
         note=" ".join(notes),
     )

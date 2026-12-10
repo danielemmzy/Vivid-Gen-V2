@@ -65,11 +65,11 @@ export async function uploadDirectFileOnce(
     } = await getPresignedUrl(file.name, file.type, purpose, file.size);
     await putWithProgress(url, file.type, file, onProgress);
     onStage?.("validating");
-    await completeUpload(uploadId);
+    const completed = await completeUpload(uploadId);
     const keys = uploadedByFile.get(file) ?? new Map<string, string>();
-    keys.set(purpose, key);
+    keys.set(purpose, completed.key);
     uploadedByFile.set(file, keys);
-    return key;
+    return completed.key;
   })();
   const pendingByPurpose =
     uploadsInFlight.get(file) ?? new Map<string, Promise<string>>();

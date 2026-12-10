@@ -1,0 +1,4 @@
+# Extends the test-only API image with the project's isolated test tools.
+FROM vividgen-p0-test-api-base:latest
+
+RUN pip install --no-cache-dir "pytest>=8.3,<9" "pytest-asyncio>=0.24,<1"

@@ -8,6 +8,7 @@ def _base(**overrides):
     values = {
         "app_env": "production",
         "environment": "production",
+        "generation_provider": "fal",
         "backend_public_url": "https://api.example.test",
         "cors_allow_origins": ["https://app.example.test"],
         "internal_api_secret": "x" * 64,

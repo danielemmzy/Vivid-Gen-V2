@@ -153,9 +153,9 @@ async def test_project_list_query_count_does_not_grow_with_project_count(
     await _seed_projects(db_session, large_user, 25)
 
     with capture_queries(db_session) as small_log:
-        small = await list_projects(limit=50, offset=0, user_id=small_user, session=db_session)
+        small = await list_projects(limit=50, offset=0, q=None, status=None, user_id=small_user, session=db_session)
     with capture_queries(db_session) as large_log:
-        large = await list_projects(limit=50, offset=0, user_id=large_user, session=db_session)
+        large = await list_projects(limit=50, offset=0, q=None, status=None, user_id=large_user, session=db_session)
 
     assert len(small["projects"]) == 5
     assert len(large["projects"]) == 25

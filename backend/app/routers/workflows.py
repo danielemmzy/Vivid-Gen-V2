@@ -178,9 +178,10 @@ async def shorts_workflow(body: ShortsRequest, user_id: str = Depends(current_us
         user_id=user_id,
         input_prefix=settings.s3_input_prefix,
     )
-    is_direct_upload = body.source_video_s3_key.startswith(
-        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/shortsSource/"
-    )
+    is_direct_upload = body.source_video_s3_key.startswith((
+        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/shortsSource/",
+        f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/verified/shortsSource/",
+    ))
     if is_direct_upload:
         await require_validated_direct_uploads(
             session, user_id=user_id, keys=[body.source_video_s3_key],

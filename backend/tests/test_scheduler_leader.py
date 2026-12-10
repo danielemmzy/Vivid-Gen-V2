@@ -69,11 +69,14 @@ def _patch_sweep(monkeypatch, on_sweep) -> None:
         return 0
 
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", on_sweep)
+    monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", noop)
+    monkeypatch.setattr(scheduler_module, "process_due_production_settlements", noop)
     # `raising=False`: the cleanup helpers are unrelated to leadership and may
     # be absent when this file is run against a version without them.
     monkeypatch.setattr(scheduler_module, "purge_old_webhook_events", noop, raising=False)
     monkeypatch.setattr(scheduler_module, "purge_old_previews", noop, raising=False)
     monkeypatch.setattr(scheduler_module, "purge_expired_temporary_uploads", noop, raising=False)
+    monkeypatch.setattr(scheduler_module, "reconcile_stored_file_sizes", noop, raising=False)
     monkeypatch.setattr(
         scheduler_module,
         "settings",

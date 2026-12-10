@@ -2,17 +2,26 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import and_, select, text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.credit import CreditTransaction
 from app.models.generation import Generation
 from app.models.production import Production
 from app.models.production_budget import ProductionBudget
 from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
-from app.models.project import Shot
 from app.models.production_task import ProductionTask
+from app.models.project import Shot
 from app.services.credits.service import CreditService
 from app.services.production.budget_service import ProductionBudgetService
+
+
+def can_retry_full_refund(*, status: str, user_decision: str | None, accepted_by: str | None) -> bool:
+    return (
+        status in {"escalated", "in_review"}
+        and user_decision in {"full_refund", "automatic_full_refund_after_expiry"}
+        and (status != "in_review" or bool(accepted_by))
+    )
 
 
 async def _set_session_scope(session: AsyncSession, *, user_id: str | None, system: bool) -> None:
@@ -186,7 +195,9 @@ async def request_full_refund(
     case.user_decision_at = now
     case.refund_started_at = now
     case.refund_attempts = 1
-    case.next_refund_retry_at = None
+    # This timestamp is durable runnable intent if the process dies after this
+    # commit but before the first ledger settlement transaction begins.
+    case.next_refund_retry_at = now
     case.last_refund_error = None
     _add_event(
         session, case, actor_id=user_id, actor_role="user", action="full_refund_requested",
@@ -224,6 +235,19 @@ async def settle_full_refund(
         raise ValueError("The settlement case has no persisted refund decision")
 
     generation_ids = [item["generation_id"] for item in case.charge_snapshot_json]
+    # Corrections and settlement refunds lock the original reservation first.
+    # Keep that order before locking generations to avoid a lock inversion.
+    if generation_ids:
+        await session.execute(
+            select(CreditTransaction)
+            .where(
+                CreditTransaction.generation_id.in_(generation_ids),
+                CreditTransaction.user_id == case.user_id,
+                CreditTransaction.type == "generation_reservation",
+            )
+            .order_by(CreditTransaction.id)
+            .with_for_update()
+        )
     generations = (await session.execute(
         select(Generation).where(Generation.id.in_(generation_ids)).with_for_update()
     )).scalars().all() if generation_ids else []

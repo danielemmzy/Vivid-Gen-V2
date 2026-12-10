@@ -1,33 +1,183 @@
-# Isolated Postgres + Redis for the integration suite (tests/integration/)
-# and for manual chaos testing (see docs/CHAOS_TESTING.md). Separate from
-# docker-compose.yml on purpose — never point tests at anything resembling
-# a real environment's data.
+# Isolated V2 integration runtime. This project has its own named volumes,
+# internal-only network, credentials, PostgreSQL identity and Redis namespace.
+# Never use the development compose project or its volumes for these tests.
 #
-# Usage:
-#   docker compose -f docker-compose.test.yml up -d
-#   DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:55432/vividgen_test \
-#     alembic upgrade head
-#   TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:55432/vividgen_test \
-#   REDIS_URL=redis://localhost:56379/0 \
-#     pytest tests/integration -m integration -v
-#
-# (alembic reads DATABASE_URL via app.core.config.settings; the test suite's
-# own fixtures read TEST_DATABASE_URL — see tests/integration/conftest.py —
-# kept as two separate variables so a stray `pytest` invocation without
-# TEST_DATABASE_URL set can never accidentally point at a real database.)
+# Set the required VIVIDGEN_TEST_* variables in the invoking shell or a
+# dedicated ignored env file. Do not import backend/.env or frontend/.env.local.
+name: vividgen-p0-test
+
 services:
   test-postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: vividgen_test
+      POSTGRES_USER: vividgen_test
+      POSTGRES_PASSWORD: ${VIVIDGEN_TEST_DB_PASSWORD:?Set a generated VIVIDGEN_TEST_DB_PASSWORD}
+      POSTGRES_DB: vividgen_p0_test
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_TEST_APP_PASSWORD: ${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}
+    command:
+      - postgres
+      - -c
+      - cluster_name=vividgen-test-${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
     ports:
-      - "55432:5432"
-    tmpfs:
-      - /var/lib/postgresql/data  # ephemeral — every test run starts from a clean DB
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - vividgen_p0_test_pgdata:/var/lib/postgresql/data
+      - ./scripts/initialize_test_app_role.sh:/docker-entrypoint-initdb.d/20-test-app-role.sh:ro
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vividgen_test -d vividgen_p0_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: "no"
 
   test-redis:
     image: redis:7-alpine
+    environment:
+      REDIS_TEST_PASSWORD: ${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+    entrypoint: ["/bin/sh", "/usr/local/bin/start-isolated-test-redis.sh"]
     ports:
-      - "56379:6379"
+      - "127.0.0.1:56479:6379"
+    volumes:
+      - vividgen_p0_test_redisdata:/data
+      - ./scripts/start_isolated_test_redis.sh:/usr/local/bin/start-isolated-test-redis.sh:ro
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_TEST_PASSWORD\" -n 15 ping | grep -q PONG && test \"$$(redis-cli -a \"$$REDIS_TEST_PASSWORD\" -n 15 GET vividgen:test-instance-id)\" = \"$$VIVIDGEN_TEST_INSTANCE_ID\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: "no"
+
+  test-api:
+    image: vividgen-p0-test-api
+    build:
+      context: .
+      dockerfile: Dockerfile.test-api
+    environment:
+      APP_ENV: test
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "true"
+      VIVIDGEN_TEST_POSTGRES_CLUSTER_NAME: vividgen-test-${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      DATABASE_URL: postgresql+asyncpg://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test
+      TEST_DATABASE_URL: postgresql+asyncpg://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test
+      REDIS_URL: redis://:${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}@test-redis:6379/15
+      TEST_REDIS_URL: redis://:${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}@test-redis:6379/15
+      BACKEND_PUBLIC_URL: http://127.0.0.1:58001
+      INTERNAL_API_SECRET: test-only-internal-secret-not-for-any-other-environment
+      GENERATION_PROVIDER: fake
+      FAL_KEY: ""
+      FAL_WEBHOOK_URL: http://127.0.0.1:58001/api/v1/webhooks/fal
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test-only-no-access
+      AWS_SECRET_ACCESS_KEY: test-only-no-access
+      AWS_S3_BUCKET_NAME: vividgen-test-disabled-storage
+      OPENAI_API_KEY: ""
+      MODAL_TOKEN_ID: ""
+      MODAL_TOKEN_SECRET: ""
+      MODAL_WEBHOOK_SECRET: ""
+      POLAR_ACCESS_TOKEN: ""
+      EMAIL_PROVIDER: capture
+    ports:
+      - "127.0.0.1:58001:8000"
+    networks: [isolated]
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: "no"
+
+  test-runner:
+    profiles: ["test-runner"]
+    image: vividgen-p0-test-runner
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    environment:
+      APP_ENV: test
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a UUID VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a UUID VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "true"
+      VIVIDGEN_TEST_POSTGRES_CLUSTER_NAME: vividgen-test-${VIVIDGEN_TEST_INSTANCE_ID:?Set a UUID VIVIDGEN_TEST_INSTANCE_ID}
+      DATABASE_URL: postgresql+asyncpg://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test
+      TEST_DATABASE_URL: postgresql+asyncpg://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test
+      REDIS_URL: redis://:${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}@test-redis:6379/15
+      TEST_REDIS_URL: redis://:${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}@test-redis:6379/15
+      BACKEND_PUBLIC_URL: http://test-api:8000
+      INTERNAL_API_SECRET: test-only-internal-secret-not-for-any-other-environment
+      FAL_KEY: ""
+      FAL_WEBHOOK_URL: http://test-api:8000/api/v1/webhooks/fal
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: test-only-no-access
+      AWS_SECRET_ACCESS_KEY: test-only-no-access
+      AWS_S3_BUCKET_NAME: vividgen-test-disabled-storage
+      OPENAI_API_KEY: ""
+      MODAL_TOKEN_ID: ""
+      MODAL_TOKEN_SECRET: ""
+      MODAL_WEBHOOK_SECRET: ""
+      POLAR_ACCESS_TOKEN: ""
+      EMAIL_PROVIDER: capture
+    networks: [isolated]
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+      test-redis:
+        condition: service_healthy
+    restart: "no"
+
+  test-frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.test
+    environment:
+      NODE_ENV: test
+      NEXT_TELEMETRY_DISABLED: "1"
+      VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
+      VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "true"
+      DATABASE_URL: postgresql://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test?schema=auth
+      TEST_DATABASE_URL: postgresql://vividgen_app:${VIVIDGEN_TEST_APP_PASSWORD:?Set a generated non-admin test application password}@test-postgres:5432/vividgen_p0_test?schema=auth
+      BACKEND_API_URL: http://test-api:8000
+      BACKEND_INTERNAL_SECRET: test-only-internal-secret-not-for-any-other-environment
+      POLAR_ACCESS_TOKEN: test-disabled
+      POLAR_SERVER: sandbox
+      POLAR_WEBHOOK_SECRET: test-disabled-webhook-secret
+      BETTER_AUTH_SECRET: test-only-better-auth-secret-not-for-any-other-environment
+      BETTER_AUTH_URL: http://127.0.0.1:13001
+      BETTER_AUTH_TRUSTED_ORIGINS: http://127.0.0.1:13001
+      EMAIL_PROVIDER: capture
+      NEXT_PUBLIC_SMALL_CREDIT_ID: test-small-credit-pack
+      NEXT_PUBLIC_MEDIUM_CREDIT_ID: test-medium-credit-pack
+      NEXT_PUBLIC_LARGE_CREDIT_ID: test-large-credit-pack
+    ports:
+      - "127.0.0.1:13001:3000"
+    networks: [isolated]
+    depends_on:
+      test-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/test-isolation').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 6s
+      retries: 24
+    restart: "no"
+
+networks:
+  isolated:
+    name: vividgen-p0-test-isolated
+    internal: true
+
+volumes:
+  vividgen_p0_test_pgdata:
+    name: vividgen_p0_test_pgdata
+  vividgen_p0_test_redisdata:
+    name: vividgen_p0_test_redisdata

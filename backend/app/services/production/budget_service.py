@@ -103,6 +103,12 @@ class ProductionBudgetService:
         return budget
 
     async def reserve(self, production_id: str) -> ProductionBudget:
+        # estimated_credits is not a customer-approved quote. This guard is
+        # intentionally before the row lock, balance read, ledger append, or
+        # commit, so callers cannot reserve by bypassing the HTTP routes.
+        from app.services.production.quote_gate import require_approved_production_quote
+        require_approved_production_quote()
+
         # Serialize start requests on the existing budget row. A replay after
         # the first commit returns the already-reserved budget without adding
         # a second reserve checkpoint; the database row lock, rather than a
@@ -245,6 +251,9 @@ class ProductionBudgetService:
         second movement of the user's balance. Each actual retry still gets
         its own row-locked balance reservation in GenerationService.create.
         """
+        from app.services.production.quote_gate import require_approved_production_quote
+        require_approved_production_quote()
+
         budget = await self._get_for_production_for_update(production_id)
         if not budget:
             raise ProductionBudgetNotFoundError("No budget exists for this production", details={"production_id": production_id})

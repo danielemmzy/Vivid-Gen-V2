@@ -235,6 +235,8 @@ class MovieService:
             raise InvalidGenerationParamsError("Shot not found", details={"shot_id": shot_id})
         if shot.generation_id and shot.status in (ShotStatus.QUEUED, ShotStatus.PROCESSING):
             return shot
+        from app.services.production.quote_gate import require_approved_production_quote
+        require_approved_production_quote()
         await self._submit_generation_for(
             user_id, project_id, shot, idempotency_key=idempotency_key,
         )
@@ -259,23 +261,21 @@ class MovieService:
         if shot.generation_id and shot.status in (ShotStatus.QUEUED, ShotStatus.PROCESSING):
             current_generation = await self.session.get(Generation, shot.generation_id)
             if current_generation and current_generation.idempotency_key == idempotency_key:
-                previous_prompt = shot.prompt
-                if prompt is not None:
-                    shot.prompt = prompt
-                try:
-                    await self._submit_generation_for(
-                        user_id, project_id, shot, idempotency_key=idempotency_key,
+                if prompt is not None and prompt != shot.prompt:
+                    raise IdempotencyConflictError(
+                        "This Idempotency-Key was already used for a different shot request",
+                        details={"generation_id": current_generation.id, "reason": "request_mismatch"},
                     )
-                except IdempotencyConflictError:
-                    shot.prompt = previous_prompt
-                    raise
-                await self.session.commit()
+                return shot
             return shot
         if shot.status not in (ShotStatus.COMPLETED, ShotStatus.FAILED):
             raise InvalidGenerationParamsError(
                 "Can only regenerate a shot that has completed or failed",
                 details={"shot_id": shot_id, "current_status": shot.status},
             )
+
+        from app.services.production.quote_gate import require_approved_production_quote
+        require_approved_production_quote()
 
         previous_prompt = shot.prompt
         if prompt is not None:

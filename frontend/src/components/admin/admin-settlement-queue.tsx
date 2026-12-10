@@ -247,7 +247,7 @@ export function AdminSettlementQueue({
                       Accept review
                     </Button>
                   ) : null}
-                  {item.status === "escalated" &&
+                  {["escalated", "in_review"].includes(item.status) &&
                   item.refund_credits === 0 &&
                   [
                     "full_refund",

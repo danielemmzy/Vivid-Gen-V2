@@ -80,7 +80,7 @@ async def test_generation_list_selects_only_fields_serialized_by_list_response()
 
     sql = _sql(session.statement)
     assert "generation.prompt" not in sql
-    assert "generation.metadata_json" not in sql
+    assert "generation.metadata_json" in sql
     assert "generation.input_s3_key" not in sql
     assert "generation.id" in sql
     assert "generation.output_s3_key" in sql

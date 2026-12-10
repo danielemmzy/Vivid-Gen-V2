@@ -77,7 +77,9 @@ class CreditRepository:
     def record_transaction(self, txn: CreditTransaction) -> None:
         self.session.add(txn)
 
-    async def get_reservation_for_generation(self, generation_id: str, user_id: str) -> CreditTransaction | None:
+    async def get_reservation_for_generation(
+        self, generation_id: str, user_id: str, *, for_update: bool = False,
+    ) -> CreditTransaction | None:
         """The ledger row that took the reservation for this generation.
 
         `GenerationService.create` reserves exactly once, in the same
@@ -93,6 +95,8 @@ class CreditRepository:
             .order_by(CreditTransaction.created_at, CreditTransaction.id)
             .limit(1)
         )
+        if for_update:
+            stmt = stmt.with_for_update()
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def get_refund_for_generation(self, generation_id: str, user_id: str) -> CreditTransaction | None:

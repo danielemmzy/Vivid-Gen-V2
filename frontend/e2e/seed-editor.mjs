@@ -19,9 +19,22 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes, scryptSync } from "node:crypto";
 
-const DB_CONTAINER = process.env.E2E_EDITOR_DB_CONTAINER ?? "backend-postgres-1";
-const DB_NAME = process.env.E2E_EDITOR_DB_NAME ?? "vividgen";
-const DB_USER = process.env.E2E_EDITOR_DB_USER ?? "postgres";
+if (!process.env.VIVIDGEN_TEST_INSTANCE_ID) {
+  throw new Error("Seeding requires the Vivid-Gen isolated test instance identity");
+}
+execFileSync("python", ["../backend/scripts/verify_isolated_test_runtime.py"], {
+  env: process.env,
+  stdio: "pipe",
+  timeout: 30_000,
+});
+const DB_CONTAINER = execFileSync(
+  "docker",
+  ["compose", "-p", "vividgen-p0-test", "-f", "../backend/docker-compose.test.yml", "ps", "-q", "test-postgres"],
+  { encoding: "utf8" },
+).trim();
+if (!DB_CONTAINER) throw new Error("The isolated V2 PostgreSQL test service is not running");
+const DB_NAME = "vividgen_p0_test";
+const DB_USER = "vividgen_test";
 
 const EMAIL = "e2e.editor@example.test";
 const PASSWORD = "e2e-editor-pass-2026";

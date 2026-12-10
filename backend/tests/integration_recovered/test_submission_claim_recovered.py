@@ -40,6 +40,7 @@ from app.models.project import Project, Shot
 from app.services.generation.service import GenerationService
 from app.services.movie.service import MovieService
 from app.services.production.budget_service import ProductionBudgetService
+from app.core.exceptions import ProductionQuoteApprovalRequiredError
 from app.services.providers.base import ProviderSubmission
 
 from .conftest import new_id
@@ -56,7 +57,7 @@ async def _new_user(engine, as_system, *, credits: int = 100) -> str:
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
         )
         await session.commit()
@@ -231,10 +232,10 @@ async def _seed_running_scene(engine, as_system, user_id: str):
 
 
 @pytest.mark.asyncio
-async def test_duplicate_real_scene_dispatch_creates_one_generation(
+async def test_unquoted_real_scene_dispatch_creates_no_generation_or_reservation(
     db_engine, as_system, monkeypatch,
 ):
-    """Re-delivery of the same SCENE task must not create or reserve twice.
+    """An unquoted SCENE task fails closed before generation admission.
 
     This calls the production job function itself (not a fake submission), so
     it covers task loading, shot/production lookup, idempotency-key derivation,
@@ -294,26 +295,21 @@ async def test_duplicate_real_scene_dispatch_creates_one_generation(
             text('SELECT credits FROM auth."user" WHERE id = :uid'), {"uid": user_id},
         )).scalar_one()
 
-    assert len(generations) == 1, "duplicate dispatch created a second generation"
-    generation = generations[0]
-    assert len(reservations) == 1, "duplicate dispatch reserved credits twice"
-    assert reservations[0].generation_id == generation.id
-    assert reservations[0].amount == -generation.credits_reserved
-    assert balance == 1000 - generation.credits_reserved
-    assert enqueued == [generation.id]
-
-    # The webhook has not fired, so the task is still awaiting work; the shot
-    # points at the one generation that will complete it.
-    assert task_status == ProductionTaskStatus.RUNNING
-    assert shot_status == ShotStatus.PROCESSING
-    assert shot_generation_id == generation.id
-    assert generation.status == "queued"
+    assert generations == [], "unapproved paid admission created a generation"
+    assert reservations == [], "unapproved paid admission reserved credits"
+    assert balance == 1000
+    assert enqueued == []
+    assert task_status == ProductionTaskStatus.FAILED
+    assert shot_status == ShotStatus.FAILED
+    assert shot_generation_id is None
 
 
 @pytest.mark.asyncio
-async def test_active_shot_replays_and_completed_shot_can_start_new_action(
+async def test_unquoted_shot_submission_and_regeneration_have_no_financial_effects(
     db_engine, as_system, monkeypatch,
 ):
+    from app.core.exceptions import ProductionQuoteApprovalRequiredError
+
     user_id = await _new_user(db_engine, as_system, credits=1000)
     project_id, task_id = await _seed_running_scene(db_engine, as_system, user_id)
     del task_id
@@ -330,31 +326,22 @@ async def test_active_shot_replays_and_completed_shot_can_start_new_action(
         shot_id = (await session.execute(
             text("SELECT id FROM core.shot WHERE project_id = :pid"), {"pid": project_id},
         )).scalar_one()
-        key = f"shot:{new_id('attempt')}"
-        first = await MovieService(session).submit_shot(user_id, project_id, shot_id, idempotency_key=key)
-        first_id = first.generation_id
+        with pytest.raises(ProductionQuoteApprovalRequiredError):
+            await MovieService(session).submit_shot(
+                user_id, project_id, shot_id, idempotency_key=f"shot:{new_id('attempt')}",
+            )
 
     async with _factory(db_engine)() as session:
         await as_system(session)
-        repeated_submit = await MovieService(session).submit_shot(user_id, project_id, shot_id, idempotency_key=key)
-        repeated_regenerate = await MovieService(session).regenerate_shot(
-            user_id, project_id, shot_id, idempotency_key=key,
-        )
-        assert repeated_submit.generation_id == first_id
-        assert repeated_regenerate.generation_id == first_id
-
-    async with _factory(db_engine)() as session:
-        await as_system(session)
-        await session.execute(text("UPDATE core.generation SET status = 'completed' WHERE id = :gid"), {"gid": first_id})
         await session.execute(text("UPDATE core.shot SET status = 'completed' WHERE id = :sid"), {"sid": shot_id})
         await session.commit()
 
     async with _factory(db_engine)() as session:
         await as_system(session)
-        new_action = await MovieService(session).regenerate_shot(
-            user_id, project_id, shot_id, idempotency_key=f"shot:{new_id('attempt')}",
-        )
-        assert new_action.generation_id != first_id
+        with pytest.raises(ProductionQuoteApprovalRequiredError):
+            await MovieService(session).regenerate_shot(
+                user_id, project_id, shot_id, idempotency_key=f"shot:{new_id('attempt')}",
+            )
 
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -362,17 +349,21 @@ async def test_active_shot_replays_and_completed_shot_can_start_new_action(
             text("SELECT count(*) FROM core.generation WHERE project_id = :pid"), {"pid": project_id},
         )).scalar_one()
         reservation_count = (await session.execute(
-            text("SELECT count(*) FROM core.credit_transaction WHERE generation_id IN (SELECT id FROM core.generation WHERE project_id = :pid) AND type = 'GENERATION_RESERVATION'"),
-            {"pid": project_id},
+            text("SELECT count(*) FROM core.credit_transaction WHERE user_id = :uid AND type = 'GENERATION_RESERVATION'"),
+            {"uid": user_id},
+        )).scalar_one()
+        balance = (await session.execute(
+            text('SELECT credits FROM auth."user" WHERE id = :uid'), {"uid": user_id},
         )).scalar_one()
 
-    assert count == 2
-    assert reservation_count == 2
-    assert enqueued == [first_id, new_action.generation_id]
+    assert count == 0
+    assert reservation_count == 0
+    assert balance == 1000
+    assert enqueued == []
 
 
 @pytest.mark.asyncio
-async def test_concurrent_production_budget_reserve_records_one_reservation(
+async def test_unquoted_production_budget_actions_reject_without_ledger_effects(
     db_engine, as_system,
 ):
     user_id = await _new_user(db_engine, as_system, credits=1000)
@@ -402,24 +393,16 @@ async def test_concurrent_production_budget_reserve_records_one_reservation(
     async def reserve_once():
         async with _factory(db_engine)() as session:
             await as_system(session)
-            budget = await ProductionBudgetService(session).reserve(production_id)
-            return budget.reserved_credits, budget.status
+            return await ProductionBudgetService(session).reserve(production_id)
 
-    outcomes = await asyncio.gather(reserve_once(), reserve_once())
+    outcomes = await asyncio.gather(reserve_once(), reserve_once(), return_exceptions=True)
     async with _factory(db_engine)() as session:
         await as_system(session)
-        ledger = (await session.execute(
-            select(ProductionBudgetLedger).where(
-                ProductionBudgetLedger.production_id == production_id,
-                ProductionBudgetLedger.type == "reserve",
-            )
-        )).scalars().all()
         budget = await session.get(ProductionBudget, budget_id)
 
-    assert outcomes == [(240, "reserved"), (240, "reserved")]
-    assert len(ledger) == 1
-    assert ledger[0].amount == 240
-    assert budget.reserved_credits == 240
+    assert all(isinstance(outcome, ProductionQuoteApprovalRequiredError) for outcome in outcomes)
+    assert budget.status == "estimated"
+    assert budget.reserved_credits == 0
 
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -432,13 +415,11 @@ async def test_concurrent_production_budget_reserve_records_one_reservation(
     async def resume_once():
         async with _factory(db_engine)() as session:
             await as_system(session)
-            budget = await ProductionBudgetService(session).resume_after_failure(
+            return await ProductionBudgetService(session).resume_after_failure(
                 production_id, additional_estimated_credits=80,
             )
-            await session.commit()
-            return budget.reserved_credits, budget.status
 
-    resumes = await asyncio.gather(resume_once(), resume_once())
+    resumes = await asyncio.gather(resume_once(), resume_once(), return_exceptions=True)
     async with _factory(db_engine)() as session:
         await as_system(session)
         reserve_entries = (await session.execute(
@@ -455,10 +436,11 @@ async def test_concurrent_production_budget_reserve_records_one_reservation(
         )).scalar_one()
         budget = await session.get(ProductionBudget, budget_id)
 
-    assert resumes == [(320, "executing"), (320, "executing")]
-    assert sorted(entry.amount for entry in reserve_entries) == [80, 240]
-    assert adjustment_count == 1
-    assert budget.reserved_credits == 320
+    assert all(isinstance(outcome, ProductionQuoteApprovalRequiredError) for outcome in resumes)
+    assert reserve_entries == []
+    assert adjustment_count == 0
+    assert budget.status == "failed"
+    assert budget.reserved_credits == 0
 
 
 @pytest.mark.asyncio
@@ -645,7 +627,7 @@ async def test_uncertain_provider_outcome_creates_one_durable_review_case(
                 generation_id, user_id, error_message="provider response timed out",
                 production_id=None, production_task_id=None, provider="fal", model_id="flux-2",
                 estimated_cost_usd=0.01, attempts_made=1, attempted_model_ids=["flux-2"],
-                provider_request_id="fal-accepted-before-timeout",
+                provider_request_id=f"fal-accepted-{generation_id}",
             )
 
     async with _factory(db_engine)() as session:
@@ -666,8 +648,8 @@ async def test_uncertain_provider_outcome_creates_one_durable_review_case(
     assert cases[0].reason == "provider_submission_outcome_unknown"
     assert [event.action for event in events].count("case_opened") == 1
     assert generation_row.status == "processing"
-    assert generation_row.provider_request_id == "fal-accepted-before-timeout"
-    assert cases[0].evidence_json["provider_request_id"] == "fal-accepted-before-timeout"
+    assert generation_row.provider_request_id == f"fal-accepted-{generation_id}"
+    assert cases[0].evidence_json["provider_request_id"] == f"fal-accepted-{generation_id}"
     assert generation_row.error_code == "PROVIDER_OUTCOME_UNKNOWN"
     assert balance == 100 - generation_row.credits_reserved
 

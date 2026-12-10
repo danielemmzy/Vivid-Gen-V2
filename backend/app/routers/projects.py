@@ -60,6 +60,7 @@ from app.jobs.queue import enqueue_preview_render
 from app.models.asset import Asset
 from app.models.brand_kit import BrandKit
 from app.models.generation import Generation
+from app.mappers.project import public_project_error_message
 from app.models.production import Production
 from app.models.project import Project
 from app.models.render_job import RenderJob
@@ -148,7 +149,7 @@ def _project_dict(project) -> dict:
         "id": project.id, "title": project.title, "description": project.description, "status": project.status,
         "aspect_ratio": project.aspect_ratio, "resolution": project.resolution,
         "output_url": presign_download(project.output_s3_key) if project.output_s3_key else None,
-        "error_message": project.error_message,
+        "error_message": public_project_error_message(project.error_message),
         "production_plan": (project.metadata_json or {}).get("production_plan"),
         "editor_timeline": (project.metadata_json or {}).get("editor_timeline"),
         "preview_started": bool((project.metadata_json or {}).get("preview_started", False)),

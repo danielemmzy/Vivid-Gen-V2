@@ -14,7 +14,7 @@ from app.jobs.cleanup import (
     purge_old_webhook_events,
 )
 from app.jobs.storage_inventory import reconcile_stored_file_sizes
-from app.scheduler.tasks import sweep_stuck_generations
+from app.scheduler.tasks import replay_pending_fal_callbacks, sweep_stuck_generations
 
 logger = get_logger(__name__)
 
@@ -52,6 +52,9 @@ async def run_scheduler_loop(
             return
         try:
             await sweep_stuck_generations()
+            callbacks = await replay_pending_fal_callbacks()
+            if callbacks:
+                logger.info("pending_fal_callbacks_recovered", count=callbacks)
             settlements = await process_due_production_settlements()
             if settlements:
                 logger.info("production_settlements_processed", count=settlements)

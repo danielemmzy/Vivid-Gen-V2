@@ -23,6 +23,7 @@ from app.core.exceptions import (
     GenerationNotFoundError,
     ProjectNotFoundError,
 )
+from app.core.exceptions import BrandKitPricingUnavailable
 from app.services.entitlements import EntitlementDenied
 from app.models.brand_kit import BrandKit
 from app.models.export import Export
@@ -173,11 +174,11 @@ async def test_free_user_can_create_one_basic_brand_kit(db_session):
     )
     assert created["name"] == "My basic kit"
 
-    with pytest.raises(EntitlementDenied) as duplicate:
+    with pytest.raises(BrandKitPricingUnavailable) as duplicate:
         await create_brand_kit(
             CreateBrandKitRequest(name="Second kit"), user_id=user_id, session=db_session,
         )
-    assert duplicate.value.details["limit"] == 1
+    assert duplicate.value.details["quote_required"] is True
 
 
 @pytest.mark.asyncio

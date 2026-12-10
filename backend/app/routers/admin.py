@@ -27,6 +27,7 @@ from app.models.user_entitlement import UserEntitlement
 from app.repository.generations import GenerationRepository
 from app.services.credits.corrections import CreditCorrectionService
 from app.services.credits.service import CreditService
+from app.services.admin.provider_outcome_evidence import has_verified_provider_outcome
 from app.services.entitlements import PLAN_CATALOG
 from app.services.admin.review_history import (
     evidence_event_id,
@@ -170,9 +171,21 @@ async def resolve_review_case(
     if reconciliation.get("status") != "required":
         raise InvalidGenerationParamsError("Generation is not marked as requiring outcome reconciliation")
 
+    if not has_verified_provider_outcome(
+        case.evidence_json,
+        decision=body.decision,
+        provider_request_id=body.provider_request_id,
+        model_id=generation.model_id,
+    ):
+        raise InvalidGenerationParamsError(
+            "A verified provider observation bound to this request and model is required",
+            details={"code": "VERIFIED_PROVIDER_EVIDENCE_REQUIRED"},
+        )
+
     if body.decision == "provider_not_accepted":
-        if body.provider_request_id:
-            raise InvalidGenerationParamsError("A provider request ID conflicts with a not-accepted decision")
+        dispatch_intent = (generation.metadata_json or {}).get("dispatch_intent") or {}
+        if body.provider_request_id or generation.provider_request_id or dispatch_intent.get("provider_request_id"):
+            raise InvalidGenerationParamsError("A recorded provider request ID conflicts with a not-accepted decision")
         amount = int(generation.credits_reserved) - int(generation.credits_charged)
         await CreditService(session).refund(
             generation.user_id, generation.id, amount, "Admin-confirmed provider submission was not accepted",
@@ -314,6 +327,7 @@ async def retry_production_settlement_refund(
         _add_event,
         _record_refund_failure,
         _set_session_scope,
+        can_retry_full_refund,
         settle_full_refund,
     )
     case = (await session.execute(
@@ -321,13 +335,15 @@ async def retry_production_settlement_refund(
     )).scalar_one_or_none()
     if not case:
         raise InvalidGenerationParamsError("Settlement case not found", details={"case_id": case_id})
-    if case.status != "escalated" or case.user_decision not in {"full_refund", "automatic_full_refund_after_expiry"}:
-        raise InvalidGenerationParamsError("Only an escalated full refund can be retried", details={"status": case.status})
+    if not can_retry_full_refund(
+        status=case.status, user_decision=case.user_decision, accepted_by=case.accepted_by,
+    ):
+        raise InvalidGenerationParamsError("Only an escalated or accepted full refund can be retried", details={"status": case.status})
     now = datetime.now(timezone.utc)
     case.status = "refund_processing"
     case.refund_started_at = now
     case.refund_attempts = 1
-    case.next_refund_retry_at = None
+    case.next_refund_retry_at = now
     case.last_refund_error = None
     case.escalated_at = None
     _add_event(

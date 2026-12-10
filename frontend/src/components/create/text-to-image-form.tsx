@@ -25,13 +25,12 @@ export function TextToImageForm({ models }: { models: CatalogModel[] }) {
   const [prompt, setPrompt] = useState(searchParams.get("prompt") ?? "");
   const [quality, setQuality] = useState<(typeof QUALITY)[number]["id"]>("medium");
   const [aspectRatio, setAspectRatio] = useState("1:1");
-  const [numImages, setNumImages] = useState(1);
   const [modelChoice, setModelChoice] = useState("auto");
   const [submitting, setSubmitting] = useState(false);
   const availableModels = models.filter((model) => model.provider_configured);
   const { estimate, loading: estimateLoading, error: estimateError } = useGenerationEstimate({
     generation_type: "text_to_image", model_id: modelChoice === "auto" ? undefined : modelChoice,
-    quality_mode: quality, aspect_ratio: aspectRatio, num_images: numImages,
+    quality_mode: quality, aspect_ratio: aspectRatio, num_images: 1,
   });
   const [result, setResult] = useState<GenerationResult | null>(null);
 
@@ -40,7 +39,7 @@ export function TextToImageForm({ models }: { models: CatalogModel[] }) {
     if (!estimate || estimateLoading || estimateError) { toast.error("Wait for a valid cost estimate before generating."); return; }
     setSubmitting(true);
     try {
-      const request = { prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: numImages };
+      const request = { prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: 1 };
       const key = await beginIdempotentAction("generation:text-to-image", request);
       setResult(await textToImage(request, key));
       completeIdempotentAction("generation:text-to-image", key);
@@ -55,7 +54,6 @@ export function TextToImageForm({ models }: { models: CatalogModel[] }) {
       <QualityPicker value={quality} onChange={setQuality} />
       <label className="block space-y-2"><span className="text-xs font-medium">Model</span><select value={modelChoice} onChange={(event) => setModelChoice(event.target.value)} className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"><option value="auto">Auto · recommended for this quality</option>{availableModels.map((model) => <option key={model.id} value={model.id}>{model.name} · {model.quality_tier ?? "standard"}</option>)}</select></label>
       <ChoiceRow label="Aspect ratio" options={ASPECT_RATIOS} value={aspectRatio} onChange={setAspectRatio} />
-      <ChoiceRow label="Number of images" options={["1", "2", "3", "4"]} value={String(numImages)} onChange={(v) => setNumImages(Number(v))} />
       <GenerationEstimateCard estimate={estimate} loading={estimateLoading} error={estimateError} />
       <div className="flex flex-col-reverse gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between"><p className="text-xs text-muted-foreground">The quote is free to check. Credits are reserved only when you generate.</p><Button onClick={() => void onSubmit()} disabled={submitting || estimateLoading || !estimate || !!estimateError || !prompt.trim()} className="rounded-xl bg-primary text-primary-foreground hover:bg-primary/90">{submitting ? "Generating…" : estimateLoading ? "Updating estimate…" : estimate ? `Generate · ${estimate.credits_to_reserve} credits` : "Generate image"}</Button></div>
       {result && <GenerationResultPanel initial={result} />}

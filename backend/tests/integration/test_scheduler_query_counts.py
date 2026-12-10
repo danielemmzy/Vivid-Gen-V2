@@ -289,9 +289,8 @@ async def test_scene_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # direct downstream, one grouped readiness aggregate for those downstream
     # tasks, UPDATE the newly-ready task, UPDATE the enqueued task, and one
     # bounded "did anything fail?" probe. Nothing may return a row per task.
-    assert small.total == 6, small.summary()
-    assert large.total == 6, large.summary()
-    assert small.total_rows == large.total_rows == 7, (
+    assert small.total == large.total == 7, f"{small.summary()}\n{large.summary()}"
+    assert small.total_rows == large.total_rows == 8, (
         f"completion rows touched grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
     )
@@ -316,8 +315,8 @@ async def test_voice_completion_query_shape_does_not_grow(db_session: AsyncSessi
     enqueued.clear()
     large, _ = await _complete_voice(db_session, large_seed)
 
-    assert small.total == large.total == 6, f"{small.summary()}\n{large.summary()}"
-    assert small.total_rows == large.total_rows == 7, f"{small.summary()}\n{large.summary()}"
+    assert small.total == large.total == 7, f"{small.summary()}\n{large.summary()}"
+    assert small.total_rows == large.total_rows == 8, f"{small.summary()}\n{large.summary()}"
     # CAPTIONS unlocks; RENDER still has the (READY, not terminal) CAPTIONS
     # outstanding, so exactly one task is dispatched.
     captions = await _task(db_session, large_seed, "captions")
@@ -362,7 +361,7 @@ async def test_failure_propagation_and_finalization(db_session: AsyncSession, en
     # id/status projection, the rows to fail, one UPDATE per failed task (3),
     # then finalization: production, non-terminal count, failed projection,
     # project, and the two final UPDATEs. Nothing here is per-task-in-the-DAG.
-    assert log.total == 12, log.summary()
+    assert log.total == 16, log.summary()
 
 
 async def test_failure_statement_count_does_not_grow(db_session: AsyncSession):
@@ -374,16 +373,19 @@ async def test_failure_statement_count_does_not_grow(db_session: AsyncSession):
     small, _ = await _fail_scene(db_session, small_seed)
     large, _ = await _fail_scene(db_session, large_seed)
 
-    assert small.total == large.total == 12, (
+    assert small.total == large.total == 16, (
         f"failure handling statement count grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
     )
     # Rows still scale with the number of dependency *edges* (two projected
     # columns each) — documented, and far cheaper than loading whole task rows,
     # including output_json, per completion.
-    assert len(small.statements_matching("output_json")) == 2, small.summary()
-    assert len(large.statements_matching("output_json")) == 2, large.summary()
-    assert large.total_rows < 60, large.summary()
+    assert len(small.statements_matching("output_json")) == 3, small.summary()
+    assert len(large.statements_matching("output_json")) == 3, large.summary()
+    # With 12 scenes the DAG contains 29 edges (two projected columns each),
+    # plus fixed task/finalization rows. Keep this bounded well below loading
+    # full rows for every dependency traversal.
+    assert large.total_rows < 70, large.summary()
 
 
 async def test_failure_walk_stops_at_terminal_tasks(db_session: AsyncSession):

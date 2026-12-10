@@ -107,13 +107,12 @@ class ExportService:
         return variant
 
     async def create_export(self, user_id: str, project_id: str, *, platform: str, aspect_ratio: str, codec: str = "h264") -> Export:
-        raise ExportPricingUnavailable(
-            "Full-quality exports are temporarily unavailable until Vivid can show a price for your settings and get your approval."
-        )
-
         project = await self.projects.get_owned(project_id, user_id)
         if not project:
             raise ProjectNotFoundError("Project not found", details={"project_id": project_id})
+        raise ExportPricingUnavailable(
+            "Full-quality exports are temporarily unavailable until Vivid can show a price for your settings and get your approval."
+        )
         if project.status != ProjectStatus.READY or not project.output_s3_key:
             raise ProjectNotRenderableError(
                 "This project has no completed master video yet — an export can only be created after the project reaches 'ready'.",

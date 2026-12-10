@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.asset import Asset
@@ -55,16 +56,20 @@ async def _seed_products(
 
 
 @pytest.mark.asyncio
-async def test_product_reference_reads_are_batched_and_owner_scoped(db_session):
+async def test_product_reference_reads_are_batched_and_owner_scoped(db_session, as_user):
     small_user, large_user = _user(), _user()
+    await as_user(db_session, small_user)
     small_project = await _seed_project(db_session, small_user)
-    large_project = await _seed_project(db_session, large_user)
     small_products, small_assets = await _seed_products(
         db_session, user_id=small_user, project=small_project, count=1
     )
+
+    await as_user(db_session, large_user)
+    large_project = await _seed_project(db_session, large_user)
     large_products, large_assets = await _seed_products(
         db_session, user_id=large_user, project=large_project, count=12
     )
+    await db_session.execute(text("SELECT set_config('app.is_system_context', 'true', false)"))
     foreign_asset = Asset(
         id=new_id("asset"),
         project_id=large_project.id,
@@ -76,6 +81,7 @@ async def test_product_reference_reads_are_batched_and_owner_scoped(db_session):
     db_session.add(foreign_asset)
     await db_session.flush()
 
+    await as_user(db_session, small_user)
     with capture_queries(db_session) as small_log:
         small_product_map, small_asset_map = await _load_owned_product_references(
             db_session,
@@ -83,6 +89,7 @@ async def test_product_reference_reads_are_batched_and_owner_scoped(db_session):
             project_id=small_project.id,
             product_ids={small_products[0].id},
         )
+    await as_user(db_session, large_user)
     with capture_queries(db_session) as large_log:
         large_product_map, large_asset_map = await _load_owned_product_references(
             db_session,

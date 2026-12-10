@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from datetime import datetime
 from typing import Literal
 
@@ -16,7 +18,7 @@ class TextToImageRequest(BaseModel):
     model: str | None = None
     quality_mode: QualityMode = "medium"
     aspect_ratio: str = "1:1"
-    num_images: int = Field(default=1, ge=1, le=4)
+    num_images: Literal[1] = 1
 
 
 class ImageToImageRequest(BaseModel):
@@ -105,21 +107,14 @@ class ProductionEstimateResponse(BaseModel):
     target_duration_seconds: int
     model_id: str
     model_name: str
-    provider: str
-    provider_model_id: str
     quality_tier: str
     resolution: str
     max_shot_duration_seconds: int
     shot_count: int
     scene_count_estimate: int
     billable_generation_seconds: int
-    estimated_provider_cost_usd: float
     credits_to_reserve: int
-    credit_usd_value: float
-    pricing_strategy: str
-    cost_estimate_basis: str
-    cost_rate_version: str | None = None
-    capabilities: dict
+    capabilities: PublicModelCapabilities
     included: list[str]
     excluded: list[str]
     note: str
@@ -129,20 +124,45 @@ class GenerationEstimateResponse(BaseModel):
     generation_type: str
     model_id: str
     model_name: str
-    provider: str
-    provider_model_id: str
     quality_tier: str
     duration_seconds: int | None = None
     resolution: str | None = None
-    estimated_provider_cost_usd: float
-    estimated_reservation_cost_usd: float
     credits_to_reserve: int
-    credit_usd_value: float
-    pricing_strategy: str
-    cost_estimate_basis: str
-    cost_rate_version: str | None = None
-    capabilities: dict
+    capabilities: PublicModelCapabilities
     note: str | None = None
+
+
+class PublicModelCapabilities(BaseModel):
+    input_type: str | None = None
+    resolutions: list[str] = Field(default_factory=list)
+    duration_options: list[int] = Field(default_factory=list)
+    aspect_ratios: list[str] = Field(default_factory=list)
+    audio_input: bool = False
+    audio_output: bool = False
+    image_input: bool = False
+    movie_shots: bool = False
+    resolution_mode: str | None = None
+    output_resolution_mode: str | None = None
+
+
+class PublicModelCatalogItem(BaseModel):
+    id: str
+    quality_tier: Literal["economy", "standard", "premium"] | None = None
+    name: str
+    type: str
+    execution_family: Literal["fal", "modal"]
+    unit: str
+    max_resolution: str | None = None
+    supports_movie_shots: bool = False
+    credits_per_unit: int
+    provider_configured: bool
+    required_plan: Literal["free", "creator", "studio"] = "free"
+    example_estimate_credits: int | None = None
+    capabilities: PublicModelCapabilities
+
+
+class ModelCatalogResponse(BaseModel):
+    models: list[PublicModelCatalogItem]
 
 
 class GenerationResponse(BaseModel):
@@ -156,16 +176,11 @@ class GenerationResponse(BaseModel):
     title: str | None = None
     credits_reserved: int
     credits_charged: int = 0
-    estimated_provider_cost_usd: float
-    actual_provider_cost_usd: float | None = None
-    actual_cost_source: str | None = None
-    retry_count: int = 0
     output_url: str | None = None
     thumbnail_url: str | None = None
-    error_code: str | None = None
-    error_message: str | None = None
+    error_code: Literal["PROVIDER_OUTCOME_UNKNOWN", "GENERATION_FAILED"] | None = None
+    cancellation_resolution: Literal["accepted", "rejected", "unsupported"] | None = None
     cancellation_status: str | None = None
-    provider_cancel_status: str | None = None
     cancellation_under_review_at: datetime | None = None
     created_at: datetime | None = None
 

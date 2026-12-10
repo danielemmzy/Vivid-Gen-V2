@@ -590,9 +590,9 @@ export function StudioEditor({
         body: file,
       });
       if (!response.ok) throw new Error("The audio upload failed.");
-      await completeUpload(uploadId);
+      const completed = await completeUpload(uploadId);
       await registerProjectAsset(projectId, {
-        key,
+        key: completed.key,
         file_name: file.name,
         mime_type: file.type,
       });

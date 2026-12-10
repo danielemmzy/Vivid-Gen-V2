@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.git/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.dump
+*.sql
+backups/
+test-results/
+coverage/

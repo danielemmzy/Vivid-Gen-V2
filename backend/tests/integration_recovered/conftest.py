@@ -15,7 +15,31 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.core import database as app_database
+from app.testing.isolation import (
+    validate_isolated_test_environment,
+    verify_isolated_test_docker,
+    verify_live_isolated_test_services,
+)
 from tests.auth_schema import ensure_auth_schema
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def close_arq_pool_between_event_loops(monkeypatch):
+    """The integration suite creates a new asyncio loop per test.
+
+    ARQ's module-level Redis pool is intended for the single application loop;
+    retaining it between pytest loops makes later tests use loop-bound sockets.
+    Close and reset only that test-process pool after each test.
+    """
+    yield
+    from app.jobs import queue
+
+    pool = queue._pool
+    queue._pool = None
+    queue._pool_lock = None
+    if pool is not None and hasattr(pool, "aclose"):
+        await pool.aclose()
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 if TEST_DATABASE_URL:
@@ -28,8 +52,9 @@ def new_id(prefix: str) -> str:
 
 @pytest_asyncio.fixture(scope="session")
 async def db_engine():
-    if not TEST_DATABASE_URL:
-        pytest.skip("TEST_DATABASE_URL is required for recovered integration tests")
+    target = validate_isolated_test_environment()
+    if not TEST_DATABASE_URL or TEST_DATABASE_URL != target.database_url:
+        pytest.fail("Recovered integration tests require the verified isolated PostgreSQL target")
     # NullPool keeps asyncpg connections bound to the event loop that created
     # them; pytest-asyncio may use a fresh loop per test on Windows.
     #
@@ -39,12 +64,32 @@ async def db_engine():
     # new connection to system context; `as_user` overrides it for isolation
     # assertions, exactly like get_db_as_system()/current_user_id do in the app.
     engine = create_async_engine(
-        TEST_DATABASE_URL,
+        target.database_url,
         poolclass=NullPool,
         connect_args={"server_settings": {"app.is_system_context": "true", "app.current_user_id": ""}},
     )
-    yield engine
-    await engine.dispose()
+    try:
+        if os.environ.get("VIVIDGEN_TEST_DOCKER_PREFLIGHT") != "host-verified":
+            verify_isolated_test_docker(target, require_frontend=False)
+        await verify_live_isolated_test_services(target)
+    except Exception as exc:
+        pytest.fail(f"Could not verify isolated PostgreSQL/Redis identities: {type(exc).__name__}")
+    # Application workers and schedulers use database.SessionLocal rather
+    # than the fixture engine directly. Bind that factory to this verified
+    # isolated engine so recovery jobs cannot reach a second pool whose
+    # asyncpg connections belong to another pytest event loop.
+    original_engine = app_database.engine
+    original_session_local = app_database.SessionLocal
+    app_database.engine = engine
+    app_database.SessionLocal = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
+    try:
+        yield engine
+    finally:
+        app_database.SessionLocal = original_session_local
+        app_database.engine = original_engine
+        await engine.dispose()
 
 
 @pytest_asyncio.fixture

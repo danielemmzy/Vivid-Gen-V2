@@ -52,6 +52,7 @@ import app.services.movie.service as movie_service_module
 from app.core.config import settings
 from app.core.constants import GenerationStatus, GenerationType, ProductionTaskStatus
 from app.jobs import queue
+from app.models.admin_review import AdminReviewCase
 from app.models.generation_attempt import GenerationAttempt
 from app.orchestration import scheduler
 from app.services.generation.service import GenerationService
@@ -154,14 +155,7 @@ def recording_pool(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_generation_and_production_handoffs_have_no_derived_job_id(recording_pool):
-    """Only preview and planning de-duplicate at the queue; these do not.
-
-    Without `_job_id`, ARQ treats every hand-off as a new job. A second
-    `submit_generation` for the same generation is therefore a second job, not
-    a suppressed no-op — which is what lets the duplicate race in the next
-    group exist at all.
-    """
+async def test_generation_submission_handoff_has_stable_job_id(recording_pool):
     await queue.enqueue_generation_submission("gen-1")
     await queue.enqueue_generation_finalize("gen-1")
     await queue.enqueue_production_task("run_scene_task", "task-1")
@@ -172,7 +166,7 @@ async def test_generation_and_production_handoffs_have_no_derived_job_id(recordi
         ("run_scene_task", "task-1"),
     ]
     assert [kwargs for _, _, kwargs in recording_pool.calls] == [
-        {"_expires": 3600},
+        {"_expires": 3600, "_job_id": "generation-submission:gen-1"},
         {"_expires": 3600},
         {"_expires": settings.movie_assembly_max_seconds},
     ]
@@ -397,8 +391,54 @@ async def test_invariant_concurrent_submission_invokes_the_provider_once():
 
     assert harness.calls == ["flux-2"]
     assert row.provider_request_id == "fal-request-1"
+    assert row.metadata_json["dispatch_intent"]["status"] == "admitted"
+    assert row.metadata_json["dispatch_intent"]["provider_request_id"] == "fal-request-1"
     assert len(attempts) == 1
     assert "submission_claim" not in row.metadata_json
+
+
+@pytest.mark.asyncio
+async def test_expired_worker_claim_with_possible_dispatch_is_held_for_review():
+    row = _queued_row(metadata_json={
+        "num_images": 1,
+        "quality_mode": "medium",
+        "model_snapshot": {"model_id": "flux-2", "provider_model_id": "fal-ai/flux-2"},
+        "approval_snapshot": {
+            "version": "v1", "approved_credits": 8, "approved_model_id": "flux-2",
+        },
+        "dispatch_intent": {
+            "attempt_number": 1,
+            "status": "possibly_sent",
+            "dispatch_id": "dispatch-stable-1",
+        },
+        "submission_claim": {"token": "expired", "claimed_at": "2000-01-01T00:00:00+00:00"},
+    })
+    service, _session = _generation_service({row.id: row}, _RowLocks())
+    calls: list[str] = []
+
+    async def provider(**kwargs):
+        calls.append(kwargs["model"]["id"])
+        return ProviderSubmission(provider_request_id="duplicate-request", raw={})
+
+    service._submit_to_provider = provider
+
+    await service.submit_queued(row.id)
+
+    assert calls == []
+    assert row.provider_request_id is None
+    assert row.status == GenerationStatus.PROCESSING
+    assert row.error_code == "PROVIDER_OUTCOME_UNKNOWN"
+    assert row.metadata_json["reconciliation"]["status"] == "required"
+    assert "submission_claim" not in row.metadata_json
+
+    review_cases_after_first = sum(
+        isinstance(item, AdminReviewCase) for item in _session.added
+    )
+    await service.submit_queued(row.id)
+    review_cases_after_replay = sum(
+        isinstance(item, AdminReviewCase) for item in _session.added
+    )
+    assert review_cases_after_replay == review_cases_after_first == 1
 
 
 # ---------------------------------------------------------------------------

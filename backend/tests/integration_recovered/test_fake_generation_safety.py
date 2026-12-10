@@ -30,7 +30,7 @@ async def _new_user(session, as_system, *, credits: int = 500) -> str:
     user_id = new_id("user")
     await as_system(session)
     await session.execute(
-        text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+        text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
         {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
     )
     await session.commit()

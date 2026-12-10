@@ -303,6 +303,19 @@ class GenerationService:
         character_id: str | None = None,
         reservation_safety_margin: float = 1.0,
     ) -> GenerationResponse:
+        if num_images != 1:
+            raise InvalidGenerationParamsError(
+                "Multiple image outputs are not available until Vivid can persist and settle every output",
+                details={"code": "MULTI_OUTPUT_UNAVAILABLE", "supported_num_images": 1},
+            )
+        if production_id is not None:
+            # Direct service callers must obey the same quote policy as
+            # project/production routes. Place this before idempotency lookups,
+            # upload attachment, credit reservation, queue publication or
+            # provider dispatch.
+            from app.services.production.quote_gate import require_approved_production_quote
+            require_approved_production_quote()
+
         if not settings.generations_enabled:
             raise GenerationsDisabledError("Generation is temporarily disabled")
 
@@ -522,7 +535,7 @@ class GenerationService:
         }
         settings_hash = _settings_fingerprint(settings_snapshot)
         row = Generation(
-            id=generation_id, user_id=user_id, type=generation_type, status=GenerationStatus.RESERVING_CREDITS,
+            id=generation_id, user_id=user_id, type=generation_type, status=GenerationStatus.QUEUED,
             model_id=model_id, prompt=prompt, input_s3_key=input_s3_key, secondary_input_s3_key=secondary_input_s3_key,
             resolution=resolution, aspect_ratio=aspect_ratio, duration_seconds=duration_seconds,
             estimated_provider_cost_usd=Decimal(str(provider_cost_estimate_usd)), credits_reserved=credits,
@@ -602,18 +615,25 @@ class GenerationService:
                     return existing_response(existing)
             raise
 
-        # Provider submission is deliberately asynchronous. The durable ARQ job
-        # is the hand-off point between API traffic and external GPU/provider
-        # capacity; the provider webhook remains the completion signal.
-        row.status = GenerationStatus.QUEUED
-        await self.session.commit()
+        # Reservation and a recoverable queue intent are committed together.
+        # Redis publication is a separate hand-off and may have an ambiguous
+        # acknowledgement; the scheduler can re-publish the stable job ID.
         try:
             from app.jobs.queue import enqueue_generation_submission
             await enqueue_generation_submission(generation_id)
         except Exception as exc:  # noqa: BLE001
-            await self._fail_and_refund(
-                generation_id, user_id, credits, "GENERATION_QUEUE_FAILED", str(exc),
-            )
+            await self.session.rollback()
+            queued_row = await self.generations.get_for_update(generation_id)
+            if queued_row and not GenerationStatus(queued_row.status).is_terminal:
+                queued_row.metadata_json = {
+                    **(queued_row.metadata_json or {}),
+                    "queue_handoff": {
+                        "status": "uncertain",
+                        "detected_at": datetime.now(UTC).isoformat(),
+                        "reason": "enqueue_acknowledgement_unknown",
+                    },
+                }
+                await self.session.commit()
             raise ProviderSubmissionError(
                 "Generation queue is temporarily unavailable",
                 details={"generation_id": generation_id},
@@ -630,6 +650,38 @@ class GenerationService:
         """
         row = await self.generations.get_for_update(generation_id)
         if not row:
+            return
+        dispatch_intent = (row.metadata_json or {}).get("dispatch_intent")
+        if (
+            isinstance(dispatch_intent, dict)
+            and dispatch_intent.get("status") == "outcome_unknown"
+            and ((row.metadata_json or {}).get("reconciliation") or {}).get("status") == "required"
+        ):
+            return
+        if (
+            not row.provider_request_id
+            and isinstance(dispatch_intent, dict)
+            and dispatch_intent.get("status") in {"possibly_sent", "outcome_unknown", "admitted"}
+        ):
+            if claim_is_active(row.metadata_json):
+                # The original worker may still be in the provider call. Its
+                # committed dispatch marker protects crash recovery, while the
+                # live lease protects normal concurrent execution.
+                return
+            # A previous worker crossed the durable pre-dispatch boundary. Its
+            # process may have died after provider acceptance, so lease expiry
+            # is not evidence that another paid submission is safe.
+            model = _pinned_model(row)
+            await self._mark_submission_outcome_unknown(
+                row.id, row.user_id,
+                error_message="A previous dispatch may have reached the provider; automatic resubmission is blocked.",
+                production_id=row.production_id, production_task_id=None,
+                provider=model.get("provider"), model_id=row.model_id,
+                estimated_cost_usd=float((row.metadata_json or {}).get("pricing_snapshot", {}).get("estimated_provider_cost_usd") or 0),
+                attempts_made=int(dispatch_intent.get("attempt_number") or 1),
+                attempted_model_ids=[row.model_id],
+                provider_request_id=dispatch_intent.get("provider_request_id"),
+            )
             return
         # T06: a user cancellation request is not a provider cancellation. A job
         # the provider was never told about can be settled safely, but the
@@ -699,6 +751,19 @@ class GenerationService:
             attempt_cost_usd, _attempt_credits = pricing.estimate_reservation(
                 model, duration_seconds=pricing_duration_seconds, num_images=num_images,
             )
+            dispatch_id = "dispatch_" + uuid4().hex
+            row.metadata_json = {
+                **(row.metadata_json or {}),
+                "dispatch_intent": {
+                    "dispatch_id": dispatch_id,
+                    "attempt_number": attempts_made,
+                    "status": "possibly_sent",
+                    "provider": model.get("provider"),
+                    "model_id": model["id"],
+                    "created_at": datetime.now(UTC).isoformat(),
+                },
+            }
+            await self.session.commit()
             try:
                 submission = await self._submit_to_provider(
                     model=model, generation_type=generation_type, prompt=prompt, input_s3_key=input_s3_key,
@@ -735,6 +800,15 @@ class GenerationService:
                     status=GenerationAttemptStatus.FAILED, failure_type=error_class, error=last_error_message,
                     estimated_cost_usd=float(attempt_cost_usd),
                 )
+                current = await self.generations.get_for_update(generation_id)
+                if current:
+                    metadata = dict(current.metadata_json or {})
+                    intent = dict(metadata.get("dispatch_intent") or {})
+                    if intent.get("dispatch_id") == dispatch_id:
+                        intent.update({"status": "not_sent", "failure_class": error_class})
+                        metadata["dispatch_intent"] = intent
+                        current.metadata_json = metadata
+                        await self.session.commit()
                 logger.warning(
                     "generation_submission_attempt_failed", generation_id=generation_id,
                     model_id=model["id"], attempt=attempts_made, error_class=error_class, error=last_error_message,
@@ -775,12 +849,18 @@ class GenerationService:
             row.retry_count = attempts_made - 1
             row.attempted_model_ids = attempted_model_ids
             metadata = release_submission_claim(row.metadata_json)
+            metadata["dispatch_intent"] = {
+                **(metadata.get("dispatch_intent") or {}),
+                "status": "admitted",
+                "provider_request_id": submission.provider_request_id,
+            }
             cancellation = dict((metadata or {}).get("cancellation") or {})
             cancellation["provider_contacted"] = True
             cancellation["provider_request_id"] = submission.provider_request_id
             metadata["cancellation"] = cancellation
             row.metadata_json = metadata
             await self.session.commit()
+            await self._replay_pending_provider_callback(submission.provider_request_id)
             await self._enqueue_provider_cancel_request(row)
             logger.info(
                 "generation_submitted_after_cancellation_requested",
@@ -797,7 +877,13 @@ class GenerationService:
         row.retry_count = attempts_made - 1
         row.attempted_model_ids = attempted_model_ids
         row.metadata_json = release_submission_claim(row.metadata_json)
+        row.metadata_json["dispatch_intent"] = {
+            **(row.metadata_json.get("dispatch_intent") or {}),
+            "status": "admitted",
+            "provider_request_id": submission.provider_request_id,
+        }
         await self.session.commit()
+        await self._replay_pending_provider_callback(submission.provider_request_id)
         dispatch(GenerationSubmitted.now(
             generation_id=generation_id, user_id=user_id, generation_type=generation_type,
             model_id=model["id"], credits_reserved=credits,
@@ -806,6 +892,24 @@ class GenerationService:
             "generation_submitted", generation_id=generation_id, type=generation_type,
             model=model["id"], credits=credits, retry_count=row.retry_count,
         )
+
+    async def _replay_pending_provider_callback(self, provider_request_id: str) -> None:
+        """Replay a callback durably received before its provider ID was bound."""
+        from app.models.webhook_event import WebhookEvent
+
+        pending = (
+            await self.session.execute(
+                select(WebhookEvent).where(
+                    WebhookEvent.provider == "fal",
+                    WebhookEvent.provider_event_id == provider_request_id,
+                    WebhookEvent.processed.is_(False),
+                )
+            )
+        ).scalar_one_or_none()
+        if pending is None:
+            return
+        from app.webhooks.fal import handle_fal_webhook
+        await handle_fal_webhook(self.session, pending.payload)
 
     async def _mark_submission_outcome_unknown(
         self, generation_id: str, user_id: str, *, error_message: str,
@@ -834,6 +938,11 @@ class GenerationService:
         row.attempted_model_ids = attempted_model_ids
         row.metadata_json = {
             **release_submission_claim(row.metadata_json),
+            "dispatch_intent": {
+                **((row.metadata_json or {}).get("dispatch_intent") or {}),
+                "status": "outcome_unknown",
+                "provider_request_id": provider_request_id,
+            },
             "reconciliation": {
                 **((row.metadata_json or {}).get("reconciliation") or {}),
                 "status": "required",

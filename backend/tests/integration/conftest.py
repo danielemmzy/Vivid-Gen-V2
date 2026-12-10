@@ -15,13 +15,28 @@ import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.testing.isolation import (
+    validate_isolated_test_environment,
+    verify_isolated_test_docker,
+    verify_live_isolated_test_services,
+)
 from tests.auth_schema import ensure_auth_schema
 
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 if TEST_DATABASE_URL:
-    # Match the recovered integration suite: an explicit test URL must win
-    # over the development default before app.core.database is imported.
     os.environ["DATABASE_URL"] = TEST_DATABASE_URL
+
+
+@pytest_asyncio.fixture(scope="session", autouse=True)
+async def isolated_services_verified():
+    """Prove the live PostgreSQL and Redis identities before test writes."""
+    target = validate_isolated_test_environment()
+    try:
+        if os.environ.get("VIVIDGEN_TEST_DOCKER_PREFLIGHT") != "host-verified":
+            verify_isolated_test_docker(target, require_frontend=False)
+        await verify_live_isolated_test_services(target)
+    except Exception as exc:
+        pytest.fail(f"Could not verify isolated PostgreSQL/Redis identities: {type(exc).__name__}")
 
 
 def new_id(prefix: str) -> str:
@@ -30,7 +45,7 @@ def new_id(prefix: str) -> str:
 
 
 @pytest_asyncio.fixture
-async def auth_schema():
+async def auth_schema(isolated_services_verified):
     """The `auth` schema is owned by Prisma and its migrations live in
     `frontend/`, so a database built only with Alembic has no credit rows to
     read. Provision the columns the backend uses (never dropping or rewriting

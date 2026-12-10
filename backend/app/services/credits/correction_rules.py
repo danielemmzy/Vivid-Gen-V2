@@ -3,6 +3,20 @@
 from app.core.constants import CreditTransactionType, GenerationStatus
 
 
+def remaining_charge_reversal_budget(
+    settled_charge: int, *, production_refunds: int, corrections: list[int],
+) -> int:
+    """Return the original charge amount not already reversed or reserved.
+
+    Positive corrections include pending requests as well as applied ledger
+    entries, preventing a production refund from racing an approved correction.
+    Unused reservation releases are excluded by the caller.
+    """
+    charged = max(0, int(settled_charge))
+    reversed_amount = max(0, int(production_refunds)) + sum(max(0, int(value)) for value in corrections)
+    return max(0, charged - reversed_amount)
+
+
 def settled_credit_amount(
     transaction_type: str,
     transaction_amount: int,

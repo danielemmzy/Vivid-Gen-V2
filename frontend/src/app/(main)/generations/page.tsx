@@ -33,6 +33,7 @@ export default async function GenerationsPage() {
       <GenerationsLibrary
         generations={page.generations}
         initialHasMore={page.has_more}
+        isVerified={session.user.emailVerified}
       />
     </div>
   );

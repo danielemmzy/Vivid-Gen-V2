@@ -14,7 +14,11 @@ from app.core.exceptions import IdempotencyConflictError, InvalidGenerationParam
 from app.models.credit import CreditTransaction
 from app.models.credit_correction import CreditCorrectionCase, CreditCorrectionEvent
 from app.models.generation import Generation
-from app.services.credits.correction_rules import settled_credit_amount
+from app.services.credits.correction_rules import (
+    remaining_charge_reversal_budget,
+    settled_credit_amount,
+)
+from app.services.credits.reversal_budget import settled_charge_reversals
 from app.services.credits.service import CreditService
 
 
@@ -102,6 +106,18 @@ class CreditCorrectionService:
             if existing.request_fingerprint != fingerprint:
                 raise IdempotencyConflictError("Idempotency-Key was already used with different correction data")
             return existing, False
+
+        if source.type == CreditTransactionType.GENERATION_RESERVATION and amount > 0:
+            production_refunds, corrections = await settled_charge_reversals(
+                self.session, reservation_id=source.id, generation_id=source.generation_id,
+            )
+            remaining = remaining_charge_reversal_budget(
+                -settled_amount, production_refunds=production_refunds, corrections=corrections,
+            )
+            if amount > remaining:
+                raise InvalidGenerationParamsError(
+                    "Pending corrections and production refunds leave insufficient charge to reverse",
+                )
 
         reserved_amount = (await self.session.execute(
             select(func.coalesce(func.sum(CreditCorrectionCase.amount), 0)).where(

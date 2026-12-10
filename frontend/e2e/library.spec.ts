@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { execFileSync } from "node:child_process";
+import { isolatedPostgresContainer } from "./test-db-container";
 
 /**
  * Generations library paging, against the real backend and database.
@@ -12,7 +13,7 @@ import { execFileSync } from "node:child_process";
 const projectId = process.env.E2E_EDITOR_PROJECT_ID;
 const email = process.env.E2E_EDITOR_EMAIL;
 const password = process.env.E2E_EDITOR_PASSWORD;
-const dbContainer = process.env.E2E_EDITOR_DB_CONTAINER ?? "backend-postgres-1";
+const dbContainer = isolatedPostgresContainer();
 const enabled = Boolean(projectId && email && password);
 
 test.skip(
@@ -90,7 +91,7 @@ test("the generation library loads older pages and keeps filters honest", async 
   context,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   await signIn(context.request, origin);
 
   const [userId = ""] = firstRow(
@@ -173,7 +174,7 @@ test("the project library loads older pages without hiding the cap", async ({
   context,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   await signIn(context.request, origin);
 
   const [userId = ""] = firstRow(
@@ -249,7 +250,7 @@ test("login loads the workspace and sidebar navigation reaches each studio secti
   context,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   await signIn(context.request, origin);
 
   await page.goto("/dashboard");
@@ -275,7 +276,7 @@ test("core pages render real punctuation instead of escape sequences", async ({
   context,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   await signIn(context.request, origin);
 
   const pages: Array<{ path: string; heading: string }> = [
@@ -308,7 +309,7 @@ test("a project can be renamed from its page and the change persists", async ({
   context,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   await signIn(context.request, origin);
 
   function restoreFixtureTitle() {

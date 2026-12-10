@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { startPlanJob, type PlanInput } from "~/actions/director";
@@ -16,6 +16,13 @@ import {
   type DirectorPlanInput,
   type DirectorProjectInput,
 } from "~/lib/director-submission";
+import {
+  clearDirectorResume,
+  readDirectorResume,
+  saveDirectorResume,
+} from "~/lib/director-resume";
+
+const RESUME_SCOPE = "text-to-video";
 
 const DURATIONS = [15, 30, 45, 60, 90, 120, 180, 300, 600];
 const QUALITY: DirectorPlanInput["quality_mode"][] = [
@@ -45,7 +52,26 @@ export function TextToVideoForm() {
     planInput: DirectorPlanInput;
     idempotencyKey: string;
   } | null>(null);
+  const [resumeLoaded, setResumeLoaded] = useState(false);
   const submitLock = useRef(false);
+
+  useEffect(() => {
+    const saved = readDirectorResume(RESUME_SCOPE);
+    if (saved) {
+      setPrompt(saved.projectInput.description);
+      if (saved.projectId) {
+        setPending({ projectId: saved.projectId, planInput: saved.planInput });
+      } else {
+        setUnconfirmed({
+          projectInput: saved.projectInput,
+          planInput: saved.planInput,
+          idempotencyKey: saved.idempotencyKey,
+        });
+      }
+      setSubmitError("A previous Director request needs confirmation. Resume it to avoid creating duplicate work.");
+    }
+    setResumeLoaded(true);
+  }, []);
 
   function planFromForm(): DirectorPlanInput {
     return {
@@ -97,13 +123,28 @@ export function TextToVideoForm() {
             projectInput,
             planInput,
           })));
+      if (!existing) {
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput,
+          planInput,
+          idempotencyKey,
+        });
+      }
       const result = await submitDirectorPlan({
         projectId: existing?.projectId,
         idempotencyKey,
         projectInput,
         planInput,
-        createProject: (input, key) =>
-          createProject({ ...input, idempotencyKey: key }),
+        createProject: async (input, key) => {
+          const project = await createProject({ ...input, idempotencyKey: key });
+          saveDirectorResume(RESUME_SCOPE, {
+            projectInput,
+            planInput,
+            idempotencyKey,
+            projectId: project.id,
+          });
+          return project;
+        },
         startPlan: (projectId, input) =>
           startPlanJob(projectId, input as PlanInput),
       });
@@ -116,6 +157,7 @@ export function TextToVideoForm() {
           );
         setPending(null);
         setUnconfirmed(null);
+        clearDirectorResume(RESUME_SCOPE);
         router.push(`/projects/${result.projectId}`);
       } else if (result.kind === "retry") {
         if (!existing)
@@ -127,10 +169,21 @@ export function TextToVideoForm() {
           projectId: result.projectId,
           planInput: result.planInput,
         });
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput,
+          planInput: result.planInput,
+          idempotencyKey,
+          projectId: result.projectId,
+        });
         setUnconfirmed(null);
         setSubmitError(result.message);
       } else {
         setUnconfirmed(result);
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput: result.projectInput,
+          planInput: result.planInput,
+          idempotencyKey: result.idempotencyKey,
+        });
         setSubmitError(result.message);
       }
     } finally {
@@ -139,7 +192,7 @@ export function TextToVideoForm() {
     }
   }
 
-  const fieldsDisabled = submitting || pending !== null || unconfirmed !== null;
+  const fieldsDisabled = !resumeLoaded || submitting || pending !== null || unconfirmed !== null;
 
   return (
     <form

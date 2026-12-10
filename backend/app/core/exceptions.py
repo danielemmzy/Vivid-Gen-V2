@@ -105,6 +105,12 @@ class GenerationsDisabledError(VividGenError):
     code = "GENERATIONS_DISABLED"
 
 
+class ProductionQuoteApprovalRequiredError(VividGenError):
+    """A billable Director action has no persisted, user-approved quote."""
+    http_status = 503
+    code = "PRODUCTION_QUOTE_APPROVAL_REQUIRED"
+
+
 class ProjectNotFoundError(VividGenError):
     http_status = 404
     code = "PROJECT_NOT_FOUND"

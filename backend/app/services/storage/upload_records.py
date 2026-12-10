@@ -1,7 +1,8 @@
 """Ownership and validation checks for user supplied direct-upload keys."""
 from datetime import UTC, datetime
+from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -9,20 +10,42 @@ from app.core.exceptions import InvalidGenerationParamsError
 from app.models.temporary_upload import TemporaryUpload
 
 
+def validated_upload_key(
+    *, input_prefix: str, user_id: str, purpose: str, upload_id: str,
+    sha256: str, extension: str,
+) -> str:
+    suffix = (extension if extension.startswith(".") else Path(extension).suffix).lower()[:10] or ".upload"
+    return (
+        f"{input_prefix.rstrip('/')}/{user_id}/verified/{purpose}/"
+        f"{upload_id}-{sha256}{suffix}"
+    )
+
+
 async def require_validated_direct_uploads(
     session: AsyncSession, *, user_id: str, keys: list[str | None],
     attach: bool = False, project_id: str | None = None,
 ) -> None:
-    direct_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/direct/"
-    for key in dict.fromkeys(candidate for candidate in keys if candidate and candidate.startswith(direct_prefix)):
+    input_root = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}"
+    direct_prefix = f"{input_root}/direct/"
+    verified_prefix = f"{input_root}/verified/"
+    for key in dict.fromkeys(
+        candidate for candidate in keys
+        if candidate and (candidate.startswith(direct_prefix) or candidate.startswith(verified_prefix))
+    ):
         record = (await session.execute(
             select(TemporaryUpload).where(
-                TemporaryUpload.object_key == key,
+                or_(TemporaryUpload.object_key == key, TemporaryUpload.source_object_key == key),
                 TemporaryUpload.user_id == user_id,
             ).with_for_update()
         )).scalar_one_or_none()
+        if record and record.source_object_key == key and record.object_key != key:
+            raise InvalidGenerationParamsError(
+                "Use the verified upload key returned after validation.",
+                details={"upload_status": record.status, "validated_key": record.object_key},
+            )
         if (
             not record
+            or not key.startswith(verified_prefix)
             or record.status not in {"validated", "attached"}
             or (record.status == "validated" and record.expires_at <= datetime.now(UTC))
         ):

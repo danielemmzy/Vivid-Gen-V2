@@ -12,10 +12,12 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.exceptions import InvalidGenerationParamsError
+from app.core.config import settings
 from app.models.temporary_upload import TemporaryUpload
 from app.routers.uploads import CompleteUploadRequest, PresignRequest, complete_upload, presign
 from app.jobs.cleanup import purge_expired_temporary_uploads
 from app.services.storage.upload_records import require_validated_direct_uploads
+from app.services.storage.upload_records import validated_upload_key
 from .conftest import new_id
 
 pytestmark = pytest.mark.integration
@@ -30,7 +32,7 @@ async def _new_user(engine, as_system) -> str:
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, "emailVerified", credits) VALUES (:id, :name, :email, true, 100)'),
+            text('INSERT INTO auth."user" (id, name, email, "emailVerified", "updatedAt", credits) VALUES (:id, :name, :email, true, now(), 100)'),
             {"id": user_id, "name": "Upload Test", "email": f"{user_id}@example.invalid"},
         )
         await session.commit()
@@ -67,7 +69,14 @@ async def test_upload_is_recorded_before_presign_and_completes_only_after_size_a
         assert reserved.object_key == observed[0]
 
     monkeypatch.setattr("app.routers.uploads.object_size", lambda _key: 123)
-    monkeypatch.setattr("app.routers.uploads.download_to_path", lambda _key, _path: None)
+    test_bytes = b"test image bytes for immutable upload identity"
+
+    def fake_download(_key: str, path: str) -> None:
+        from pathlib import Path
+        Path(path).write_bytes(test_bytes)
+
+    monkeypatch.setattr("app.routers.uploads.download_to_path", fake_download)
+    monkeypatch.setattr("app.routers.uploads.upload_from_path", lambda *_args: None)
     monkeypatch.setattr("app.routers.uploads.validate_uploaded_file", lambda _path, _type: True)
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -118,7 +127,13 @@ async def test_size_mismatch_marks_upload_invalid_and_never_validates_it(
 @pytest.mark.asyncio
 async def test_generation_input_rejects_direct_upload_until_validation(db_engine, as_system, as_user):
     user_id = await _new_user(db_engine, as_system)
-    key = f"uploads/{user_id}/direct/image-to-video/{new_id('object')}.png"
+    source_key = f"uploads/{user_id}/direct/image-to-video/{new_id('object')}.png"
+    upload_id = new_id("upload")
+    digest = "a" * 64
+    key = validated_upload_key(
+        input_prefix=settings.s3_input_prefix, user_id=user_id, purpose="image-to-video",
+        upload_id=upload_id, sha256=digest, extension=".png",
+    )
 
     async with _factory(db_engine)() as session:
         await as_user(session, user_id)
@@ -128,14 +143,16 @@ async def test_generation_input_rejects_direct_upload_until_validation(db_engine
     async with _factory(db_engine)() as session:
         await as_system(session)
         session.add(TemporaryUpload(
-            id=new_id("upload"),
+            id=upload_id,
             user_id=user_id,
             object_key=key,
+            source_object_key=source_key,
             purpose="image-to-video",
             declared_size_bytes=100,
             actual_size_bytes=100,
             declared_content_type="image/png",
             verified_content_type="image/png",
+            validated_sha256=digest,
             status="validated",
             expires_at=datetime.now(UTC) + timedelta(hours=24),
             validated_at=datetime.now(UTC),

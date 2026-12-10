@@ -167,6 +167,13 @@ def _install(
         return statuses[provider_request_id]
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
+    async def fake_review_queue(_generation_id: str) -> bool:
+        # These decision-table tests cover whether an old unsubmitted
+        # cancellation may settle. Persistent review queue writes require the
+        # isolated PostgreSQL integration suite.
+        return False
+
+    monkeypatch.setattr(tasks, "_queue_unresolved_cancellation_review", fake_review_queue)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
     monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
     monkeypatch.setattr(tasks, "GenerationService", FakeGenerationService, raising=False)
@@ -412,6 +419,52 @@ async def test_cutoff_comes_from_the_configured_stuck_minutes(monkeypatch):
     assert harness.cutoffs == [FIXED_NOW - timedelta(minutes=45)]
 
 
+async def test_pending_fal_callback_recovery_replays_unmatched_event(monkeypatch):
+    from app.scheduler import tasks as task_module
+
+    event = SimpleNamespace(
+        provider="fal", provider_event_id="fal-request-early", processed=False,
+        processing_error="awaiting_generation_correlation",
+        payload={"request_id": "fal-request-early", "status": "COMPLETED"},
+    )
+
+    class Result:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return [event]
+
+    class Session:
+        commits = 0
+
+        async def execute(self, _statement):
+            return Result()
+
+        async def commit(self):
+            self.commits += 1
+
+    @asynccontextmanager
+    async def system_session():
+        yield Session()
+
+    monkeypatch.setattr(task_module, "system_session", system_session)
+    replayed = []
+
+    async def handle(_session, payload):
+        replayed.append(payload)
+        event.processed = True
+        return {"ok": True, "queued": True}
+
+    monkeypatch.setattr(task_module, "handle_fal_webhook", handle)
+
+    recovered = await task_module.replay_pending_fal_callbacks()
+
+    assert recovered == 1
+    assert replayed == [event.payload]
+    assert event.processed is True
+
+
 async def test_expired_unsubmitted_cancellation_is_settled_by_reconciliation(monkeypatch):
     requested_at = FIXED_NOW - timedelta(minutes=61)
     row = _row(
@@ -511,6 +564,9 @@ async def test_shutdown_before_the_loop_starts_runs_no_sweep(monkeypatch):
         calls.append(1)
 
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+    async def no_pending_callbacks() -> int:
+        return 0
+    monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", no_pending_callbacks)
     stop_event = asyncio.Event()
     stop_event.set()
 
@@ -527,6 +583,16 @@ async def test_shutdown_during_a_sweep_does_not_start_another(monkeypatch):
         stop_event.set()  # shutdown arrives while this sweep is in flight
 
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+
+    async def no_pending_callbacks() -> int:
+        return 0
+
+    monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", no_pending_callbacks)
+
+    async def no_settlements() -> int:
+        return 0
+
+    monkeypatch.setattr(scheduler_module, "process_due_production_settlements", no_settlements)
     stop_event = asyncio.Event()
 
     await asyncio.wait_for(scheduler_module.run_scheduler_loop(stop_event), timeout=2)

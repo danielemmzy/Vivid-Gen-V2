@@ -142,11 +142,11 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
                   24 * 60 * 60 * 1000
                 ? "Your cancellation is still under review after one day. Credits remain on hold while Vivid confirms the provider outcome."
                 : "Cancellation is taking longer than expected. Vivid is reviewing the provider outcome; your credits remain on hold."
-              : generation.provider_cancel_status === "rejected"
+              : generation.cancellation_resolution === "rejected"
                 ? "The provider could not cancel this job. It may still finish; credits remain on hold until the final outcome is known."
-                : generation.provider_cancel_status === "unsupported"
+              : generation.cancellation_resolution === "unsupported"
                   ? "This provider does not support cancellation for this job. It may still finish; credits remain on hold until the final outcome is known."
-                  : generation.provider_cancel_status === "accepted"
+              : generation.cancellation_resolution === "accepted"
                     ? "The provider received the cancellation request. We are waiting for its final confirmation; credits remain on hold."
                     : "Cancellation was requested. Your credits remain on hold until the provider confirms the outcome."}
           </div>

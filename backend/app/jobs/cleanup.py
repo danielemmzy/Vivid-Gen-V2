@@ -38,25 +38,38 @@ async def process_due_production_settlements(*, limit: int = 50) -> int:
     processed = 0
     async with system_session() as session:
         now = (await session.execute(select(func.now()))).scalar_one()
-        cases = (await session.execute(
-            select(ProductionSettlementCase)
+        eligible = or_(
+            (ProductionSettlementCase.status == "awaiting_user_choice") &
+            (ProductionSettlementCase.response_deadline <= now),
+            (ProductionSettlementCase.status == "refund_processing") &
+            (
+                ProductionSettlementCase.next_refund_retry_at.is_(None)
+                | (ProductionSettlementCase.next_refund_retry_at <= now)
+            ),
+            (ProductionSettlementCase.status == "awaiting_user_choice") &
+            (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=3)),
+        )
+        case_ids = (await session.execute(
+            select(ProductionSettlementCase.id)
             .where(
-                or_(
-                    (ProductionSettlementCase.status == "awaiting_user_choice") &
-                    (ProductionSettlementCase.response_deadline <= now),
-                    (ProductionSettlementCase.status == "refund_processing") &
-                    (ProductionSettlementCase.next_refund_retry_at.is_not(None)) &
-                    (ProductionSettlementCase.next_refund_retry_at <= now),
-                    (ProductionSettlementCase.status == "awaiting_user_choice") &
-                    (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=3)),
-                )
+                eligible
             )
             .order_by(ProductionSettlementCase.response_deadline.asc())
             .limit(limit)
-            .with_for_update(skip_locked=True)
         )).scalars().all()
 
-        for case in cases:
+        for case_id in case_ids:
+            # Commits below release row locks and may expire ORM objects.
+            # Re-select each candidate under its own lock before acting, so a
+            # prior settlement cannot leave stale objects or unlocked rows in
+            # the remainder of this batch.
+            case = (await session.execute(
+                select(ProductionSettlementCase)
+                .where(ProductionSettlementCase.id == case_id, eligible)
+                .with_for_update(skip_locked=True)
+            )).scalar_one_or_none()
+            if case is None:
+                continue
             await _set_session_scope(session, user_id=None, system=True)
             if case.status == "awaiting_user_choice" and case.response_deadline > now:
                 existing_reminders = set((await session.execute(
@@ -86,7 +99,7 @@ async def process_due_production_settlements(*, limit: int = 50) -> int:
                 case.user_decision_at = now
                 case.refund_started_at = now
                 case.refund_attempts = 1
-                case.next_refund_retry_at = None
+                case.next_refund_retry_at = now
                 _add_event(
                     session, case, actor_id="system", actor_role="system",
                     action="offer_expired_refund_started",
@@ -109,7 +122,6 @@ async def process_due_production_settlements(*, limit: int = 50) -> int:
                 # The first attempt happened synchronously when the user chose
                 # refund. This is the next scheduled attempt (2, then 3, then 4).
                 case.refund_attempts += 1
-                case.next_refund_retry_at = None
                 _add_event(
                     session, case, actor_id="system", actor_role="system",
                     action="refund_retry_started", details={"attempt": case.refund_attempts},
@@ -196,8 +208,8 @@ def _json_contains(value, needle: str) -> bool:
     return False
 
 
-async def _temporary_upload_is_referenced(session, upload: TemporaryUpload) -> bool:
-    key = upload.object_key
+async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, key: str | None = None) -> bool:
+    key = key or upload.object_key
     reference_queries = (
         select(Asset.id).where(Asset.s3_key == key),
         select(Generation.id).where(or_(
@@ -240,6 +252,36 @@ async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
     deleted = 0
     allowed_statuses = ("reserved", "validated", "invalid", "failed", "expired")
     async with system_session() as session:
+        # A validated upload's user-writable presigned source is never used
+        # downstream. Remove that mutable staging object after expiry, even if
+        # the immutable verified object has since been attached to a project.
+        pinned_sources = (await session.execute(
+            select(TemporaryUpload)
+            .where(
+                TemporaryUpload.source_object_key.is_not(None),
+                TemporaryUpload.expires_at <= cutoff,
+            )
+            .order_by(TemporaryUpload.expires_at.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )).scalars().all()
+        for row in pinned_sources:
+            source_key = row.source_object_key
+            if not source_key or await _temporary_upload_is_referenced(session, row, key=source_key):
+                continue
+            try:
+                exists = await asyncio.to_thread(object_exists, source_key)
+                if exists:
+                    await asyncio.to_thread(delete_object, source_key)
+                    exists = await asyncio.to_thread(object_exists, source_key)
+                if exists:
+                    continue
+            except Exception as exc:  # noqa: BLE001 - keep source reference for retry
+                logger.warning("temporary_upload_source_cleanup_deferred", upload_id=row.id, error=type(exc).__name__)
+                continue
+            row.source_object_key = None
+            deleted += 1
+
         rows = (await session.execute(
             select(TemporaryUpload)
             .where(

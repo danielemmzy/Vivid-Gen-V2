@@ -29,9 +29,11 @@ const PAGE_SIZE = 50;
 export function GenerationsLibrary({
   generations,
   initialHasMore = false,
+  isVerified = true,
 }: {
   generations: GenerationResult[];
   initialHasMore?: boolean;
+  isVerified?: boolean;
 }) {
   const [items, setItems] = useState(generations);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -47,6 +49,14 @@ export function GenerationsLibrary({
     status: StatusFilter;
   }>({ status: "all" });
   const actionLock = useRef(false);
+
+  if (!isVerified) {
+    return (
+      <p role="status" className="text-muted-foreground rounded-xl border p-5 text-sm">
+        Verify your email to see your generations. Your saved work will appear here afterward.
+      </p>
+    );
+  }
 
   const knownTypes = [...GENERATION_TYPES, "movie_shot", "text_to_speech"];
   const types = Array.from(

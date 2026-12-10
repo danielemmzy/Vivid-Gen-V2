@@ -14,6 +14,8 @@ class TemporaryUpload(Base, TimestampMixin):
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(191), nullable=False, index=True)
     object_key: Mapped[str] = mapped_column(String(1024), nullable=False, unique=True)
+    source_object_key: Mapped[str | None] = mapped_column(String(1024), unique=True)
+    validated_sha256: Mapped[str | None] = mapped_column(String(64))
     purpose: Mapped[str] = mapped_column(String(191), nullable=False)
     declared_size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     actual_size_bytes: Mapped[int | None] = mapped_column(Integer)

@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { isolatedPostgresContainer } from "./test-db-container";
 
 import { expect, test } from "@playwright/test";
 
@@ -13,12 +14,12 @@ import { expect, test } from "@playwright/test";
  *
  * Gated so `npm run test:e2e` never assumes a seeded project:
  *   E2E_EDITOR_PROJECT_ID=... E2E_EDITOR_EMAIL=... E2E_EDITOR_PASSWORD=...
- *   PLAYWRIGHT_E2E=1 PLAYWRIGHT_BASE_URL=http://localhost:3001 npm run test:e2e
+ *   PLAYWRIGHT_BASE_URL=http://127.0.0.1:13001 npm run test:e2e
  */
 const projectId = process.env.E2E_EDITOR_PROJECT_ID;
 const email = process.env.E2E_EDITOR_EMAIL;
 const password = process.env.E2E_EDITOR_PASSWORD;
-const dbContainer = process.env.E2E_EDITOR_DB_CONTAINER ?? "backend-postgres-1";
+const dbContainer = isolatedPostgresContainer();
 const enabled = Boolean(projectId && email && password);
 
 test.skip(
@@ -126,7 +127,7 @@ async function signIn(
 }
 
 test.beforeEach(async ({ context, baseURL }) => {
-  await signIn(context.request, baseURL ?? "http://localhost:3001");
+  await signIn(context.request, baseURL ?? "http://127.0.0.1:13001");
 });
 
 test("overview is default and Edit opens the generated video", async ({ page }) => {
@@ -669,7 +670,7 @@ test("brand kit music is referenced by kit, validated by the server, and removab
     .toBe(true);
 });
 
-test("regeneration shows its credit estimate before anything is charged", async ({ page }) => {
+test("paid regeneration remains unavailable until an approved quote contract exists", async ({ page }) => {
   await page.goto(`/projects/${projectId}?view=edit`);
   await expect(page.getByTestId("editor-workspace")).toBeVisible();
   await page.locator('[data-testid^="timeline-clip-"]').first().click();
@@ -681,22 +682,8 @@ test("regeneration shows its credit estimate before anything is charged", async 
     `select credits::text from auth.user where id = (select user_id from core.project where id = '${projectId}')`,
   );
 
-  await page.getByRole("button", { name: "Regenerate", exact: true }).click();
-
-  // The estimate is read-only: it names the price, the balance, and the model
-  // before the user can commit to a billable action.
-  const estimate = page.getByTestId("shot-estimate");
-  await expect(estimate).toBeVisible({ timeout: 20_000 });
-  await expect(estimate).toContainText("Regenerating this shot uses");
-  await expect(estimate).toContainText("Your balance is 100 credits");
-  await expect(estimate).toContainText("wan-2.2-ti2v-5b-i2v");
-  await expect(
-    estimate.getByRole("button", { name: "Regenerate and use new version" }),
-  ).toBeEnabled();
-
-  // Cancelling is the honest "no thanks" path; it must leave no trace.
-  await estimate.getByRole("button", { name: "Cancel" }).click();
-  await expect(estimate).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Regenerate", exact: true })).toHaveCount(0);
+  await expect(page.getByText(/New clip attempts are paused until Vivid can issue and lock a confirmed credit quote/)).toBeVisible();
 
   expect(
     Number(scalar(`select count(*) from core.generation where project_id = '${projectId}'`)),
@@ -714,7 +701,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
   browser,
   baseURL,
 }) => {
-  const origin = baseURL ?? "http://localhost:3001";
+  const origin = baseURL ?? "http://127.0.0.1:13001";
   // Reuse the session `beforeEach` already created rather than signing in
   // again: a second sign-in inside the same rate-limit window would fail this
   // test for a reason that has nothing to do with editing.

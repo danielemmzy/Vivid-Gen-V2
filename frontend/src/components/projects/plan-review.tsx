@@ -166,7 +166,7 @@ export function PlanReview({
       const model = models.find((candidate) => {
         if (candidate.type !== capability || !candidate.supports_movie_shots)
           return false;
-        if (plan.video_engine === "wan") return candidate.provider === "modal";
+        if (plan.video_engine === "wan") return candidate.execution_family === "modal";
         if (plan.video_engine === "kling")
           return candidate.id.startsWith("kling-2.5-turbo-pro");
         return true;

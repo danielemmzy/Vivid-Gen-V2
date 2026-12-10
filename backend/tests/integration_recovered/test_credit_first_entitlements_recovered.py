@@ -53,7 +53,7 @@ async def _new_user(session, as_system, *, credits: int = 1000, plan_key: str | 
     user_id = new_id("user")
     await as_system(session)
     await session.execute(
-        text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, :credits)'),
+        text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
         {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
     )
     if plan_key:
@@ -170,7 +170,7 @@ async def test_create_reserves_credits_and_queues_the_job(db_session, as_system,
 
 
 @pytest.mark.asyncio
-async def test_queue_failure_refunds_the_reservation(db_session, as_system, monkeypatch):
+async def test_queue_acknowledgement_loss_keeps_reservation_for_reconciliation(db_session, as_system, monkeypatch):
     monkeypatch.setattr(settings, "generation_provider", "fake")
     user_id = await _new_user(db_session, as_system, credits=500)
 
@@ -187,13 +187,18 @@ async def test_queue_failure_refunds_the_reservation(db_session, as_system, monk
 
     generation_id = failed.value.details["generation_id"]
     await db_session.rollback()
-    assert await CreditService(db_session).balance(user_id) == 500
     row = await db_session.get(Generation, generation_id)
-    assert row.status == "refunded"
+    assert await CreditService(db_session).balance(user_id) == 500 - row.credits_reserved
+    assert row.status == "queued"
+    assert row.metadata_json["queue_handoff"]["status"] == "uncertain"
+    assert int((await db_session.execute(
+        text("SELECT count(*) FROM core.credit_transaction WHERE generation_id = :gid AND type = :type"),
+        {"gid": generation_id, "type": CreditTransactionType.GENERATION_RESERVATION},
+    )).scalar_one()) == 1
     assert int((await db_session.execute(
         text("SELECT count(*) FROM core.credit_transaction WHERE generation_id = :gid AND type = :type"),
         {"gid": generation_id, "type": CreditTransactionType.GENERATION_REFUND},
-    )).scalar_one()) == 1
+    )).scalar_one()) == 0
 
 
 @pytest.mark.asyncio
@@ -223,7 +228,7 @@ async def test_duplicate_provider_error_refunds_exactly_once(db_engine, as_syste
     async with factory() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, 60)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), 60)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local"},
         )
         await session.execute(text(
@@ -256,7 +261,7 @@ async def test_credit_purchase_is_granted_once_per_external_reference(db_engine,
     async with factory() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, credits) VALUES (:id, :name, :email, 0)'),
+            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), 0)'),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local"},
         )
         await session.commit()

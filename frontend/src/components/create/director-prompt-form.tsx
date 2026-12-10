@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createProject } from "~/actions/projects";
@@ -18,6 +18,13 @@ import {
   type DirectorPlanInput,
   type DirectorProjectInput,
 } from "~/lib/director-submission";
+import {
+  clearDirectorResume,
+  readDirectorResume,
+  saveDirectorResume,
+} from "~/lib/director-resume";
+
+const RESUME_SCOPE = "director-prompt";
 
 const PLATFORMS = [
   ["none", "No specific platform"],
@@ -83,11 +90,30 @@ export function DirectorPromptForm({
     planInput: DirectorPlanInput;
     idempotencyKey: string;
   } | null>(null);
+  const [resumeLoaded, setResumeLoaded] = useState(false);
   const submitLock = useRef(false);
   const selected = useMemo(
     () => models.find((model) => model.id === modelId),
     [models, modelId],
   );
+
+  useEffect(() => {
+    const saved = readDirectorResume(RESUME_SCOPE);
+    if (saved) {
+      setPrompt(saved.planInput.prompt);
+      if (saved.projectId) {
+        setPending({ projectId: saved.projectId, planInput: saved.planInput });
+      } else {
+        setPendingCreate({
+          projectInput: saved.projectInput,
+          planInput: saved.planInput,
+          idempotencyKey: saved.idempotencyKey,
+        });
+      }
+      setSubmitError("A previous Director request needs confirmation. Resume it to avoid creating duplicate work.");
+    }
+    setResumeLoaded(true);
+  }, []);
 
   function planInputFromForm(): DirectorPlanInput {
     return {
@@ -142,13 +168,28 @@ export function DirectorPromptForm({
             projectInput,
             planInput,
           })));
+      if (!existing) {
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput,
+          planInput,
+          idempotencyKey,
+        });
+      }
       const result = await submitDirectorPlan({
         projectId: existing?.projectId,
         idempotencyKey,
         projectInput,
         planInput,
-        createProject: (input, key) =>
-          createProject({ ...input, idempotencyKey: key }),
+        createProject: async (input, key) => {
+          const project = await createProject({ ...input, idempotencyKey: key });
+          saveDirectorResume(RESUME_SCOPE, {
+            projectInput,
+            planInput,
+            idempotencyKey,
+            projectId: project.id,
+          });
+          return project;
+        },
         startPlan: (projectId, input) =>
           startPlanJob(projectId, input as PlanInput),
       });
@@ -158,6 +199,7 @@ export function DirectorPromptForm({
           completeIdempotentAction("projects:create:director", idempotencyKey);
         setPending(null);
         setPendingCreate(null);
+        clearDirectorResume(RESUME_SCOPE);
         router.push(`/projects/${result.projectId}`);
       } else if (result.kind === "retry") {
         if (!existing)
@@ -166,10 +208,21 @@ export function DirectorPromptForm({
           projectId: result.projectId,
           planInput: result.planInput,
         });
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput,
+          planInput: result.planInput,
+          idempotencyKey,
+          projectId: result.projectId,
+        });
         setPendingCreate(null);
         setSubmitError(result.message);
       } else {
         setPendingCreate(result);
+        saveDirectorResume(RESUME_SCOPE, {
+          projectInput: result.projectInput,
+          planInput: result.planInput,
+          idempotencyKey: result.idempotencyKey,
+        });
         setSubmitError(result.message);
       }
     } finally {
@@ -179,7 +232,7 @@ export function DirectorPromptForm({
   }
 
   const fieldsDisabled =
-    submitting || pending !== null || pendingCreate !== null;
+    !resumeLoaded || submitting || pending !== null || pendingCreate !== null;
 
   return (
     <form

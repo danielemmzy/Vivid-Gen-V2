@@ -27,7 +27,8 @@ class PodcastRequest(BaseModel):
 
 
 def validate_owned_source_key(key: str, *, user_id: str, input_prefix: str) -> bool:
-    expected = f"{input_prefix.rstrip('/')}/{user_id}/direct/podcastSource/"
+    root = f"{input_prefix.rstrip('/')}/{user_id}"
+    expected = (f"{root}/direct/podcastSource/", f"{root}/verified/podcastSource/")
     if not key.startswith(expected) or ".." in key.split("/"):
         raise InvalidGenerationParamsError(
             "Podcast audio must be a verified upload owned by this account.",

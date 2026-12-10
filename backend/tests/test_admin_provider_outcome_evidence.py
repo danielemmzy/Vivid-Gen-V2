@@ -1,0 +1,30 @@
+import pytest
+
+from app.services.admin.provider_outcome_evidence import has_verified_provider_outcome
+
+
+@pytest.mark.parametrize("evidence,request_id,model_id,expected", [
+    (None, "provider-1", "model-1", False),
+    ({"note": "provider confirmed"}, "provider-1", "model-1", False),
+    ({"verified_provider_observation": {
+        "verification": "provider_adapter_authenticated",
+        "provider_request_id": "other-request", "model_id": "model-1", "outcome": "accepted",
+    }}, "provider-1", "model-1", False),
+    ({"verified_provider_observation": {
+        "verification": "provider_adapter_authenticated",
+        "provider_request_id": "provider-1", "model_id": "other-model", "outcome": "accepted",
+    }}, "provider-1", "model-1", False),
+    ({"verified_provider_observation": {
+        "verification": "provider_adapter_authenticated",
+        "provider_request_id": "provider-1", "model_id": "model-1", "outcome": "accepted",
+    }}, "provider-1", "model-1", True),
+])
+def test_provider_outcome_requires_adapter_verified_request_and_model(
+    evidence, request_id, model_id, expected,
+):
+    assert has_verified_provider_outcome(
+        evidence,
+        decision="provider_accepted",
+        provider_request_id=request_id,
+        model_id=model_id,
+    ) is expected
