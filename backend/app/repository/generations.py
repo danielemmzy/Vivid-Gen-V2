@@ -10,6 +10,8 @@ from sqlalchemy.orm import load_only
 
 from app.models.generation import Generation
 
+_stuck_scan_cursor: tuple[datetime, str] | None = None
+
 
 class GenerationRepository:
     def __init__(self, session: AsyncSession):
@@ -140,18 +142,46 @@ class GenerationRepository:
 
         Bounded so a post-incident backlog is worked off over successive
         sweeps instead of loading thousands of rows (and making one provider
-        call each) in a single pass.
+        call each) in a single pass. The cursor is process-local; persist it
+        if recovery fairness must survive scheduler restarts.
         """
+        global _stuck_scan_cursor
+
         stmt = (
             select(Generation)
             .where(
                 Generation.status.in_(("queued", "processing", "postprocessing", "cancellation_requested")),
                 Generation.created_at < cutoff,
             )
-            .order_by(Generation.created_at)
+            .order_by(Generation.created_at, Generation.id)
             .limit(200)
         )
-        return list((await self.session.execute(stmt)).scalars().all())
+        if _stuck_scan_cursor is not None:
+            created_at, generation_id = _stuck_scan_cursor
+            stmt = stmt.where(
+                or_(
+                    Generation.created_at > created_at,
+                    and_(Generation.created_at == created_at, Generation.id > generation_id),
+                )
+            )
+        rows = list((await self.session.execute(stmt)).scalars().all())
+        if not rows and _stuck_scan_cursor is not None:
+            # Wrap once the scan reaches the end so a short final page does
+            # not leave the scheduler idle while older rows remain stuck.
+            _stuck_scan_cursor = None
+            rows = list((await self.session.execute(
+                select(Generation)
+                .where(
+                    Generation.status.in_(("queued", "processing", "postprocessing", "cancellation_requested")),
+                    Generation.created_at < cutoff,
+                )
+                .order_by(Generation.created_at, Generation.id)
+                .limit(200)
+            )).scalars().all())
+        if rows:
+            last = rows[-1]
+            _stuck_scan_cursor = (last.created_at, last.id)
+        return rows
 
     async def count_active_for_user(self, user_id: str) -> int:
         # COUNT instead of hydrating every active Generation row (a wide table
