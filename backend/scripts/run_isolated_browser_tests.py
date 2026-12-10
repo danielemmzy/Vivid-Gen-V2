@@ -7,8 +7,6 @@ import json
 import os
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -25,12 +23,16 @@ def main() -> int:
     if not instance or os.environ.get("VIVIDGEN_EXPECTED_TEST_INSTANCE_ID") != instance:
         return fail("Browser tests refused: isolated instance identity is missing or mismatched")
 
+    token = hashlib.sha256(f"vividgen-p0-test-browser-preflight:{instance}".encode()).hexdigest()
+    runner_env = os.environ.copy()
+    runner_env["VIVIDGEN_TEST_PREFLIGHT_TOKEN"] = token
+
     verifier = BACKEND_ROOT / "scripts" / "verify_isolated_test_runtime.py"
     try:
         subprocess.run(
             [sys.executable, str(verifier)],
             cwd=BACKEND_ROOT,
-            env=os.environ.copy(),
+            env=runner_env,
             check=True,
             capture_output=True,
             text=True,
@@ -39,22 +41,35 @@ def main() -> int:
     except Exception:
         return fail("Browser tests refused: Docker project isolation preflight failed")
 
-    # The API probe performs read-only live PostgreSQL and Redis identity checks.
-    request = urllib.request.Request(
-        "http://127.0.0.1:58001/__test/isolation",
-        headers={"Accept": "application/json", "Cache-Control": "no-store"},
-    )
+    # The API probe is read-only and runs inside the verified API container so
+    # it can reach PostgreSQL/Redis despite Windows loopback routing limits.
     try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            identity = json.loads(response.read())
-        if identity != {"isolated": True, "instance_id": instance}:
+        service = subprocess.run(
+            ["docker", "compose", "-p", "vividgen-p0-test", "-f", str(COMPOSE_FILE),
+             "ps", "-q", "test-api"],
+            cwd=BACKEND_ROOT,
+            env=runner_env,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        ).stdout.strip()
+        if not service:
+            return fail("Browser tests refused: isolated API service identity is unavailable")
+        probe = subprocess.run(
+            ["docker", "exec", service, "curl", "-fsS", "http://127.0.0.1:8000/__test/isolation"],
+            cwd=BACKEND_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=12,
+        )
+        identity_result = json.loads(probe.stdout)
+        if identity_result != {"isolated": True, "instance_id": instance}:
             return fail("Browser tests refused: live database/Redis identity did not match")
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except Exception:
         return fail("Browser tests refused: live database/Redis identity could not be verified")
 
-    token = hashlib.sha256(f"vividgen-p0-test-browser-preflight:{instance}".encode()).hexdigest()
-    runner_env = os.environ.copy()
-    runner_env["VIVIDGEN_TEST_PREFLIGHT_TOKEN"] = token
     command = [
         "docker", "compose", "-p", "vividgen-p0-test", "-f", str(COMPOSE_FILE),
         "--profile", "browser-tests", "run", "--rm",
