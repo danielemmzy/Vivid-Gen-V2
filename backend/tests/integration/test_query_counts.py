@@ -12,6 +12,7 @@ when PostgreSQL is unavailable and never leaves rows behind.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -227,9 +228,9 @@ async def test_generation_list_query_count_does_not_grow_with_row_count(
 
     service = GenerationService(db_session)
     with capture_queries(db_session) as small_log:
-        small_rows, small_more = await service.list_for_user(small_user, limit=50)
+        small_rows, small_more, _ = await service.list_for_user(small_user, limit=50)
     with capture_queries(db_session) as large_log:
-        large_rows, large_more = await service.list_for_user(large_user, limit=50)
+        large_rows, large_more, _ = await service.list_for_user(large_user, limit=50)
 
     assert (len(small_rows), small_more) == (5, False)
     assert (len(large_rows), large_more) == (25, False)
@@ -237,3 +238,45 @@ async def test_generation_list_query_count_does_not_grow_with_row_count(
         f"generation list queries grew with row count:\n"
         f"5 rows:\n{small_log.summary()}\n25 rows:\n{large_log.summary()}"
     )
+
+
+@pytest.mark.asyncio
+async def test_generation_keyset_pages_are_stable_across_insert_and_delete(
+    db_session, model_id, as_user,
+):
+    user_id = _user()
+    await as_user(db_session, user_id)
+    fixed_time = datetime(2026, 12, 1, tzinfo=UTC)
+    rows = [
+        Generation(
+            id=f"gen_page_{index}", user_id=user_id, type="text_to_image",
+            status="completed", model_id=model_id, estimated_provider_cost_usd=0,
+            created_at=fixed_time,
+        )
+        for index in range(1, 6)
+    ]
+    db_session.add_all(rows)
+    await db_session.flush()
+
+    service = GenerationService(db_session)
+    first_page, first_more, next_cursor = await service.list_for_user(user_id, limit=2)
+    assert [item.id for item in first_page] == ["gen_page_5", "gen_page_4"]
+    assert first_more is True
+    assert next_cursor is not None
+
+    # A newer insertion stays before this cursor and does not shift the next
+    # page. Deleting an older unseen row simply removes that live result.
+    db_session.add(Generation(
+        id="gen_page_6", user_id=user_id, type="text_to_image",
+        status="completed", model_id=model_id, estimated_provider_cost_usd=0,
+        created_at=fixed_time,
+    ))
+    await db_session.delete(rows[2])
+    await db_session.flush()
+
+    second_page, second_more, final_cursor = await service.list_for_user(
+        user_id, limit=2, cursor=next_cursor,
+    )
+    assert [item.id for item in second_page] == ["gen_page_2", "gen_page_1"]
+    assert second_more is False
+    assert final_cursor is None

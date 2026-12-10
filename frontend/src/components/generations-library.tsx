@@ -29,14 +29,17 @@ const PAGE_SIZE = 50;
 export function GenerationsLibrary({
   generations,
   initialHasMore = false,
+  initialNextCursor = null,
   isVerified = true,
 }: {
   generations: GenerationResult[];
   initialHasMore?: boolean;
+  initialNextCursor?: string | null;
   isVerified?: boolean;
 }) {
   const [items, setItems] = useState(generations);
   const [hasMore, setHasMore] = useState(initialHasMore);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -75,9 +78,10 @@ export function GenerationsLibrary({
       status: statusFilter,
     };
     try {
-      const page = await listGenerations(PAGE_SIZE, 0, nextFilters);
+      const page = await listGenerations(PAGE_SIZE, undefined, nextFilters);
       setItems(page.generations);
       setHasMore(page.has_more);
+      setNextCursor(page.next_cursor);
       setAppliedFilters(nextFilters);
     } catch (err) {
       setLoadError(
@@ -97,18 +101,16 @@ export function GenerationsLibrary({
     setLoadingMore(true);
     setLoadError(null);
     try {
-      // Offset-paged, newest first. A generation created between pages can
-      // shift the offset, so results are de-duplicated by id before appending.
-      const next = await listGenerations(
-        PAGE_SIZE,
-        items.length,
-        appliedFilters,
-      );
+      // Cursor pages keep their position when newer generations arrive. The
+      // library is a live view, so each page reevaluates current filters.
+      if (!nextCursor) return;
+      const next = await listGenerations(PAGE_SIZE, nextCursor, appliedFilters);
       setItems((current) => {
         const seen = new Set(current.map((g) => g.id));
         return [...current, ...next.generations.filter((g) => !seen.has(g.id))];
       });
       setHasMore(next.has_more);
+      setNextCursor(next.next_cursor);
     } catch (err) {
       setLoadError(
         err instanceof Error

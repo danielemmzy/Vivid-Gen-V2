@@ -2,7 +2,9 @@
 `sqlalchemy.select` directly for Generation rows — that's the boundary this
 layer exists to enforce, so swapping storage engines later only touches
 this file."""
-from sqlalchemy import func, or_, select
+from datetime import datetime
+
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -63,7 +65,8 @@ class GenerationRepository:
         user_id: str,
         *,
         limit: int = 50,
-        offset: int = 0,
+        offset: int | None = 0,
+        cursor_after: tuple[datetime, str] | None = None,
         query: str | None = None,
         generation_type: str | None = None,
         status: str = "all",
@@ -98,8 +101,17 @@ class GenerationRepository:
             # timestamp have a stable relative order across page reads.
             .order_by(Generation.created_at.desc(), Generation.id.desc())
             .limit(limit)
-            .offset(offset)
         )
+        if cursor_after is not None:
+            created_at, generation_id = cursor_after
+            stmt = stmt.where(
+                or_(
+                    Generation.created_at < created_at,
+                    and_(Generation.created_at == created_at, Generation.id < generation_id),
+                )
+            )
+        elif offset is not None:
+            stmt = stmt.offset(offset)
         if query and query.strip():
             escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             pattern = f"%{escaped}%"

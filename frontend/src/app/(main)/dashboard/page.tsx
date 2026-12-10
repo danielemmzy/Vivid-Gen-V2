@@ -17,7 +17,7 @@ export default async function Page() {
   const verified = session.user.emailVerified;
   const [{ generations }, balance, { transactions }, { projects }] =
     await Promise.all([
-      verified ? listGenerations(50, 0) : { generations: [] },
+      verified ? listGenerations(50) : { generations: [] },
       getCreditBalance(),
       getCreditTransactions(),
       verified ? listProjects() : { projects: [] },

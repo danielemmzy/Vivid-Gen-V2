@@ -285,7 +285,7 @@ export async function cancelGeneration(id: string) {
 
 export async function listGenerations(
   limit = 50,
-  offset = 0,
+  cursor?: string,
   filters: {
     query?: string;
     type?: string;
@@ -293,10 +293,8 @@ export async function listGenerations(
   } = {},
 ) {
   const uid = await userId();
-  const params = new URLSearchParams({
-    limit: String(limit),
-    offset: String(offset),
-  });
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) params.set("cursor", cursor);
   if (filters.query?.trim()) params.set("q", filters.query.trim());
   if (filters.type) params.set("type", filters.type);
   if (filters.status && filters.status !== "all")
@@ -305,8 +303,8 @@ export async function listGenerations(
     generations: GenerationResult[];
     limit: number;
     offset: number;
-    /** True when at least one older generation exists beyond this page. */
     has_more: boolean;
+    next_cursor: string | null;
   }>(uid, `/generations?${params.toString()}`, { method: "GET" });
 }
 

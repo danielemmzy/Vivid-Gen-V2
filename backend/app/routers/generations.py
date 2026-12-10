@@ -131,21 +131,33 @@ async def rename_generation(
 async def list_generations(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
+    cursor: str | None = Query(None, min_length=1, max_length=512),
     query: str | None = Query(None, alias="q", min_length=1, max_length=200),
     generation_type: str | None = Query(None, alias="type", min_length=1, max_length=128),
     status: Literal["all", "processing", "completed", "failed"] = Query("all"),
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
 ):
-    items, has_more = await GenerationService(session).list_for_user(
+    if cursor is not None and offset != 0:
+        from app.core.exceptions import InvalidGenerationParamsError
+
+        raise InvalidGenerationParamsError("Offset and cursor pagination cannot be combined")
+    items, has_more, next_cursor = await GenerationService(session).list_for_user(
         user_id,
         limit=limit,
-        offset=offset,
+        offset=None if cursor is not None else offset,
+        cursor=cursor,
         query=query,
         generation_type=generation_type,
         status=status,
     )
-    return GenerationListResponse(generations=items, limit=limit, offset=offset, has_more=has_more)
+    return GenerationListResponse(
+        generations=items,
+        limit=limit,
+        offset=offset,
+        has_more=has_more,
+        next_cursor=next_cursor,
+    )
 
 
 @router.post("/{generation_id}/cancel", response_model=GenerationResponse)

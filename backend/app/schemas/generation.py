@@ -193,7 +193,7 @@ class GenerationListResponse(BaseModel):
     generations: list[GenerationResponse]
     limit: int
     offset: int
-    # True when the user has at least one older generation beyond this page.
-    # The list is ordered newest-first, so the client appends by increasing
-    # `offset` rather than guessing from `len(generations) == limit`.
+    # Legacy offset field remains for existing clients. New clients should
+    # continue with next_cursor, which is stable across newer inserts/deletes.
     has_more: bool = False
+    next_cursor: str | None = None

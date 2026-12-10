@@ -223,23 +223,49 @@ class GenerationService:
         user_id: str,
         *,
         limit: int = 50,
-        offset: int = 0,
+        offset: int | None = 0,
+        cursor: str | None = None,
         query: str | None = None,
         generation_type: str | None = None,
         status: str = "all",
-    ) -> tuple[list[GenerationResponse], bool]:
+    ) -> tuple[list[GenerationResponse], bool, str | None]:
+        from app.services.generation.cursor import (
+            decode_generation_cursor,
+            encode_generation_cursor,
+        )
+
+        cursor_after = None
+        if cursor is not None:
+            cursor_after = decode_generation_cursor(
+                cursor,
+                query=query,
+                generation_type=generation_type,
+                status=status,
+            )
         # Fetch one extra row to distinguish a full page from the last page
-        # without a second COUNT query; the router needs the flag to page.
+        # without a second COUNT query.
         rows = await self.generations.list_for_user(
             user_id,
             limit=limit + 1,
-            offset=offset,
+            offset=None if cursor_after is not None else offset,
+            cursor_after=cursor_after,
             query=query,
             generation_type=generation_type,
             status=status,
         )
         has_more = len(rows) > limit
-        return [to_response(r) for r in rows[:limit]], has_more
+        page = rows[:limit]
+        next_cursor = None
+        if has_more and page:
+            last = page[-1]
+            next_cursor = encode_generation_cursor(
+                created_at=last.created_at,
+                generation_id=last.id,
+                query=query,
+                generation_type=generation_type,
+                status=status,
+            )
+        return [to_response(row) for row in page], has_more, next_cursor
 
     async def rename(self, generation_id: str, user_id: str, title: str) -> GenerationResponse:
         row = await self.generations.rename(generation_id, user_id, title)

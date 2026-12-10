@@ -6,6 +6,9 @@ flag and bound query parameters, without touching PostgreSQL.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -17,7 +20,8 @@ from app.services.generation.service import GenerationService
 class FakeGenerationService:
     rows: list = []
     has_more = False
-    calls: list[tuple[str, int, int, str | None, str | None, str]] = []
+    next_cursor: str | None = None
+    calls: list[tuple[str, int, int | None, str | None, str | None, str | None, str]] = []
 
     def __init__(self, _session) -> None:
         pass
@@ -27,13 +31,14 @@ class FakeGenerationService:
         user_id: str,
         *,
         limit: int = 50,
-        offset: int = 0,
+        offset: int | None = 0,
+        cursor: str | None = None,
         query: str | None = None,
         generation_type: str | None = None,
         status: str = "all",
     ):
-        FakeGenerationService.calls.append((user_id, limit, offset, query, generation_type, status))
-        return FakeGenerationService.rows, FakeGenerationService.has_more
+        FakeGenerationService.calls.append((user_id, limit, offset, cursor, query, generation_type, status))
+        return FakeGenerationService.rows, FakeGenerationService.has_more, FakeGenerationService.next_cursor
 
 
 @pytest.fixture()
@@ -53,6 +58,7 @@ def api(monkeypatch):
     monkeypatch.setattr("app.routers.generations.GenerationService", FakeGenerationService)
     FakeGenerationService.rows = []
     FakeGenerationService.has_more = False
+    FakeGenerationService.next_cursor = None
     FakeGenerationService.calls = []
     try:
         yield AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
@@ -72,7 +78,8 @@ async def test_default_page_is_bounded_and_reports_no_extra_page(api):
     assert body["limit"] == 50
     assert body["offset"] == 0
     assert body["has_more"] is False
-    assert FakeGenerationService.calls == [("user_list_test", 50, 0, None, None, "all")]
+    assert body["next_cursor"] is None
+    assert FakeGenerationService.calls == [("user_list_test", 50, 0, None, None, None, "all")]
 
 
 @pytest.mark.asyncio
@@ -86,7 +93,28 @@ async def test_has_more_and_offset_are_passed_through(api):
     assert body["limit"] == 25
     assert body["offset"] == 50
     assert body["has_more"] is True
-    assert FakeGenerationService.calls == [("user_list_test", 25, 50, None, None, "all")]
+    assert FakeGenerationService.calls == [("user_list_test", 25, 50, None, None, None, "all")]
+
+
+@pytest.mark.asyncio
+async def test_cursor_request_is_forwarded_and_next_cursor_is_returned(api):
+    FakeGenerationService.next_cursor = "opaque-next-page"
+
+    response = await api.get("/api/v1/generations?limit=2&cursor=opaque-current-page")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["next_cursor"] == "opaque-next-page"
+    assert FakeGenerationService.calls == [
+        ("user_list_test", 2, None, "opaque-current-page", None, None, "all")
+    ]
+
+
+@pytest.mark.asyncio
+async def test_cursor_cannot_be_combined_with_nonzero_offset(api):
+    response = await api.get("/api/v1/generations?offset=5&cursor=opaque-current-page")
+
+    assert response.status_code == 400
+    assert FakeGenerationService.calls == []
 
 
 @pytest.mark.asyncio
@@ -97,7 +125,7 @@ async def test_search_and_facets_are_passed_to_user_scoped_service(api):
 
     assert response.status_code == 200, response.text
     assert FakeGenerationService.calls == [
-        ("user_list_test", 20, 40, "launch film", "text_to_video", "processing")
+        ("user_list_test", 20, 40, None, "launch film", "text_to_video", "processing")
     ]
 
 
@@ -123,30 +151,34 @@ async def test_out_of_range_paging_is_rejected(api, query: str):
 
 @pytest.mark.asyncio
 async def test_service_requests_one_extra_row_and_trims_it(monkeypatch):
-    captured: dict[str, int] = {}
+    captured: dict[str, object] = {}
 
     class FakeRepository:
-        async def list_for_user(self, user_id: str, *, limit: int, offset: int, query=None, generation_type=None, status="all"):
-            captured.update(limit=limit, offset=offset, query=query, generation_type=generation_type, status=status)
-            return list(range(limit))
+        async def list_for_user(self, user_id: str, *, limit: int, offset: int | None, cursor_after=None, query=None, generation_type=None, status="all"):
+            captured.update(limit=limit, offset=offset, cursor_after=cursor_after, query=query, generation_type=generation_type, status=status)
+            return [
+                SimpleNamespace(id=str(index), created_at=datetime(2026, 12, 10, tzinfo=UTC))
+                for index in range(limit)
+            ]
 
     service = GenerationService.__new__(GenerationService)
     service.generations = FakeRepository()
     monkeypatch.setattr(
-        "app.services.generation.service.to_response", lambda row: row
+        "app.services.generation.service.to_response", lambda row: row.id
     )
 
-    items, has_more = await service.list_for_user("user_list_test", limit=2, offset=0)
+    items, has_more, next_cursor = await service.list_for_user("user_list_test", limit=2, offset=0)
 
-    assert items == [0, 1]
+    assert items == ["0", "1"]
     assert has_more is True
-    assert captured == {"limit": 3, "offset": 0, "query": None, "generation_type": None, "status": "all"}
+    assert next_cursor
+    assert captured == {"limit": 3, "offset": 0, "cursor_after": None, "query": None, "generation_type": None, "status": "all"}
 
 
 @pytest.mark.asyncio
 async def test_service_exact_page_has_no_more(monkeypatch):
     class FakeRepository:
-        async def list_for_user(self, user_id: str, *, limit: int, offset: int, query=None, generation_type=None, status="all"):
+        async def list_for_user(self, user_id: str, *, limit: int, offset: int | None, cursor_after=None, query=None, generation_type=None, status="all"):
             return [0, 1]
 
     service = GenerationService.__new__(GenerationService)
@@ -155,7 +187,8 @@ async def test_service_exact_page_has_no_more(monkeypatch):
         "app.services.generation.service.to_response", lambda row: row
     )
 
-    items, has_more = await service.list_for_user("user_list_test", limit=2)
+    items, has_more, next_cursor = await service.list_for_user("user_list_test", limit=2)
 
     assert items == [0, 1]
     assert has_more is False
+    assert next_cursor is None
