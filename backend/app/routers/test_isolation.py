@@ -9,6 +9,10 @@ from app.testing.isolation import (
     verify_live_isolated_test_services,
 )
 
+# This is an API router module, not a pytest module. Its filename otherwise
+# causes pytest to collect the route handler below as a test function.
+__test__ = False
+
 router = APIRouter(tags=["test isolation"])
 
 

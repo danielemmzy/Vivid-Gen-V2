@@ -10,26 +10,35 @@ history (a project can now have more than one), and inspecting a single
 production's plan/budget/tasks/DAG/attempts directly by its own id,
 which the project-scoped endpoints don't expose.
 """
-from fastapi import APIRouter, Depends
-from fastapi import HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.constants import ProductionStatus, ProductionTaskStatus, ProductionTaskType, ProjectStatus
-from app.core.exceptions import InvalidGenerationParamsError, PlanValidationError, ProductionNotFoundError
+from app.core.constants import (
+    ProductionStatus,
+    ProductionTaskStatus,
+    ProductionTaskType,
+    ProjectStatus,
+)
+from app.core.exceptions import (
+    InvalidGenerationParamsError,
+    PlanValidationError,
+    ProductionNotFoundError,
+)
 from app.dependencies import current_user_id, db_session, require_verified_email
-from app.models.production import Production
-from app.models.production_task_dependency import ProductionTaskDependency
-from app.models.production_task import ProductionTask
-from app.models.project import Project, Shot
+from app.mappers.project import public_workflow_error_message
 from app.models.generation import Generation
+from app.models.production import Production
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
+from app.models.production_task import ProductionTask
+from app.models.production_task_dependency import ProductionTaskDependency
+from app.models.project import Project, Shot
 from app.orchestration import dag, executor
 from app.orchestration.plan_validator import validate_plan
 from app.orchestration.scheduler import cancel_production, start_production
 from app.services.movie.service import MovieService
 from app.services.production.budget_service import ProductionBudgetService
-from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.services.production.settlement_service import request_full_refund
 
 router = APIRouter(tags=["productions"], dependencies=[Depends(require_verified_email)])
@@ -47,7 +56,7 @@ def _production_dict(production: Production) -> dict:
         "id": production.id, "project_id": production.project_id, "status": production.status,
         "planning_status": production.planning_status, "execution_status": production.execution_status,
         "production_type": production.production_type, "plan_version": production.plan_version,
-        "error": production.error, "started_at": production.started_at, "completed_at": production.completed_at,
+        "error": public_workflow_error_message(production.error), "started_at": production.started_at, "completed_at": production.completed_at,
         "cancelled_at": production.cancelled_at, "created_at": production.created_at,
     }
 
@@ -55,7 +64,7 @@ def _production_dict(production: Production) -> dict:
 def _task_dict(task) -> dict:
     return {
         "id": task.id, "type": task.type, "scene_number": task.scene_number, "status": task.status,
-        "shot_id": task.shot_id, "render_job_id": task.render_job_id, "error": task.error,
+        "shot_id": task.shot_id, "render_job_id": task.render_job_id, "error": public_workflow_error_message(task.error),
         "output_json": task.output_json, "started_at": task.started_at, "completed_at": task.completed_at,
     }
 
@@ -218,6 +227,7 @@ async def start_production_endpoint(production_id: str, user_id: str = Depends(c
             details={"production_id": production_id, "status": production.status},
         )
     from datetime import datetime, timezone
+
     from app.services.entitlements import enforce_production_concurrency
     await enforce_production_concurrency(session, user_id, production_id)
     await ProductionBudgetService(session).reserve(production_id)
@@ -449,7 +459,7 @@ async def get_production_attempts(production_id: str, user_id: str = Depends(cur
             "status": a.status, "estimated_cost_usd": float(a.estimated_cost_usd) if a.estimated_cost_usd is not None else None,
             "actual_cost_usd": float(a.actual_cost_usd) if a.actual_cost_usd is not None else None,
             "actual_cost_source": a.actual_cost_source,
-            "failure_type": a.failure_type, "error": a.error, "started_at": a.started_at, "completed_at": a.completed_at,
+            "failure_type": a.failure_type, "error": public_workflow_error_message(a.error), "started_at": a.started_at, "completed_at": a.completed_at,
         }
         for a in rows
     ]}

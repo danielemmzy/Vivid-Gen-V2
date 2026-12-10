@@ -57,10 +57,10 @@ from app.core.exceptions import (
 )
 from app.dependencies import current_user_id, db_session, require_verified_email
 from app.jobs.queue import enqueue_preview_render
+from app.mappers.project import public_project_error_message, public_workflow_error_message
 from app.models.asset import Asset
 from app.models.brand_kit import BrandKit
 from app.models.generation import Generation
-from app.mappers.project import public_project_error_message
 from app.models.production import Production
 from app.models.project import Project
 from app.models.render_job import RenderJob
@@ -1401,7 +1401,7 @@ async def get_latest_render_job(project_id: str, user_id: str = Depends(current_
         return {"render_job": None}
     return {"render_job": {
         "id": row.id, "status": row.status, "progress_percent": row.progress_percent,
-        "current_step": row.current_step, "attempt": row.attempt, "error": row.error,
+        "current_step": row.current_step, "attempt": row.attempt, "error": public_workflow_error_message(row.error),
         "started_at": row.started_at, "completed_at": row.completed_at,
     }}
 
@@ -1422,7 +1422,7 @@ async def get_production_tasks(project_id: str, user_id: str = Depends(current_u
     return {"tasks": [
         {
             "id": t.id, "type": t.type, "scene_number": t.scene_number, "status": t.status,
-            "shot_id": t.shot_id, "render_job_id": t.render_job_id, "error": t.error,
+            "shot_id": t.shot_id, "render_job_id": t.render_job_id, "error": public_workflow_error_message(t.error),
             "started_at": t.started_at, "completed_at": t.completed_at,
         }
         for t in tasks
