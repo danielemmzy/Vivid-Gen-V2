@@ -27,6 +27,8 @@ import {
 import { HomePromptBar } from "~/components/home/prompt-bar";
 import { LottieMark } from "~/components/lottie-mark";
 import { VerificationNotice } from "~/components/account/verification-notice";
+import { ProjectStatusBadge } from "~/components/projects/status-badges";
+import { getProjectSummary } from "~/components/projects/projects-library-model";
 import { TYPE_LABELS } from "~/lib/generation-types";
 
 const quickStarts: {
@@ -46,7 +48,7 @@ const quickStarts: {
   {
     href: "/create/image-to-video",
     label: "Image to video",
-    hint: "Bring a still image to life with motion and camera direction.",
+    hint: "Use a still image as a visual reference for an editable storyboard.",
     icon: ImageIcon,
     meta: "Reference led",
   },
@@ -130,17 +132,32 @@ export function HomeDashboard({
   transactions,
   projectsCount,
   projects = [],
+  dataStatus = {
+    generations: "ready",
+    balance: "ready",
+    transactions: "ready",
+    projects: "ready",
+  },
 }: {
   user: { name: string; email: string; image: string | null };
   emailVerified?: boolean;
   generations: GenerationResult[];
-  balance: CreditBalance;
+  balance: CreditBalance | null;
   transactions: CreditTransaction[];
-  projectsCount: number;
+  projectsCount: string | null;
   projects?: Project[];
+  dataStatus?: {
+    generations: "ready" | "unavailable";
+    balance: "ready" | "unavailable";
+    transactions: "ready" | "unavailable";
+    projects: "ready" | "unavailable";
+  };
 }) {
   const firstName = user.name.split(" ")[0] ?? user.name;
   const inFlight = generations.filter((item) => isInFlight(item.status));
+  const hasUnavailableData = Object.values(dataStatus).some(
+    (status) => status === "unavailable",
+  );
 
   return (
     <div className="studio-dashboard mx-auto max-w-[1440px] space-y-9 px-5 py-7 sm:px-8 sm:py-9">
@@ -172,6 +189,15 @@ export function HomeDashboard({
       </section>
 
       {!emailVerified ? <VerificationNotice /> : null}
+      {emailVerified && hasUnavailableData ? (
+        <p
+          className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100"
+          role="alert"
+        >
+          Some workspace data is unavailable right now. Refresh to try again; no
+          missing values are shown as zero.
+        </p>
+      ) : null}
 
       <section aria-labelledby="quick-starts-title">
         <div className="studio-section-head">
@@ -276,28 +302,44 @@ export function HomeDashboard({
           <Metric
             icon={Coins}
             label="Credits"
-            value={balance.credits.toLocaleString()}
+            value={
+              dataStatus.balance === "ready" && balance
+                ? balance.credits.toLocaleString()
+                : "Unavailable"
+            }
             href="/credits"
           />
           <Metric
             icon={Film}
             label="Generations"
             value={
-              generations.length >= 50 ? "50+" : String(generations.length)
+              dataStatus.generations === "ready"
+                ? generations.length >= 50
+                  ? "50+"
+                  : String(generations.length)
+                : "Unavailable"
             }
             href="/generations"
           />
           <Metric
             icon={LoaderCircle}
             label="Processing"
-            value={String(inFlight.length)}
-            pulse={inFlight.length > 0}
+            value={
+              dataStatus.generations === "ready"
+                ? String(inFlight.length)
+                : "Unavailable"
+            }
+            pulse={dataStatus.generations === "ready" && inFlight.length > 0}
             href="/generations"
           />
           <Metric
             icon={Clapperboard}
             label="Projects"
-            value={String(projectsCount)}
+            value={
+              dataStatus.projects === "ready" && projectsCount !== null
+                ? projectsCount
+                : "Unavailable"
+            }
             href="/projects"
           />
         </section>
@@ -311,7 +353,11 @@ export function HomeDashboard({
               View all <ArrowRight className="size-4" />
             </Link>
           </div>
-          {projects.length === 0 && emailVerified ? (
+          {dataStatus.projects === "unavailable" ? (
+            <p className="text-muted-foreground p-4 text-sm" role="alert">
+              Projects could not be loaded. Refresh to try again.
+            </p>
+          ) : projects.length === 0 && emailVerified ? (
             <Link
               className="studio-empty-state"
               href="/create"
@@ -348,13 +394,13 @@ export function HomeDashboard({
                       {project.title}
                     </span>
                     <span className="studio-project-meta">
-                      {project.production_plan?.duration_seconds
-                        ? `${project.production_plan.duration_seconds}s`
-                        : project.aspect_ratio}{" "}
-                      · {project.status.replaceAll("_", " ")}
+                      {getProjectSummary(project).join(" · ")}
                     </span>
                   </span>
-                  <ArrowUpRight className="text-muted-foreground size-4" />
+                  <span className="flex shrink-0 items-center gap-2">
+                    <ProjectStatusBadge status={project.status} />
+                    <ArrowUpRight className="text-muted-foreground size-4" />
+                  </span>
                 </Link>
               ))}
             </div>
@@ -368,7 +414,11 @@ export function HomeDashboard({
               View all <ArrowRight className="size-4" />
             </Link>
           </div>
-          {generations.length === 0 && emailVerified ? (
+          {dataStatus.generations === "unavailable" ? (
+            <p className="text-muted-foreground p-4 text-sm" role="alert">
+              Generations could not be loaded. Refresh to try again.
+            </p>
+          ) : generations.length === 0 && emailVerified ? (
             <Link
               className="studio-empty-state"
               href="/create"
@@ -432,14 +482,18 @@ export function HomeDashboard({
         </span>
         <span className="studio-account-balance">
           <Coins className="size-4" />
-          {balance.credits.toLocaleString()} credits
+          {dataStatus.balance === "ready" && balance
+            ? `${balance.credits.toLocaleString()} credits`
+            : "Balance unavailable"}
         </span>
         <Link href="/customer-portal" className="studio-text-link">
           Billing <ArrowUpRight className="size-4" />
         </Link>
       </section>
       <span className="sr-only">
-        {transactions.length} recent credit transactions
+        {dataStatus.transactions === "ready"
+          ? `${transactions.length} recent credit transactions`
+          : "Recent credit transactions unavailable"}
       </span>
     </div>
   );
