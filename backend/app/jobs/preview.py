@@ -198,7 +198,11 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                 await session.commit()
                 return
             current_shots = (
-                await session.execute(select(Shot).where(Shot.project_id == project.id))
+                await session.execute(
+                    select(Shot)
+                    .where(Shot.project_id == project.id)
+                    .with_for_update()
+                )
             ).scalars().all()
             if _reject_superseded_preview(
                 render_job, project, current_shots, when="during"
