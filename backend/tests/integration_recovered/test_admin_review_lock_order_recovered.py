@@ -254,9 +254,12 @@ async def test_cancellation_review_recovery_and_admin_resolution_do_not_deadlock
         case_count = (await verify.execute(text(
             "SELECT count(*) FROM core.admin_review_case WHERE generation_id=:gid"
         ), {"gid": generation_id})).scalar_one()
+        resolution_events = (await verify.execute(text(
+            "SELECT count(*) FROM core.admin_review_event WHERE case_id=:cid AND action='case_resolved'"
+        ), {"cid": case_id})).scalar_one()
     assert generation.status == GenerationStatus.REFUNDED
     assert case.status == "resolved" and case.decision == "provider_failed"
-    assert balance == 100 and refunds == 1 and case_count == 1
+    assert balance == 100 and refunds == 1 and case_count == 1 and resolution_events == 1
 
 
 @pytest.mark.asyncio
@@ -324,10 +327,13 @@ async def test_provider_observation_and_scheduler_recovery_use_one_lock_order(
         refunds = (await verify.execute(text(
             "SELECT count(*) FROM core.credit_transaction WHERE generation_id=:gid AND type='GENERATION_REFUND'"
         ), {"gid": generation_id})).scalar_one()
+        observations = (await verify.execute(text(
+            "SELECT count(*) FROM core.admin_review_event WHERE case_id=:cid AND action='provider_status_observed'"
+        ), {"cid": case_id})).scalar_one()
     assert generation.status == GenerationStatus.PROCESSING
     assert case.status == "open"
     assert case.evidence_json["verified_provider_observation"]["provider_request_id"] == request_id
-    assert refunds == 0
+    assert refunds == 0 and observations == 1
 
 
 @pytest.mark.asyncio
