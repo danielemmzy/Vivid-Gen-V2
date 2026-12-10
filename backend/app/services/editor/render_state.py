@@ -161,6 +161,26 @@ def preview_may_mutate_project() -> bool:
     return False
 
 
+def preview_snapshot_is_current(
+    *,
+    requested_revision: int | None,
+    requested_shot_versions: Mapping[str, str | None] | None,
+    current_revision: int,
+    current_shot_versions: Mapping[str, str | None],
+) -> bool:
+    """Whether the queued preview still represents the editor state requested.
+
+    A preview worker cannot silently advance a job to whatever happens to be
+    current when it starts. Missing legacy snapshots also fail closed.
+    """
+    return (
+        requested_revision is not None
+        and requested_shot_versions is not None
+        and requested_revision == current_revision
+        and dict(requested_shot_versions) == dict(current_shot_versions)
+    )
+
+
 def render_stale_reasons(
     *,
     latest_master: Mapping[str, Any] | None,

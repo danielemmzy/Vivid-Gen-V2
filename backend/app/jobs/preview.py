@@ -44,6 +44,17 @@ from app.services.storage.s3 import object_exists, object_size
 logger = get_logger(__name__)
 
 
+def _preview_snapshot_matches(
+    render_job: RenderJob, project: Project, shots: list[Shot]
+) -> bool:
+    return render_state.preview_snapshot_is_current(
+        requested_revision=render_job.timeline_revision,
+        requested_shot_versions=render_job.shot_versions_json,
+        current_revision=editor_snapshot.timeline_revision(project),
+        current_shot_versions=editor_snapshot.shot_versions(shots),
+    )
+
+
 def _fail_render_job(render_job: RenderJob, error: str) -> None:
     render_job.status = RenderJobStatus.FAILED
     render_job.error = error[:2000]
@@ -107,12 +118,19 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
             return
         plan = ProductionPlan.model_validate(plan_record.plan_json)
 
-        # Capture the state actually rendered before assembling the manifest.
+        # The API captured the request-time snapshot. If edits superseded it
+        # while queued, reject the job instead of rendering newer edits under
+        # an older preview request.
         project_shots = (
             await session.execute(select(Shot).where(Shot.project_id == project.id))
         ).scalars().all()
-        render_job.timeline_revision = editor_snapshot.timeline_revision(project)
-        render_job.shot_versions_json = editor_snapshot.shot_versions(project_shots)
+        if not _preview_snapshot_matches(render_job, project, project_shots):
+            _fail_render_job(
+                render_job,
+                "The timeline changed before preview rendering. Save and request a new preview.",
+            )
+            await session.commit()
+            return
         render_job.catalog_version = editor_snapshot.asset_catalog_version()
         render_job.status = RenderJobStatus.PREPARING
         render_job.current_step = "preparing"
@@ -154,6 +172,25 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                 content_type="video/mp4",
                 size_bytes=output_size,
             )
+            # Edits may also land while FFmpeg is running. Do not mark an
+            # output as the requested preview if its source revision changed.
+            preview_project_id = project.id
+            session.expire(project)
+            project = await session.get(Project, preview_project_id)
+            if project is None:
+                _fail_render_job(render_job, "The project is no longer available for preview rendering.")
+                await session.commit()
+                return
+            current_shots = (
+                await session.execute(select(Shot).where(Shot.project_id == project.id))
+            ).scalars().all()
+            if not _preview_snapshot_matches(render_job, project, current_shots):
+                _fail_render_job(
+                    render_job,
+                    "The timeline changed during preview rendering. Save and request a new preview.",
+                )
+                await session.commit()
+                return
             duration_seconds = (
                 manifest.target_duration_seconds
                 if manifest.target_duration_seconds is not None
