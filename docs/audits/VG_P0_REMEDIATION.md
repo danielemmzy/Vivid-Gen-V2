@@ -38,7 +38,7 @@ All 19 findings remain **OPEN** until Kevin independently verifies and accepts t
 - Isolated identity preflight passed for the configured UUID, non-superuser PostgreSQL app role, Redis database 15 marker, dedicated volumes, internal-only network, Compose labels and exact host port bindings.
 - Browser build remains blocked: rebuilding only the isolated test frontend failed in `npm ci` / Prisma postinstall because Docker DNS could not resolve `binaries.prisma.sh`. The old isolated frontend container was not replaced and remains unhealthy; the browser runner was not started. No browser behavior is claimed as verified.
 - The browser launcher correction is pushed separately at `parallel/echo-test-infrastructure` commit `30cfe98`; its three configuration tests and `py_compile` pass. The integration feature branch is at `2a08588` in this report; its push was verified against `origin/codex/performance-integration-clean`.
-- Foxtrot's available admin/settlement unit tests passed (**47**). The expanded VG-ADM-004 acceptance criteria were not available, so no speculative implementation or closure is recorded.
+- Foxtrot's available admin/settlement unit tests passed (**47**) before the expanded register was supplied. VG-ADM-004 is now implemented and correction-reported with deterministic isolated PostgreSQL race coverage below; Kevin's independent acceptance remains pending.
 - None of Kevin's findings are closed by these runs. The candidate remains subject to independent review, runtime/browser verification and any additional findings in the inaccessible expanded register.
 
 ## Finding register and correction evidence
