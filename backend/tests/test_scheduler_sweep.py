@@ -72,6 +72,7 @@ class Harness:
         self.cutoffs: list[datetime] = []
         self.locked: list[str] = []
         self.status_calls: list[str] = []
+        self.status_applications: list[str] = []
         self.status_threads: list[str] = []
         self.cancellation_settlements: list[tuple[str, str, datetime]] = []
 
@@ -84,9 +85,11 @@ def _row(
     credits: int = 5,
     user_id: str = "user_sweep",
     row_id: str | None = None,
+    model_id: str = "model_sweep",
 ) -> SimpleNamespace:
     return SimpleNamespace(
         id=row_id or f"gen_{uuid4().hex[:20]}",
+        model_id=model_id,
         user_id=user_id,
         status=status,
         provider_request_id=provider_request_id,
@@ -164,7 +167,8 @@ def _install(
     async def fake_submission(generation_id: str) -> None:
         harness.submission.append(generation_id)
 
-    def fake_status(provider_request_id, with_logs=False):
+    def fake_status(application, provider_request_id, with_logs=False):
+        harness.status_applications.append(application)
         harness.status_calls.append(provider_request_id)
         harness.status_threads.append(threading.current_thread().name)
         if provider_request_id in failing:
@@ -181,6 +185,15 @@ def _install(
 
     monkeypatch.setattr(tasks, "_queue_unresolved_cancellation_review", fake_review_queue)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
+
+    class FakeAIModelRepository:
+        def __init__(self, session) -> None:
+            self.session = session
+
+        async def get(self, model_id):
+            return SimpleNamespace(provider="fal", provider_model_id=f"fal-model:{model_id}")
+
+    monkeypatch.setattr(tasks, "AIModelRepository", FakeAIModelRepository, raising=False)
     monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
     monkeypatch.setattr(tasks, "GenerationService", FakeGenerationService, raising=False)
     monkeypatch.setattr(tasks, "claim_lease_seconds", lambda: 16 * 60)
@@ -379,6 +392,7 @@ async def test_fal_completed_is_reenqueued_for_finalize(monkeypatch):
     result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
 
     assert harness.status_calls == ["fal_done"]
+    assert harness.status_applications == ["fal-model:model_sweep"]
     assert harness.finalize == [row.id]
     assert harness.refunds == []
     assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
@@ -412,6 +426,7 @@ async def test_fal_in_progress_is_left_alone(monkeypatch):
     result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
 
     assert harness.status_calls == ["fal_running"]
+    assert harness.status_applications == ["fal-model:model_sweep"]
     assert harness.finalize == []
     assert harness.refunds == []
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
@@ -431,6 +446,7 @@ async def test_a_status_failure_is_skipped_without_aborting_the_pass(monkeypatch
     )
 
     assert harness.status_calls == ["fal_broken", "fal_done"]
+    assert harness.status_applications == ["fal-model:model_sweep", "fal-model:model_sweep"]
     assert harness.finalize == [completed.id]
     assert harness.refunds == []
     assert result == {"stuck": 2, "recovered": 1, "repaired": 0}

@@ -42,6 +42,7 @@ from app.core.logging import get_logger
 from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.webhook_event import WebhookEvent
+from app.repository.ai_models import AIModelRepository
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
@@ -221,13 +222,18 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 logger.warning("reconciliation_required_provider_status_unavailable", generation_id=row.id)
                 continue
 
+            model = await AIModelRepository(session).get(row.model_id)
+            if not model or model.provider != "fal":
+                logger.warning("reconciliation_provider_model_unavailable", generation_id=row.id)
+                continue
+
             try:
                 # fal_client is synchronous (requests-based). Calling it
                 # directly here froze the API process's event loop for the
                 # duration of every provider round trip; the provider client
                 # elsewhere already uses to_thread for the same reason.
                 status = await asyncio.to_thread(
-                    fal_client.status, row.provider_request_id, with_logs=False
+                    fal_client.status, model.provider_model_id, row.provider_request_id, with_logs=False
                 )
             except Exception as exc:  # noqa: BLE001 - treat an unreachable provider as unresolved this pass
                 logger.warning("reconciliation_status_check_failed", generation_id=row.id, error=str(exc))

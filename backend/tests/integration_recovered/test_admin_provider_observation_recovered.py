@@ -100,8 +100,8 @@ async def test_admin_observation_persists_verified_fal_status_without_settling(
     monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
     observed = []
 
-    def fake_status(request_id, with_logs=False):
-        observed.append((request_id, with_logs))
+    def fake_status(application, request_id, with_logs=False):
+        observed.append((application, request_id, with_logs))
         return SimpleNamespace(status="IN_PROGRESS")
 
     monkeypatch.setattr("app.routers.admin.fal_client.status", fake_status, raising=False)
@@ -121,7 +121,7 @@ async def test_admin_observation_persists_verified_fal_status_without_settling(
             )
         ).all()
 
-    assert observed == [(request_id, False)]
+    assert observed == [("fal-ai/flux-2", request_id, False)]
     assert result["outcome"] == "processing"
     assert result["resolution_eligible"] is True
     assert case.status == "open"

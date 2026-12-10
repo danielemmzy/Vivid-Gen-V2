@@ -150,7 +150,7 @@ async def observe_review_case_provider_status(
     await session.commit()
     try:
         provider_status = await asyncio.to_thread(
-            fal_client.status, provider_request_id, with_logs=False,
+            fal_client.status, provider_model_id, provider_request_id, with_logs=False,
         )
     except Exception as exc:  # provider/network detail is staff-only; do not return it
         logger.warning("admin_fal_status_observation_failed", extra={"case_id": case_id})
