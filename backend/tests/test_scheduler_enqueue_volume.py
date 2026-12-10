@@ -32,6 +32,7 @@ Working-tree note: the attempt/duplicate tracking is committed at HEAD. The
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -144,6 +145,7 @@ class SweepHarness:
 def _row(status, *, provider_request_id=None, credits=5):
     return SimpleNamespace(
         id=f"gen_{uuid4().hex[:20]}",
+        created_at=datetime(2000, 1, 1, tzinfo=UTC),
         user_id=f"user_{uuid4().hex[:12]}",
         status=status,
         provider_request_id=provider_request_id,
@@ -159,7 +161,7 @@ def _install_sweep(monkeypatch, harness: SweepHarness) -> None:
         def __init__(self, session) -> None:
             self.session = session
 
-        async def list_stuck(self, cutoff):
+        async def list_stuck(self, cutoff, cursor=None):
             return list(harness.rows)
 
         async def get_for_update(self, generation_id):
@@ -177,10 +179,25 @@ def _install_sweep(monkeypatch, harness: SweepHarness) -> None:
     async def fake_system_session():
         yield _Session(harness)
 
+    class FakeCursorPool:
+        cursor = None
+
+        async def get(self, _key):
+            return self.cursor
+
+        async def set(self, _key, value):
+            self.cursor = value
+
+    cursor_pool = FakeCursorPool()
+
+    async def fake_get_queue():
+        return cursor_pool
+
     def no_provider(*args, **kwargs):
         raise AssertionError("the volume benchmark must not poll a provider")
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
+    monkeypatch.setattr(tasks, "get_queue", fake_get_queue)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
     monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
     monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=no_provider))

@@ -29,6 +29,8 @@ actually recover the most common crash scenario:
     rejection, so it remains reserved and is marked for reconciliation.
 """
 import asyncio
+import datetime as datetime_module
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -39,7 +41,7 @@ from app.core.config import settings
 from app.core.constants import GenerationStatus
 from app.core.database import system_session
 from app.core.logging import get_logger
-from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
+from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission, get_queue
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.webhook_event import WebhookEvent
 from app.repository.ai_models import AIModelRepository
@@ -55,6 +57,34 @@ from app.services.generation.submission_claim import (
 from app.webhooks.fal import extract_provider_media_output, handle_fal_webhook
 
 logger = get_logger(__name__)
+_STUCK_GENERATION_CURSOR_KEY = "vividgen:scheduler:stuck-generation-scan:v1"
+
+
+async def _load_stuck_generation_cursor():
+    try:
+        pool = await get_queue()
+        value = await pool.get(_STUCK_GENERATION_CURSOR_KEY)
+        if not value:
+            return pool, None
+        if isinstance(value, bytes):
+            value = value.decode("utf-8")
+        cursor = json.loads(value)
+        return pool, (datetime_module.datetime.fromisoformat(cursor["created_at"]), cursor["id"])
+    except Exception as exc:  # noqa: BLE001 - cursor bookkeeping must not stop recovery
+        logger.warning("reconciliation_cursor_read_failed", error_type=type(exc).__name__)
+        return None, None
+
+
+async def _save_stuck_generation_cursor(pool, row) -> None:
+    if pool is None:
+        return
+    try:
+        await pool.set(
+            _STUCK_GENERATION_CURSOR_KEY,
+            json.dumps({"created_at": row.created_at.isoformat(), "id": row.id}),
+        )
+    except Exception as exc:  # noqa: BLE001 - recovery still proceeds without a cursor update
+        logger.warning("reconciliation_cursor_write_failed", error_type=type(exc).__name__)
 
 
 async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
@@ -236,10 +266,13 @@ async def _queue_provider_result_review(
 async def sweep_stuck_generations() -> dict[str, int]:
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=settings.stuck_generation_minutes)
     recovered = repaired = 0
+    cursor_pool, cursor = await _load_stuck_generation_cursor()
 
     async with system_session() as session:
         repo = GenerationRepository(session)
-        stuck = await repo.list_stuck(cutoff)
+        stuck = await repo.list_stuck(cutoff, cursor=cursor)
+        if stuck:
+            await _save_stuck_generation_cursor(cursor_pool, stuck[-1])
 
         for row in stuck:
             if row.status == GenerationStatus.CANCELLATION_REQUESTED:

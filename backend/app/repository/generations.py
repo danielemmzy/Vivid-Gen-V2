@@ -134,13 +134,18 @@ class GenerationRepository:
             stmt = stmt.where(Generation.status.in_(("failed", "refunded")))
         return list((await self.session.execute(stmt)).scalars().all())
 
-    async def list_stuck(self, cutoff) -> list[Generation]:
+    async def list_stuck(
+        self,
+        cutoff,
+        cursor: tuple[datetime, str] | None = None,
+    ) -> list[Generation]:
         """Generations that have been non-terminal for longer than `cutoff`
         — the reconciliation scheduler's input query. See scheduler/tasks.py.
 
         Bounded so a post-incident backlog is worked off over successive
         sweeps instead of loading thousands of rows (and making one provider
-        call each) in a single pass.
+        call each) in a single pass. `cursor` is supplied by the scheduler
+        from its persisted reconciliation state.
         """
         stmt = (
             select(Generation)
@@ -148,10 +153,31 @@ class GenerationRepository:
                 Generation.status.in_(("queued", "processing", "postprocessing", "cancellation_requested")),
                 Generation.created_at < cutoff,
             )
-            .order_by(Generation.created_at)
+            .order_by(Generation.created_at, Generation.id)
             .limit(200)
         )
-        return list((await self.session.execute(stmt)).scalars().all())
+        if cursor is not None:
+            created_at, generation_id = cursor
+            stmt = stmt.where(
+                or_(
+                    Generation.created_at > created_at,
+                    and_(Generation.created_at == created_at, Generation.id > generation_id),
+                )
+            )
+        rows = list((await self.session.execute(stmt)).scalars().all())
+        if not rows and cursor is not None:
+            # Wrap once the scan reaches the end so a short final page does
+            # not leave the scheduler idle while older rows remain stuck.
+            rows = list((await self.session.execute(
+                select(Generation)
+                .where(
+                    Generation.status.in_(("queued", "processing", "postprocessing", "cancellation_requested")),
+                    Generation.created_at < cutoff,
+                )
+                .order_by(Generation.created_at, Generation.id)
+                .limit(200)
+            )).scalars().all())
+        return rows
 
     async def count_active_for_user(self, user_id: str) -> int:
         # COUNT instead of hydrating every active Generation row (a wide table
