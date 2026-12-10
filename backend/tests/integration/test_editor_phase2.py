@@ -587,7 +587,7 @@ async def test_failed_first_render_real_scheduler_fails_project(db_session, monk
 
 
 async def test_preview_job_never_touches_project_master_or_credits(db_session, monkeypatch):
-    project, production, _shots, _render_task = await _seed(
+    project, production, shots, _render_task = await _seed(
         db_session, project_status="ready", output_s3_key="generations/old/master.mp4"
     )
     preview_job = RenderJob(
@@ -597,6 +597,8 @@ async def test_preview_job_never_touches_project_master_or_credits(db_session, m
         user_id=USER_ID,
         status="queued",
         render_purpose="preview",
+        timeline_revision=3,
+        shot_versions_json={shot.id: shot.generation_id for shot in shots},
     )
     db_session.add(preview_job)
     await db_session.flush()
@@ -716,10 +718,12 @@ async def test_superseded_preview_is_not_added_to_storage_inventory(db_session, 
 
 
 async def test_preview_retries_one_confirmed_storage_transport_failure(db_session, monkeypatch):
-    project, production, _shots, _render_task = await _seed(db_session)
+    project, production, shots, _render_task = await _seed(db_session)
     preview_job = RenderJob(
         id="rjob_p2_preview_transient", project_id=project.id, production_id=production.id,
         user_id=USER_ID, status="queued", render_purpose="preview", attempt=1,
+        timeline_revision=3,
+        shot_versions_json={shot.id: shot.generation_id for shot in shots},
     )
     db_session.add(preview_job)
     await db_session.flush()
