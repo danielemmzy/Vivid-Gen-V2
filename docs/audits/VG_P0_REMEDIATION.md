@@ -3,7 +3,7 @@
 Date: 2026-12-10 (Africa/Lagos)
 Branch: `codex/performance-integration-clean`
 Investigation base: `99d20abd9bb41a3a459d65ef64cf6d7ba6266d32`
-Candidate commit: recorded in the delivery message; this is not independent acceptance.
+Candidate commit: `b6d250239b64ce4d65d41cb61b464563e477eb52` (not independent acceptance).
 
 All 19 findings remain **OPEN** until Kevin independently verifies and accepts them. “Corrected” below means source changes and local regression evidence exist, not that the finding is closed or production-ready.
 
