@@ -54,7 +54,7 @@ All 19 findings remain **OPEN** until Kevin independently verifies and accepts t
 
 ## Explicitly unverified / blocked
 
-1. **Browser E2E:** not run. The approved Docker network is internal-only, and its host-published ports did not respond from the Windows browser host. Do not widen network egress to make this pass without a separate isolation review.
+1. **Browser E2E:** not run. `Invoke-WebRequest http://127.0.0.1:13001/api/test-isolation` from Windows was actively refused. The isolated frontend container has no Linux Playwright browser cache/executable; the host cache contains Windows browser binaries that cannot run in the Linux container. Do not widen network egress or attach a browser runner to a non-isolated network to work around this without a separate isolation review.
 2. **Provider runtime:** no live Fal/Modal calls, real callbacks, provider invoice reconciliation, or external exactly-once guarantee.
 3. **Payments and storage:** no Polar/payment, S3 mutation, SES delivery, production data, or infrastructure operation.
 4. **Admin outcome resolution:** the admin-only Fal status observation API and queue action are implemented and locally tested with inert provider responses. No-ID cases and provider terminal failures remain held for reconciliation; Fal credentials/API behavior and live provider output are unverified. VG-ADM-001 remains open.
