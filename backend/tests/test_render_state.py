@@ -257,3 +257,26 @@ def test_preview_truncation_is_explicit_and_never_silent() -> None:
     assert not preview_is_truncated(requested_duration_seconds=120, preview_max_seconds=120)
     assert preview_output_duration(requested_duration_seconds=300, preview_max_seconds=120) == 120
     assert preview_output_duration(requested_duration_seconds=45, preview_max_seconds=120) == 45
+
+
+def test_preview_snapshot_is_current_only_when_timeline_and_shots_match() -> None:
+    from app.services.editor.render_state import preview_snapshot_is_current
+
+    assert preview_snapshot_is_current(
+        requested_revision=4,
+        requested_shot_versions={"shot_1": "gen_1"},
+        current_revision=4,
+        current_shot_versions={"shot_1": "gen_1"},
+    )
+    assert not preview_snapshot_is_current(
+        requested_revision=4,
+        requested_shot_versions={"shot_1": "gen_1"},
+        current_revision=5,
+        current_shot_versions={"shot_1": "gen_1"},
+    )
+    assert not preview_snapshot_is_current(
+        requested_revision=4,
+        requested_shot_versions={"shot_1": "gen_1"},
+        current_revision=4,
+        current_shot_versions={"shot_1": "gen_2"},
+    )

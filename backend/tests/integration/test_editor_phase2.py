@@ -29,6 +29,7 @@ from app.models.production_plan import ProductionPlanRecord
 from app.models.production_task import ProductionTask
 from app.models.project import Project, Shot
 from app.models.render_job import RenderJob
+from app.models.stored_file import StoredFile
 from app.orchestration import render_manifest_builder as builder
 from app.orchestration.production_plan import ProductionPlan, ScenePlan
 from app.services.media.ffmpeg import FfmpegError
@@ -631,6 +632,87 @@ async def test_preview_job_never_touches_project_master_or_credits(db_session, m
         )
     ).scalars().all()
     assert master_assets == []
+
+
+async def test_preview_worker_rejects_timeline_superseded_after_enqueue(db_session, monkeypatch):
+    project, production, shots, _render_task = await _seed(db_session)
+    preview_job = RenderJob(
+        id="rjob_p2_preview_superseded",
+        project_id=project.id,
+        production_id=production.id,
+        user_id=USER_ID,
+        status="queued",
+        render_purpose="preview",
+        timeline_revision=3,
+        shot_versions_json={shot.id: shot.generation_id for shot in shots},
+    )
+    db_session.add(preview_job)
+    await db_session.flush()
+
+    # This is the timeline save that wins after enqueue but before dequeue.
+    project.metadata_json = {"editor_timeline": _timeline(revision=4)}
+    await db_session.flush()
+    _patch_session(monkeypatch, preview_jobs, db_session)
+
+    async def _must_not_render(_manifest):
+        pytest.fail("a superseded preview must be rejected before FFmpeg")
+
+    monkeypatch.setattr(preview_jobs, "render_manifest_to_file", _must_not_render)
+
+    await preview_jobs.run_preview_render(None, preview_job.id)
+
+    refreshed_job = await db_session.get(RenderJob, preview_job.id)
+    assert refreshed_job.status == "failed"
+    assert refreshed_job.output_s3_key is None
+    assert "timeline changed before" in (refreshed_job.error or "").lower()
+
+
+async def test_superseded_preview_is_not_added_to_storage_inventory(db_session, monkeypatch):
+    project, production, shots, _render_task = await _seed(db_session)
+    preview_job = RenderJob(
+        id="rjob_p2_preview_stale_inventory",
+        project_id=project.id,
+        production_id=production.id,
+        user_id=USER_ID,
+        status="queued",
+        render_purpose="preview",
+        timeline_revision=3,
+        shot_versions_json={shot.id: shot.generation_id for shot in shots},
+    )
+    db_session.add(preview_job)
+    await db_session.flush()
+    _patch_session(monkeypatch, preview_jobs, db_session)
+
+    async def _render_then_supersede(manifest):
+        project.metadata_json = {"editor_timeline": _timeline(revision=4)}
+        await db_session.flush()
+        return manifest.output_s3_key
+
+    async def _available(_output_key):
+        return None
+
+    registered: list[str] = []
+
+    async def _record_inventory(_session, **kwargs):
+        registered.append(kwargs["storage_key"])
+
+    monkeypatch.setattr(preview_jobs, "render_manifest_to_file", _render_then_supersede)
+    monkeypatch.setattr(preview_jobs, "_ensure_preview_available", _available)
+    monkeypatch.setattr(preview_jobs, "object_size", lambda _key: 1024)
+    monkeypatch.setattr(preview_jobs, "register_stored_file", _record_inventory)
+
+    await preview_jobs.run_preview_render(None, preview_job.id)
+
+    refreshed_job = await db_session.get(RenderJob, preview_job.id)
+    inventory = (
+        await db_session.execute(
+            select(StoredFile).where(StoredFile.source_record_id == preview_job.id)
+        )
+    ).scalars().all()
+    assert refreshed_job.status == "failed"
+    assert refreshed_job.output_s3_key is None
+    assert registered == []
+    assert inventory == []
 
 
 async def test_preview_retries_one_confirmed_storage_transport_failure(db_session, monkeypatch):
