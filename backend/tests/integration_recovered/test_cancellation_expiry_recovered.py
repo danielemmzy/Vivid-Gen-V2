@@ -66,8 +66,8 @@ async def test_provider_backed_cancellation_enters_admin_review_after_30_minutes
     monkeypatch.setattr(tasks, "system_session", test_system_session)
 
     class ScopedGenerationRepository(GenerationRepository):
-        async def list_stuck(self, cutoff):
-            rows = await super().list_stuck(cutoff)
+        async def list_stuck(self, cutoff, cursor=None):
+            rows = await super().list_stuck(cutoff, cursor=cursor)
             return [row for row in rows if row.id == generation_id]
 
     monkeypatch.setattr(tasks, "GenerationRepository", ScopedGenerationRepository)
@@ -154,10 +154,10 @@ async def test_concurrent_sweeps_settle_expired_unsubmitted_cancellation_once(
     monkeypatch.setattr(settings, "unsubmitted_cancellation_expiry_minutes", 60)
 
     class TargetGenerationRepository(GenerationRepository):
-        async def list_stuck(self, cutoff):
+        async def list_stuck(self, cutoff, cursor=None):
             # The shared disposable test DB may contain old fixtures from other
             # runs; this test scopes the real repository scan to its own row.
-            rows = await super().list_stuck(cutoff)
+            rows = await super().list_stuck(cutoff, cursor=cursor)
             return [candidate for candidate in rows if candidate.id == result.id]
 
     monkeypatch.setattr(tasks, "GenerationRepository", TargetGenerationRepository)

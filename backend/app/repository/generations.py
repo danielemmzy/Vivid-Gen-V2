@@ -10,8 +10,6 @@ from sqlalchemy.orm import load_only
 
 from app.models.generation import Generation
 
-_stuck_scan_cursor: tuple[datetime, str] | None = None
-
 
 class GenerationRepository:
     def __init__(self, session: AsyncSession):
@@ -136,17 +134,19 @@ class GenerationRepository:
             stmt = stmt.where(Generation.status.in_(("failed", "refunded")))
         return list((await self.session.execute(stmt)).scalars().all())
 
-    async def list_stuck(self, cutoff) -> list[Generation]:
+    async def list_stuck(
+        self,
+        cutoff,
+        cursor: tuple[datetime, str] | None = None,
+    ) -> list[Generation]:
         """Generations that have been non-terminal for longer than `cutoff`
         — the reconciliation scheduler's input query. See scheduler/tasks.py.
 
         Bounded so a post-incident backlog is worked off over successive
         sweeps instead of loading thousands of rows (and making one provider
-        call each) in a single pass. The cursor is process-local; persist it
-        if recovery fairness must survive scheduler restarts.
+        call each) in a single pass. `cursor` is supplied by the scheduler
+        from its persisted reconciliation state.
         """
-        global _stuck_scan_cursor
-
         stmt = (
             select(Generation)
             .where(
@@ -156,8 +156,8 @@ class GenerationRepository:
             .order_by(Generation.created_at, Generation.id)
             .limit(200)
         )
-        if _stuck_scan_cursor is not None:
-            created_at, generation_id = _stuck_scan_cursor
+        if cursor is not None:
+            created_at, generation_id = cursor
             stmt = stmt.where(
                 or_(
                     Generation.created_at > created_at,
@@ -165,10 +165,9 @@ class GenerationRepository:
                 )
             )
         rows = list((await self.session.execute(stmt)).scalars().all())
-        if not rows and _stuck_scan_cursor is not None:
+        if not rows and cursor is not None:
             # Wrap once the scan reaches the end so a short final page does
             # not leave the scheduler idle while older rows remain stuck.
-            _stuck_scan_cursor = None
             rows = list((await self.session.execute(
                 select(Generation)
                 .where(
@@ -178,9 +177,6 @@ class GenerationRepository:
                 .order_by(Generation.created_at, Generation.id)
                 .limit(200)
             )).scalars().all())
-        if rows:
-            last = rows[-1]
-            _stuck_scan_cursor = (last.created_at, last.id)
         return rows
 
     async def count_active_for_user(self, user_id: str) -> int:

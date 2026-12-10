@@ -12,7 +12,6 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy.dialects import postgresql
 
-from app.repository import generations as generations_module
 from app.repository.generations import GenerationRepository
 
 STUCK_SCAN_LIMIT = 200
@@ -32,10 +31,12 @@ class _ScalarResult:
 class _Session:
     def __init__(self):
         self.statement = None
+        self.statements = []
         self.rows = []
 
     async def execute(self, statement):
         self.statement = statement
+        self.statements.append(statement)
         return _ScalarResultWithRows(self.rows)
 
 
@@ -69,7 +70,6 @@ async def test_stuck_generation_scan_is_bounded_and_status_filtered():
 @pytest.mark.asyncio
 async def test_stuck_generation_scan_advances_past_prior_batch(monkeypatch):
     """An unchanged oldest batch must not monopolize every recovery sweep."""
-    monkeypatch.setattr(generations_module, "_stuck_scan_cursor", None, raising=False)
     first = type(
         "GenerationRow",
         (),
@@ -79,7 +79,6 @@ async def test_stuck_generation_scan_advances_past_prior_batch(monkeypatch):
     session.rows = [first]
 
     await GenerationRepository(session).list_stuck(cutoff="2026-01-02T00:00:00Z")
-    assert generations_module._stuck_scan_cursor == (first.created_at, first.id)
 
     next_session = _Session()
     next_session.rows = [
@@ -89,8 +88,28 @@ async def test_stuck_generation_scan_advances_past_prior_batch(monkeypatch):
             {"created_at": datetime(2026, 1, 1, 0, 0, 1, tzinfo=UTC), "id": "gen_next"},
         )()
     ]
-    await GenerationRepository(next_session).list_stuck(cutoff="2026-01-02T00:00:00Z")
+    await GenerationRepository(next_session).list_stuck(
+        cutoff="2026-01-02T00:00:00Z",
+        cursor=(first.created_at, first.id),
+    )
 
     sql = _sql(next_session.statement)
     assert "generation.created_at >" in sql
     assert "generation.id >" in sql
+
+
+@pytest.mark.asyncio
+async def test_stuck_generation_scan_wraps_after_last_page():
+    session = _Session()
+    cursor = (datetime(2026, 1, 1, tzinfo=UTC), "gen_last")
+
+    await GenerationRepository(session).list_stuck(
+        cutoff="2026-01-02T00:00:00Z",
+        cursor=cursor,
+    )
+
+    # No rows after the cursor: the repository reruns from the start.
+    assert len(session.statements) == 2
+    assert "generation.created_at >" in _sql(session.statements[0])
+    assert "generation.created_at >" not in _sql(session.statements[1])
+    assert session.statement._limit_clause.value == STUCK_SCAN_LIMIT
