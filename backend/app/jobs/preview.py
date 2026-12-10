@@ -55,6 +55,19 @@ def _preview_snapshot_matches(
     )
 
 
+def _reject_superseded_preview(
+    render_job: RenderJob, project: Project, shots: list[Shot], *, when: str
+) -> bool:
+    """Fail a queued/running preview if its accepted editor snapshot changed."""
+    if _preview_snapshot_matches(render_job, project, shots):
+        return False
+    _fail_render_job(
+        render_job,
+        f"The timeline changed {when} preview rendering. Save and request a new preview.",
+    )
+    return True
+
+
 def _fail_render_job(render_job: RenderJob, error: str) -> None:
     render_job.status = RenderJobStatus.FAILED
     render_job.error = error[:2000]
@@ -124,11 +137,9 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
         project_shots = (
             await session.execute(select(Shot).where(Shot.project_id == project.id))
         ).scalars().all()
-        if not _preview_snapshot_matches(render_job, project, project_shots):
-            _fail_render_job(
-                render_job,
-                "The timeline changed before preview rendering. Save and request a new preview.",
-            )
+        if _reject_superseded_preview(
+            render_job, project, project_shots, when="before"
+        ):
             await session.commit()
             return
         render_job.catalog_version = editor_snapshot.asset_catalog_version()
@@ -175,8 +186,13 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
             # Edits may also land while FFmpeg is running. Do not mark an
             # output as the requested preview if its source revision changed.
             preview_project_id = project.id
-            session.expire(project)
-            project = await session.get(Project, preview_project_id)
+            project = (
+                await session.execute(
+                    select(Project)
+                    .where(Project.id == preview_project_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
             if project is None:
                 _fail_render_job(render_job, "The project is no longer available for preview rendering.")
                 await session.commit()
@@ -184,11 +200,9 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
             current_shots = (
                 await session.execute(select(Shot).where(Shot.project_id == project.id))
             ).scalars().all()
-            if not _preview_snapshot_matches(render_job, project, current_shots):
-                _fail_render_job(
-                    render_job,
-                    "The timeline changed during preview rendering. Save and request a new preview.",
-                )
+            if _reject_superseded_preview(
+                render_job, project, current_shots, when="during"
+            ):
                 await session.commit()
                 return
             duration_seconds = (
