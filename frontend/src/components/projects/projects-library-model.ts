@@ -13,6 +13,22 @@ const STATUS_LABELS: Record<string, string> = {
 
 export type ProjectLibraryState = "empty" | "no-results" | "results";
 
+/** Query parameters accepted by GET /projects; the API does not support sort. */
+export function buildProjectListSearch(
+  limit: number,
+  offset: number,
+  query = "",
+  status = "",
+) {
+  const search = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+  });
+  if (query.trim()) search.set("q", query.trim());
+  if (status) search.set("status", status);
+  return search.toString();
+}
+
 export function getProjectStatusLabel(status: string) {
   return (
     STATUS_LABELS[status] ??

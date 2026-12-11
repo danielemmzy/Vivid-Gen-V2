@@ -4,6 +4,7 @@ import { auth } from "~/lib/auth";
 import { listProjects } from "~/actions/projects";
 import { ProjectsList } from "~/components/projects/projects-list";
 import { VerificationNotice } from "~/components/account/verification-notice";
+import { ProjectsLoadError } from "~/components/projects/projects-load-error";
 
 const PAGE_SIZE = 50;
 
@@ -41,15 +42,7 @@ export default async function ProjectsPage() {
       {!session.user.emailVerified ? (
         <VerificationNotice context="create and open production projects" />
       ) : page === null ? (
-        <div
-          className="rounded-xl border border-dashed px-5 py-16 text-center"
-          role="alert"
-        >
-          <p className="text-base font-medium">Projects are unavailable</p>
-          <p className="text-muted-foreground mx-auto mt-2 max-w-md text-sm">
-            We couldn&apos;t load your projects right now. Refresh to try again.
-          </p>
-        </div>
+        <ProjectsLoadError />
       ) : (
         <ProjectsList projects={page.projects} initialHasMore={page.has_more} />
       )}

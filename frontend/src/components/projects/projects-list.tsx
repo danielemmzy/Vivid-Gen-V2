@@ -378,18 +378,34 @@ function NewProjectDialog() {
           <DialogTitle>New project</DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <Input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Project title"
-            maxLength={200}
-          />
-          <Textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Optional description"
-            rows={3}
-          />
+          <div className="space-y-1">
+            <label className="text-sm font-medium" htmlFor="new-project-title">
+              Project title
+            </label>
+            <Input
+              id="new-project-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Give your project a name"
+              maxLength={200}
+            />
+          </div>
+          <div className="space-y-1">
+            <label
+              className="text-sm font-medium"
+              htmlFor="new-project-description"
+            >
+              Description{" "}
+              <span className="text-muted-foreground">(optional)</span>
+            </label>
+            <Textarea
+              id="new-project-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="What is this project about?"
+              rows={3}
+            />
+          </div>
         </div>
         <DialogFooter>
           <Button onClick={() => void onCreate()} disabled={submitting}>

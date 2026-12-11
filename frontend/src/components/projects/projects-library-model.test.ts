@@ -29,3 +29,13 @@ void test("project library distinguishes an account with no projects from no mat
   assert.equal(getProjectLibraryState([], "lighthouse", ""), "no-results");
   assert.equal(getProjectLibraryState([project], "", ""), "results");
 });
+
+void test("project list request uses only supported search and status filters", async () => {
+  const { buildProjectListSearch } =
+    await import("./projects-library-model.ts");
+  assert.equal(
+    buildProjectListSearch(25, 50, "  lighthouse  ", "ready"),
+    "limit=25&offset=50&q=lighthouse&status=ready",
+  );
+  assert.equal(buildProjectListSearch(50, 0, "", ""), "limit=50&offset=0");
+});
