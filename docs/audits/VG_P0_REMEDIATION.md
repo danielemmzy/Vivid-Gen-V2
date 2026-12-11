@@ -64,6 +64,8 @@ All 19 findings remain **OPEN** until Kevin independently verifies and accepts t
 
 VG-ADM-004 batch-wide verification on the production-linked race fixture: `docker exec -e VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified vividgen-p0-test-test-api-1 python -m pytest tests -q --tb=short` — **728 passed in 156.38s** against the isolated test PostgreSQL/Redis services. This shared suite also included the concurrent Delta storage-fairness tests present in the test container; it is local regression evidence only and does not change finding status to independently verified.
 
+Production-linked VG-ADM-004 evidence was committed to `parallel/foxtrot-admin-recovery` as `5b20579621dbe5ef7bd7d6f08cb2f85a9eb0f94d` and the remote branch was verified at that SHA. It awaits integration and Kevin's independent review.
+
 ### Medium severity
 
 | ID | Root cause and source correction | Regression evidence | Remaining limit |
