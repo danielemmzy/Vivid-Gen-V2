@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProviderAvailabilityStatus
+from app.core.config import settings
 from app.core.exceptions import (
     InvalidGenerationParamsError,
     ProviderNotConfiguredError,
@@ -51,16 +52,25 @@ class StockImportRequest(BaseModel):
 
 
 @router.post("/presign-download")
-async def presign_download_endpoint(req: DownloadRequest, user_id: str = Depends(current_user_id)):
+async def presign_download_endpoint(
+    req: DownloadRequest,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
     from app.services.storage.s3 import presign_download
+    from app.services.storage.upload_records import require_validated_direct_uploads
+
     owned = (
-        req.key.startswith(f"generations/{user_id}/")
-        or req.key.startswith(f"uploads/{user_id}/")
+        req.key.startswith(f"{settings.s3_output_prefix.rstrip('/')}/{user_id}/")
+        or req.key.startswith(f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/")
         or req.key.startswith(f"previews/{user_id}/")
     )
     if not owned:
         from fastapi import HTTPException
         raise HTTPException(403, "Media key is not owned by this user")
+    input_root = f"{settings.s3_input_prefix.rstrip('/')}/{user_id}/"
+    if req.key.startswith((f"{input_root}direct/", f"{input_root}verified/")):
+        await require_validated_direct_uploads(session, user_id=user_id, keys=[req.key])
     return {"url": presign_download(req.key)}
 
 

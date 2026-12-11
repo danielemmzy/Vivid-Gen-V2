@@ -26,6 +26,7 @@ from app.core.exceptions import (
     EditorTimelineConflict,
     EditorTimelineInvalid,
     ForbiddenError,
+    InvalidGenerationParamsError,
     PreviewRenderConflict,
     ProjectNotFoundError,
     RenderJobNotFoundError,
@@ -506,6 +507,33 @@ async def test_project_audio_assets_validated_and_idempotent(db_session, monkeyp
                 key=f"uploads/{USER_ID}/editor/cover.png",
                 file_name="cover.png",
                 mime_type="image/png",
+            ),
+            user_id=USER_ID,
+            session=db_session,
+        )
+
+    staging_key = f"uploads/{USER_ID}/direct/editorAudio/legacy-stage.mp3"
+    db_session.add(TemporaryUpload(
+        id="upload_editor_audio_staging",
+        user_id=USER_ID,
+        object_key=staging_key,
+        purpose="editorAudio",
+        declared_size_bytes=1024,
+        actual_size_bytes=1024,
+        declared_content_type="audio/mpeg",
+        verified_content_type="audio/mpeg",
+        status="validated",
+        expires_at=datetime.now(UTC) + timedelta(hours=24),
+        validated_at=datetime.now(UTC),
+    ))
+    await db_session.flush()
+    with pytest.raises(InvalidGenerationParamsError, match="Verify this upload"):
+        await create_project_asset(
+            "proj_editor_test",
+            ProjectAssetRequest(
+                key=staging_key,
+                file_name="legacy-stage.mp3",
+                mime_type="audio/mpeg",
             ),
             user_id=USER_ID,
             session=db_session,

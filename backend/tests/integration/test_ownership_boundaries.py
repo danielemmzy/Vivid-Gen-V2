@@ -11,6 +11,8 @@ leaves rows behind.
 """
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
@@ -21,6 +23,7 @@ from sqlalchemy.pool import NullPool
 from app.core.config import settings as app_settings
 from app.core.exceptions import (
     GenerationNotFoundError,
+    InvalidGenerationParamsError,
     ProjectNotFoundError,
 )
 from app.core.exceptions import BrandKitPricingUnavailable
@@ -29,6 +32,7 @@ from app.models.brand_kit import BrandKit
 from app.models.export import Export
 from app.models.generation import Generation
 from app.models.project import Project
+from app.models.temporary_upload import TemporaryUpload
 from app.routers.brand_kits import (
     BrandKitNotFoundError,
     CreateBrandKitRequest,
@@ -256,7 +260,7 @@ async def test_generation_read_and_rename_are_owner_scoped(db_session, owned_row
 
 
 @pytest.mark.asyncio
-async def test_media_presign_refuses_another_users_prefix(monkeypatch):
+async def test_media_presign_refuses_another_users_prefix_and_unvalidated_staging(monkeypatch, db_session):
     monkeypatch.setattr(
         "app.services.storage.s3.presign_download",
         lambda key, expires=900: f"https://signed.example/{key}",
@@ -264,11 +268,41 @@ async def test_media_presign_refuses_another_users_prefix(monkeypatch):
 
     with pytest.raises(HTTPException) as denied:
         await presign_download_endpoint(
-            DownloadRequest(key=f"generations/{OWNER}/master.mp4"), user_id=OTHER
+            DownloadRequest(key=f"generations/{OWNER}/master.mp4"), user_id=OTHER, session=db_session
         )
     assert denied.value.status_code == 403
 
     allowed = await presign_download_endpoint(
-        DownloadRequest(key=f"generations/{OTHER}/master.mp4"), user_id=OTHER
+        DownloadRequest(key=f"generations/{OTHER}/master.mp4"), user_id=OTHER, session=db_session
     )
     assert allowed["url"] == f"https://signed.example/generations/{OTHER}/master.mp4"
+
+    with pytest.raises(InvalidGenerationParamsError) as unvalidated:
+        await presign_download_endpoint(
+            DownloadRequest(key=f"uploads/{OTHER}/direct/editorAudio/untracked.mp3"),
+            user_id=OTHER,
+            session=db_session,
+        )
+    assert "verify this upload" in str(unvalidated.value).lower()
+
+    verified_key = f"uploads/{OTHER}/verified/editorAudio/upload_media_presign-{'a' * 64}.mp3"
+    db_session.add(TemporaryUpload(
+        id="upload_media_presign",
+        user_id=OTHER,
+        object_key=verified_key,
+        source_object_key=f"uploads/{OTHER}/direct/editorAudio/upload_media_presign.mp3",
+        validated_sha256="a" * 64,
+        purpose="editorAudio",
+        declared_size_bytes=3,
+        actual_size_bytes=3,
+        declared_content_type="audio/mpeg",
+        verified_content_type="audio/mpeg",
+        status="validated",
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
+        validated_at=datetime.now(UTC),
+    ))
+    await db_session.flush()
+    signed_verified = await presign_download_endpoint(
+        DownloadRequest(key=verified_key), user_id=OTHER, session=db_session
+    )
+    assert signed_verified["url"] == f"https://signed.example/{verified_key}"
