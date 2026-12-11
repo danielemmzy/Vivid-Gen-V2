@@ -128,6 +128,27 @@ const tools: {
   },
 ];
 
+const quickStarts = [
+  {
+    href: "/create/text-to-video",
+    label: "Storyboard",
+    detail: "Plan and review a multi-scene video",
+    icon: Clapperboard,
+  },
+  {
+    href: "/create/image-to-video",
+    label: "Video",
+    detail: "Start from an image reference",
+    icon: FileVideo2,
+  },
+  {
+    href: "/create/text-to-image",
+    label: "Image",
+    detail: "Create a visual from a prompt",
+    icon: ImageIcon,
+  },
+] as const;
+
 export default async function CreatePage({
   searchParams,
 }: {
@@ -154,6 +175,23 @@ export default async function CreatePage({
           <Clapperboard className="size-5" />
         </span>
       </header>
+
+      <nav
+        aria-label="Quick create"
+        className="-mt-5 grid grid-cols-3 gap-2 sm:hidden"
+      >
+        {quickStarts.map(({ href, label, detail, icon: Icon }) => (
+          <Link
+            href={href}
+            key={href}
+            aria-label={`${label}: ${detail}`}
+            className="border-border bg-card text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-center text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <Icon aria-hidden="true" className="size-4" />
+            <span>{label}</span>
+          </Link>
+        ))}
+      </nav>
 
       <section className="studio-director-panel">
         <div className="studio-panel-heading">

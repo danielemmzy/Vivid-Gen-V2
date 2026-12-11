@@ -13,6 +13,7 @@ import {
   SidebarTrigger,
 } from "~/components/ui/sidebar";
 import { AppSidebar } from "~/components/sidebar/app-sidebar";
+import { MobileStudioNavigation } from "~/components/sidebar/mobile-studio-navigation";
 import { Separator } from "~/components/ui/separator";
 import {
   Breadcrumb,
@@ -83,7 +84,7 @@ export default async function RootLayout({
                   </div>
                   <ThemeToggle />
                 </header>
-                <main className="flex-1 overflow-y-auto">
+                <main className="flex-1 overflow-y-auto pb-20 md:pb-0">
                   {session && !session.user.emailVerified ? (
                     <div className="border-b border-amber-400/20 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
                       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
@@ -99,6 +100,7 @@ export default async function RootLayout({
                   ) : null}
                   {children}
                 </main>
+                <MobileStudioNavigation />
               </SidebarInset>
             </SidebarProvider>
           </Providers>
