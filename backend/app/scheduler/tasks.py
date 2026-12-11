@@ -48,6 +48,7 @@ from app.repository.ai_models import AIModelRepository
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
+from app.services.providers.fal.status import normalize_fal_status
 from app.services.generation.submission_claim import (
     SUBMISSION_CLAIM_KEY,
     claim_is_active,
@@ -359,15 +360,21 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 # directly here froze the API process's event loop for the
                 # duration of every provider round trip; the provider client
                 # elsewhere already uses to_thread for the same reason.
-                status = await asyncio.to_thread(
+                raw_status = await asyncio.to_thread(
                     fal_client.status, model.provider_model_id, row.provider_request_id, with_logs=False
                 )
+                status_observation = normalize_fal_status(
+                    raw_status, expected_request_id=row.provider_request_id,
+                )
             except Exception as exc:  # noqa: BLE001 - treat an unreachable provider as unresolved this pass
-                logger.warning("reconciliation_status_check_failed", generation_id=row.id, error=str(exc))
+                logger.warning(
+                    "reconciliation_status_check_failed",
+                    generation_id=row.id,
+                    error_type=type(exc).__name__,
+                )
                 continue
 
-            status_name = getattr(status, "status", None) or (status.get("status") if isinstance(status, dict) else None)
-            if status_name == "COMPLETED":
+            if status_observation.outcome == "completed":
                 try:
                     provider_result = await asyncio.to_thread(
                         fal_client.result, model.provider_model_id, row.provider_request_id,
@@ -425,7 +432,7 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 await enqueue_generation_finalize(current.id)
                 recovered += 1
                 logger.info("reconciliation_recovered_provider_result", generation_id=row.id)
-            elif status_name in ("ERROR", "CANCELLED"):
+            elif status_observation.outcome == "provider_terminal_failure":
                 await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_PROVIDER_FAILED")
                 repaired += 1
             # else still legitimately in progress on fal's side — leave it

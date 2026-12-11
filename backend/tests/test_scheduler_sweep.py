@@ -38,6 +38,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from fal_client.client import Completed, InProgress, Queued
 
 from app.core.constants import GenerationStatus
 from app.scheduler import scheduler as scheduler_module
@@ -436,6 +437,71 @@ async def test_fal_completed_is_reenqueued_for_finalize(monkeypatch):
     assert row.status == GenerationStatus.POSTPROCESSING
     assert row.metadata_json["provider_output_url"] == "https://fal.example/image.png"
     assert row.metadata_json["provider_content_type"] == "image/png"
+
+
+async def test_native_fal_completed_is_recovered_and_finalized(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_native_done")
+    statuses = {"fal_native_done": Completed(logs=None, metrics={"inference_time": 1.2})}
+    results = {"fal_native_done": {"images": [{"url": "https://fal.example/native.png"}]}}
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
+
+    assert harness.status_calls == ["fal_native_done"]
+    assert harness.result_calls == [("fal-model:model_sweep", "fal_native_done")]
+    assert harness.finalize == [row.id]
+    assert harness.refunds == []
+    assert row.status == GenerationStatus.POSTPROCESSING
+    assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
+
+
+async def test_native_fal_completed_error_is_terminal_and_does_not_fetch_result(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_native_failed", credits=4)
+    statuses = {
+        "fal_native_failed": Completed(logs=None, metrics={}, error="inference failed"),
+    }
+
+    result, harness = await _run(monkeypatch, [row], statuses=statuses, provider="fal")
+
+    assert harness.result_calls == []
+    assert harness.refunds == [
+        (row.user_id, row.id, 4, "Reconciliation refund: STUCK_PROVIDER_FAILED")
+    ]
+    assert row.status == GenerationStatus.REFUNDED
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+
+
+@pytest.mark.parametrize("status", [Queued(position=2), InProgress(logs=None)])
+async def test_native_fal_queued_or_running_stays_held(monkeypatch, status):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_native_waiting")
+    result, harness = await _run(
+        monkeypatch, [row], statuses={"fal_native_waiting": status}, provider="fal",
+    )
+
+    assert harness.refunds == []
+    assert harness.result_calls == []
+    assert row.status == GenerationStatus.PROCESSING
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+@pytest.mark.parametrize("response", [
+    {"status": "IN_PROGRESS", "request_id": "fal-wrong-request"},
+    SimpleNamespace(status="UNKNOWN"),
+])
+async def test_unrecognized_or_mismatched_fal_status_keeps_credits_held(monkeypatch, response):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_expected_request", credits=8)
+
+    result, harness = await _run(
+        monkeypatch,
+        [row],
+        statuses={"fal_expected_request": response},
+        provider="fal",
+    )
+
+    assert harness.refunds == []
+    assert harness.result_calls == []
+    assert row.status == GenerationStatus.PROCESSING
+    assert row.error_code is None
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
 async def test_fal_result_retrieval_failure_keeps_generation_reserved(monkeypatch):
