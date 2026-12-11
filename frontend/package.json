@@ -20,7 +20,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:email": "node --experimental-strip-types --test src/lib/email/transport.test.ts src/lib/email/auth-verification.test.ts src/lib/email/auth-password-reset.test.ts src/lib/email/auth-security.test.ts src/lib/password-reset-lock.test.ts",
-    "test:unit": "node --experimental-strip-types --test src/components/projects/editor/timeline-model.test.ts src/components/jsx-escapes.test.ts src/components/home/dashboard-data.test.ts src/components/projects/projects-library-model.test.ts src/components/generation-detail-model.test.ts src/lib/project-poll-status.test.ts src/lib/director-submission.test.ts src/lib/director-resume.test.ts src/lib/shot-version-picker.test.ts src/lib/brand-kit-display.test.ts src/lib/admin-review-display.test.ts src/lib/admin-review-forms.test.ts",
+    "test:unit": "node --experimental-strip-types --test src/components/projects/editor/timeline-model.test.ts src/components/jsx-escapes.test.ts src/components/home/dashboard-data.test.ts src/components/projects/projects-library-model.test.ts src/components/generation-detail-model.test.ts src/lib/project-poll-status.test.ts src/lib/director-submission.test.ts src/lib/director-resume.test.ts src/lib/shot-version-picker.test.ts src/lib/brand-kit-display.test.ts src/lib/admin-review-display.test.ts src/lib/admin-review-forms.test.ts src/lib/mobile-studio-navigation.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install --with-deps chromium"
   },

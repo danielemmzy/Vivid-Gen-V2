@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { buildProjectListSearch } from "~/components/projects/projects-library-model";
 import { auth } from "~/lib/auth";
 import { BackendError, backendFetch } from "~/lib/backend";
 import type {
@@ -576,19 +577,15 @@ export async function listProjects(
   status = "",
 ) {
   const uid = await userId();
-  const search = new URLSearchParams({
-    limit: String(limit),
-    offset: String(offset),
-  });
-  if (query.trim()) search.set("q", query.trim());
-  if (status) search.set("status", status);
   return backendFetch<{
     projects: Project[];
     limit: number;
     offset: number;
     /** True when at least one older project exists beyond this page. */
     has_more: boolean;
-  }>(uid, `/projects?${search.toString()}`, { method: "GET" });
+  }>(uid, `/projects?${buildProjectListSearch(limit, offset, query, status)}`, {
+    method: "GET",
+  });
 }
 
 export async function getProject(id: string) {
