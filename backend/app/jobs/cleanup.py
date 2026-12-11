@@ -1,30 +1,34 @@
 """Scheduled housekeeping jobs — expired presigned-upload orphans, old
 webhook_event rows, and preview retention. Run by scheduler/tasks.py, not by
 user-triggered requests."""
+import asyncio
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
-
-import asyncio
+from pathlib import Path
 
 from sqlalchemy import delete, func, or_, select
 
+from app.core.config import settings
 from app.core.database import system_session
 from app.core.logging import get_logger
-from app.models.render_job import RenderJob
 from app.models.asset import Asset
+from app.models.brand_kit import BrandKit
 from app.models.export import ContentVariant, Export
 from app.models.generation import Generation
-from app.models.project import Character, Project, Shot
-from app.models.brand_kit import BrandKit
 from app.models.production_plan import ProductionPlanRecord
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
+from app.models.project import Character, Project, Shot
+from app.models.render_job import RenderJob
 from app.models.temporary_upload import TemporaryUpload
 from app.models.webhook_event import WebhookEvent
-from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.services.production.settlement_service import (
-    _add_event, _record_refund_failure, _set_session_scope, settle_full_refund,
+    _add_event,
+    _record_refund_failure,
+    _set_session_scope,
+    settle_full_refund,
 )
-from app.core.config import settings
 from app.services.storage.s3 import delete_object, object_exists
+from app.services.storage.upload_records import validated_upload_key
 
 logger = get_logger(__name__)
 
@@ -242,6 +246,39 @@ async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, k
     return any(_json_contains(value, key) for row in plans for value in row)
 
 
+def _owned_direct_upload_key(upload: TemporaryUpload, key: str) -> bool:
+    prefix = (
+        f"{settings.s3_input_prefix.rstrip('/')}/{upload.user_id}/direct/"
+        f"{upload.purpose}/"
+    )
+    return key.startswith(prefix) and ".." not in key.split("/")
+
+
+def _owned_validated_upload_key(upload: TemporaryUpload) -> bool:
+    """Require the immutable object key to match its persisted upload record."""
+    digest = upload.validated_sha256
+    if (
+        upload.status != "validated"
+        or not isinstance(digest, str)
+        or len(digest) != 64
+        or any(character not in "0123456789abcdef" for character in digest.lower())
+        or (
+            upload.source_object_key is not None
+            and not _owned_direct_upload_key(upload, upload.source_object_key)
+        )
+    ):
+        return False
+    expected = validated_upload_key(
+        input_prefix=settings.s3_input_prefix,
+        user_id=upload.user_id,
+        purpose=upload.purpose,
+        upload_id=upload.id,
+        sha256=digest,
+        extension=Path(upload.object_key).suffix or ".upload",
+    )
+    return upload.object_key == expected
+
+
 async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
     """Delete expired, unreferenced direct uploads after checking every owner.
 
@@ -267,6 +304,9 @@ async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
         )).scalars().all()
         for row in pinned_sources:
             source_key = row.source_object_key
+            if not source_key or not _owned_direct_upload_key(row, source_key):
+                logger.warning("temporary_upload_source_outside_owned_prefix", upload_id=row.id)
+                continue
             if not source_key or await _temporary_upload_is_referenced(session, row, key=source_key):
                 continue
             try:
@@ -296,8 +336,15 @@ async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
         )).scalars().all()
 
         for row in rows:
-            owned_prefix = f"{settings.s3_input_prefix.rstrip('/')}/{row.user_id}/direct/"
-            if not row.object_key.startswith(owned_prefix) or ".." in row.object_key.split("/"):
+            if row.status == "validated" and row.object_key.startswith(
+                f"{settings.s3_input_prefix.rstrip('/')}/{row.user_id}/verified/"
+            ):
+                identity_is_owned = _owned_validated_upload_key(row)
+            else:
+                # Legacy direct-upload records are still safe to retire when
+                # the key is record-bound to this user's direct purpose path.
+                identity_is_owned = _owned_direct_upload_key(row, row.object_key)
+            if not identity_is_owned:
                 row.status = "reference_review"
                 continue
             try:
