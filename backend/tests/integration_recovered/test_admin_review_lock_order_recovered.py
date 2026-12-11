@@ -11,11 +11,16 @@ import pytest
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.constants import GenerationStatus
+from app.core.constants import CreditTransactionType, GenerationStatus, ProductionBudgetLedgerType
 from app.core.exceptions import InvalidGenerationParamsError
 from app.core.security import InternalPrincipal
 from app.models.admin_review import AdminReviewCase
+from app.models.credit import CreditTransaction
 from app.models.generation import Generation
+from app.models.production import Production
+from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
+from app.models.project import Project
+from app.routers import admin as admin_router
 from app.routers.admin import ResolveReviewRequest, resolve_review_case
 from app.scheduler import tasks
 
@@ -28,6 +33,9 @@ def _factory(engine):
 
 async def _seed(engine, as_system, *, status="processing", reason="provider_submission_outcome_unknown"):
     user_id = "user_lockrace_" + uuid4().hex
+    project_id = "proj_" + uuid4().hex[:24]
+    production_id = "prod_" + uuid4().hex[:24]
+    budget_id = "pbud_" + uuid4().hex[:24]
     generation_id = "gen_lockrace_" + uuid4().hex
     case_id = "review_lockrace_" + uuid4().hex
     request_id = "fal_lockrace_" + uuid4().hex
@@ -59,12 +67,51 @@ async def _seed(engine, as_system, *, status="processing", reason="provider_subm
             "VALUES ('flux-2','fal','fal-ai/flux-2','Flux','text_to_image','image',0.01) "
             "ON CONFLICT (id) DO UPDATE SET provider=EXCLUDED.provider, provider_model_id=EXCLUDED.provider_model_id"
         ))
+        session.add(Project(
+            id=project_id, user_id=user_id, title="Admin lock race", status="generating",
+            aspect_ratio="16:9", resolution="720p",
+        ))
+        await session.flush()
+        session.add(Production(
+            id=production_id, project_id=project_id, user_id=user_id,
+            status="running", execution_status="running",
+        ))
+        await session.flush()
+        session.add(ProductionBudget(
+            id=budget_id, production_id=production_id, project_id=project_id, user_id=user_id,
+            estimated_credits=10, reserved_credits=10, consumed_credits=0, refunded_credits=0,
+            status="reserved",
+        ))
+        await session.flush()
         await session.execute(text(
             "INSERT INTO core.generation (id,user_id,type,status,model_id,provider_request_id,credits_reserved,"
-            "credits_charged,estimated_provider_cost_usd,metadata_json,created_at) "
-            "VALUES (:gid,:uid,'text_to_image',:status,'flux-2',:rid,10,0,0.01,CAST(:meta AS json),:created)"
+            "credits_charged,estimated_provider_cost_usd,metadata_json,created_at,project_id,production_id) "
+            "VALUES (:gid,:uid,'text_to_video',:status,'flux-2',:rid,10,0,0.01,CAST(:meta AS json),:created,:pid,:prodid)"
         ), {"gid": generation_id, "uid": user_id, "status": status, "rid": request_id,
-            "meta": json.dumps(metadata), "created": datetime(1900, 1, 1, tzinfo=UTC)})
+            "meta": json.dumps(metadata), "created": datetime(1900, 1, 1, tzinfo=UTC),
+            "pid": project_id, "prodid": production_id})
+        session.add_all([
+            CreditTransaction(
+                id="credit_lockrace_" + uuid4().hex,
+                user_id=user_id,
+                generation_id=generation_id,
+                type=CreditTransactionType.GENERATION_RESERVATION,
+                amount=-10,
+                balance_before=100,
+                balance_after=90,
+                description="Synthetic production generation reservation",
+            ),
+            ProductionBudgetLedger(
+                id="pbl_lockrace_" + uuid4().hex,
+                production_id=production_id,
+                budget_id=budget_id,
+                user_id=user_id,
+                type=ProductionBudgetLedgerType.RESERVE,
+                amount=10,
+                reference_type="generation",
+                reference_id=generation_id,
+            ),
+        ])
         await session.execute(text(
             "INSERT INTO core.admin_review_case (id,generation_id,user_id,provider,status,reason,evidence_json) "
             "VALUES (:cid,:gid,:uid,'fal','open',:reason,CAST(:evidence AS json))"
@@ -141,9 +188,21 @@ async def _race(engine, as_system, *, scheduler_first: bool):
         await as_system(verify)
         generation = await verify.get(Generation, generation_id)
         case = await verify.get(AdminReviewCase, case_id)
+        assert generation.production_id is not None, "race must exercise a production-linked generation"
+        budget = (await verify.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == generation.production_id,
+        ))).scalar_one()
         balance = (await verify.execute(text('SELECT credits FROM auth."user" WHERE id=:uid'), {"uid": user_id})).scalar_one()
         refunds = (await verify.execute(text(
             "SELECT count(*) FROM core.credit_transaction WHERE generation_id=:gid AND type='GENERATION_REFUND'"
+        ), {"gid": generation_id})).scalar_one()
+        reservation_amount = (await verify.execute(text(
+            "SELECT coalesce(sum(amount),0) FROM core.credit_transaction WHERE generation_id=:gid "
+            "AND type='GENERATION_RESERVATION'"
+        ), {"gid": generation_id})).scalar_one()
+        refund_amount = (await verify.execute(text(
+            "SELECT coalesce(sum(amount),0) FROM core.credit_transaction WHERE generation_id=:gid "
+            "AND type='GENERATION_REFUND'"
         ), {"gid": generation_id})).scalar_one()
         case_count = (await verify.execute(text(
             "SELECT count(*) FROM core.admin_review_case WHERE generation_id=:gid"
@@ -151,9 +210,26 @@ async def _race(engine, as_system, *, scheduler_first: bool):
         events = (await verify.execute(text(
             "SELECT count(*) FROM core.admin_review_event WHERE case_id=:cid AND action='case_resolved'"
         ), {"cid": case_id})).scalar_one()
+        budget_refunds = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger "
+            "WHERE production_id=:pid AND type='refund' AND reference_type='generation' "
+            "AND reference_id=:gid AND amount=10"
+        ), {"pid": generation.production_id, "gid": generation_id})).scalar_one()
+        budget_other_refunds = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger "
+            "WHERE production_id=:pid AND type='refund'"
+        ), {"pid": generation.production_id})).scalar_one()
+        budget_reservations = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger "
+            "WHERE production_id=:pid AND type='reserve' AND reference_type='generation' "
+            "AND reference_id=:gid AND amount=10"
+        ), {"pid": generation.production_id, "gid": generation_id})).scalar_one()
     assert generation.status == GenerationStatus.REFUNDED
     assert case.status == "resolved" and case.decision == "provider_failed"
-    assert balance == 100 and refunds == 1 and events == 1 and case_count == 1
+    assert balance == 100 and refunds == 1 and reservation_amount == -10 and refund_amount == 10
+    assert events == 1 and case_count == 1
+    assert budget.reserved_credits == 10 and budget.refunded_credits == 10
+    assert budget_refunds == budget_other_refunds == budget_reservations == 1
 
 
 @pytest.mark.asyncio
@@ -257,9 +333,17 @@ async def test_cancellation_review_recovery_and_admin_resolution_do_not_deadlock
         resolution_events = (await verify.execute(text(
             "SELECT count(*) FROM core.admin_review_event WHERE case_id=:cid AND action='case_resolved'"
         ), {"cid": case_id})).scalar_one()
+        budget = (await verify.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == generation.production_id,
+        ))).scalar_one()
+        budget_refunds = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger WHERE production_id=:pid AND type='refund' "
+            "AND reference_type='generation' AND reference_id=:gid AND amount=10"
+        ), {"pid": generation.production_id, "gid": generation_id})).scalar_one()
     assert generation.status == GenerationStatus.REFUNDED
     assert case.status == "resolved" and case.decision == "provider_failed"
     assert balance == 100 and refunds == 1 and case_count == 1 and resolution_events == 1
+    assert budget.reserved_credits == 10 and budget.refunded_credits == 10 and budget_refunds == 1
 
 
 @pytest.mark.asyncio
@@ -330,10 +414,17 @@ async def test_provider_observation_and_scheduler_recovery_use_one_lock_order(
         observations = (await verify.execute(text(
             "SELECT count(*) FROM core.admin_review_event WHERE case_id=:cid AND action='provider_status_observed'"
         ), {"cid": case_id})).scalar_one()
+        budget = (await verify.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == generation.production_id,
+        ))).scalar_one()
+        budget_ledger = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger WHERE production_id=:pid"
+        ), {"pid": generation.production_id})).scalar_one()
     assert generation.status == GenerationStatus.PROCESSING
     assert case.status == "open"
     assert case.evidence_json["verified_provider_observation"]["provider_request_id"] == request_id
     assert refunds == 0 and observations == 1
+    assert budget.reserved_credits == 10 and budget.refunded_credits == 0 and budget_ledger == 1
 
 
 @pytest.mark.asyncio
@@ -377,3 +468,91 @@ async def test_original_opposite_lock_order_is_detected_by_postgres_deadlock_det
         await scheduler.close()
         await admin.close()
     assert "40P01" in outcomes, f"opposite lock order should be caught as a deadlock: {outcomes}"
+
+
+@pytest.mark.asyncio
+async def test_restoring_old_admin_helper_order_deadlocks_real_application_paths(
+    db_engine, as_system, monkeypatch,
+):
+    """Mutation sensitivity: the real route/scheduler paths fail with old case->generation order."""
+    user_id, generation_id, case_id, request_id = await _seed(db_engine, as_system)
+    factory = _factory(db_engine)
+    scheduler_session, admin_session = factory(), factory()
+    await as_system(scheduler_session)
+    await as_system(admin_session)
+    scheduler_locked, case_locked = asyncio.Event(), asyncio.Event()
+    release_scheduler = asyncio.Event()
+
+    async def old_case_first_helper(session, target_case_id):
+        case = (await session.execute(
+            select(AdminReviewCase).where(AdminReviewCase.id == target_case_id).with_for_update()
+        )).scalar_one_or_none()
+        if case is None:
+            return None, None
+        case_locked.set()
+        generation = (await session.execute(
+            select(Generation).where(Generation.id == case.generation_id).with_for_update()
+        )).scalar_one_or_none()
+        return case, generation
+
+    monkeypatch.setattr(admin_router, "_lock_generation_then_review_case", old_case_first_helper)
+    _pause_after_generation_lock(scheduler_session, scheduler_locked, release_scheduler)
+
+    async def scheduler_path():
+        return await tasks._queue_provider_result_review(
+            scheduler_session, generation_id, "fal-ai/flux-2", request_id, "synthetic missing output",
+        )
+
+    async def admin_path():
+        return await resolve_review_case(
+            case_id,
+            ResolveReviewRequest(decision="provider_failed", reason="Verified provider failure during mutation test",
+                                 provider_request_id=request_id),
+            InternalPrincipal(user_id="admin_mutation", role="admin"),
+            admin_session,
+        )
+
+    try:
+        scheduler_task = asyncio.create_task(scheduler_path())
+        await asyncio.wait_for(scheduler_locked.wait(), timeout=3)
+        admin_task = asyncio.create_task(admin_path())
+        await asyncio.wait_for(case_locked.wait(), timeout=3)
+        release_scheduler.set()
+        outcomes = await asyncio.wait_for(
+            asyncio.gather(scheduler_task, admin_task, return_exceptions=True), timeout=8,
+        )
+        sqlstates = {
+            getattr(getattr(outcome, "orig", None), "sqlstate", None)
+            for outcome in outcomes if isinstance(outcome, BaseException)
+        }
+        assert "40P01" in sqlstates, f"restored application lock order should deadlock: {outcomes!r}"
+    finally:
+        release_scheduler.set()
+        await scheduler_session.close()
+        await admin_session.close()
+
+    async with factory() as verify:
+        await as_system(verify)
+        generation = await verify.get(Generation, generation_id)
+        case = await verify.get(AdminReviewCase, case_id)
+        balance = (await verify.execute(text('SELECT credits FROM auth."user" WHERE id=:uid'), {"uid": user_id})).scalar_one()
+        refund_count = (await verify.execute(text(
+            "SELECT count(*) FROM core.credit_transaction WHERE generation_id=:gid AND type='GENERATION_REFUND'"
+        ), {"gid": generation_id})).scalar_one()
+        budget = (await verify.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == generation.production_id,
+        ))).scalar_one()
+        budget_refunds = (await verify.execute(text(
+            "SELECT count(*) FROM core.production_budget_ledger WHERE production_id=:pid AND type='refund'"
+        ), {"pid": generation.production_id})).scalar_one()
+        case_count = (await verify.execute(text(
+            "SELECT count(*) FROM core.admin_review_case WHERE generation_id=:gid"
+        ), {"gid": generation_id})).scalar_one()
+    assert case_count == 1
+    if generation.status == GenerationStatus.REFUNDED:
+        assert case.status == "resolved" and balance == 100 and refund_count == 1
+        assert budget.refunded_credits == 10 and budget_refunds == 1
+    else:
+        assert generation.status == GenerationStatus.PROCESSING
+        assert case.status == "open" and balance == 90 and refund_count == 0
+        assert budget.refunded_credits == 0 and budget_refunds == 0
