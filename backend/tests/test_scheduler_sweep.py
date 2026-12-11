@@ -538,6 +538,30 @@ async def test_fal_unrecognized_result_keeps_generation_reserved(monkeypatch):
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
+async def test_fal_result_with_conflicting_request_identity_is_not_adopted(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_expected_result", credits=7)
+    results = {
+        "fal_expected_result": {
+            "request_id": "fal_other_result",
+            "images": [{"url": "https://fal.example/wrong.png"}],
+        },
+    }
+
+    result, harness = await _run(
+        monkeypatch,
+        [row],
+        statuses={"fal_expected_result": {"status": "COMPLETED"}},
+        results=results,
+        provider="fal",
+    )
+
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert harness.result_review_calls == [(row.id, "result_payload_unrecognized")]
+    assert row.status == GenerationStatus.PROCESSING
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
 async def test_fal_result_recovery_does_not_overwrite_a_concurrent_callback(monkeypatch):
     scanned = _row(GenerationStatus.PROCESSING, provider_request_id="fal_callback_won")
     callback_winner = _row(

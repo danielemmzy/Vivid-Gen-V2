@@ -394,7 +394,11 @@ async def sweep_stuck_generations() -> dict[str, int]:
                     )
                     continue
 
-                output = extract_provider_media_output(provider_result, require_https=True)
+                output = extract_provider_media_output(
+                    provider_result,
+                    require_https=True,
+                    expected_request_id=row.provider_request_id,
+                )
                 if not output:
                     await _queue_provider_result_review(
                         session,

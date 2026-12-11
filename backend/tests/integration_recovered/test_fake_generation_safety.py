@@ -195,7 +195,10 @@ async def test_webhook_enqueues_finalize_through_the_real_queue_helper(db_sessio
         "payload": {"video": {"url": "file:///seam-output.mp4", "content_type": "video/mp4"}},
     }
     assert await handle_fal_webhook(db_session, payload) == {"ok": True, "queued": True}
-    assert pool.calls == [(('finalize_generation', result.id), {"_expires": 3600})]
+    assert pool.calls == [(
+        ('finalize_generation', result.id),
+        {"_expires": 3600, "_job_id": f"generation-finalize:{result.id}"},
+    )]
 
 
 @pytest.mark.asyncio

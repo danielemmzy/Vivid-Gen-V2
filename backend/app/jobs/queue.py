@@ -93,7 +93,13 @@ async def enqueue_generation_submission(generation_id: str) -> None:
 
 async def enqueue_generation_finalize(generation_id: str) -> None:
     pool = await get_queue()
-    await _enqueue(pool, "finalize_generation", generation_id, expires=3600)
+    await _enqueue(
+        pool,
+        "finalize_generation",
+        generation_id,
+        expires=3600,
+        job_id=f"generation-finalize:{generation_id}",
+    )
 
 
 async def enqueue_provider_cancellation(generation_id: str) -> None:
