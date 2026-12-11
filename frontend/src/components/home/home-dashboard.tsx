@@ -25,6 +25,8 @@ import {
   isInFlight,
 } from "~/components/generation-status-badge";
 import { HomePromptBar } from "~/components/home/prompt-bar";
+import { DashboardRefreshButton } from "~/components/home/dashboard-refresh-button";
+import { hasDashboardUnavailableData } from "~/components/home/dashboard-data";
 import { LottieMark } from "~/components/lottie-mark";
 import { VerificationNotice } from "~/components/account/verification-notice";
 import { ProjectStatusBadge } from "~/components/projects/status-badges";
@@ -155,9 +157,7 @@ export function HomeDashboard({
 }) {
   const firstName = user.name.split(" ")[0] ?? user.name;
   const inFlight = generations.filter((item) => isInFlight(item.status));
-  const hasUnavailableData = Object.values(dataStatus).some(
-    (status) => status === "unavailable",
-  );
+  const hasUnavailableData = hasDashboardUnavailableData(dataStatus);
 
   return (
     <div className="studio-dashboard mx-auto max-w-[1440px] space-y-9 px-5 py-7 sm:px-8 sm:py-9">
@@ -189,14 +189,19 @@ export function HomeDashboard({
       </section>
 
       {!emailVerified ? <VerificationNotice /> : null}
-      {emailVerified && hasUnavailableData ? (
-        <p
+      {hasUnavailableData ? (
+        <div
           className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm text-amber-100"
           role="alert"
         >
-          Some workspace data is unavailable right now. Refresh to try again; no
-          missing values are shown as zero.
-        </p>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p>
+              Some workspace data could not be loaded. Missing values are shown
+              as unavailable, not zero.
+            </p>
+            <DashboardRefreshButton />
+          </div>
+        </div>
       ) : null}
 
       <section aria-labelledby="quick-starts-title">
@@ -410,9 +415,17 @@ export function HomeDashboard({
         <div className="studio-data-panel">
           <div className="studio-section-head">
             <h2>Recent generations</h2>
-            <Link href="/generations" className="studio-text-link">
-              View all <ArrowRight className="size-4" />
-            </Link>
+            <div className="flex items-center gap-3">
+              {inFlight.length > 0 ? (
+                <DashboardRefreshButton
+                  label="Refresh status"
+                  variant="ghost"
+                />
+              ) : null}
+              <Link href="/generations" className="studio-text-link">
+                View all <ArrowRight className="size-4" />
+              </Link>
+            </div>
           </div>
           {dataStatus.generations === "unavailable" ? (
             <p className="text-muted-foreground p-4 text-sm" role="alert">

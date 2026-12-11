@@ -20,3 +20,12 @@ export async function readDashboard<T>(read: Promise<T>): Promise<T | null> {
 export function formatDashboardCount(count: number, hasMore: boolean) {
   return hasMore ? `${count}+` : String(count);
 }
+
+export type DashboardDataStatus = Record<
+  "generations" | "balance" | "transactions" | "projects",
+  "ready" | "unavailable"
+>;
+
+export function hasDashboardUnavailableData(status: DashboardDataStatus) {
+  return Object.values(status).some((value) => value === "unavailable");
+}

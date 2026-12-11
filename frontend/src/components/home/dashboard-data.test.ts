@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   formatDashboardCount,
+  hasDashboardUnavailableData,
   isNextRedirectError,
   readDashboard,
 } from "./dashboard-data.ts";
@@ -32,4 +33,25 @@ void test("dashboard does not swallow an authentication redirect", async () => {
 void test("dashboard marks paged counts as lower bounds", () => {
   assert.equal(formatDashboardCount(5, false), "5");
   assert.equal(formatDashboardCount(50, true), "50+");
+});
+
+void test("dashboard retry banner is driven by any unavailable account data", () => {
+  assert.equal(
+    hasDashboardUnavailableData({
+      generations: "ready",
+      balance: "ready",
+      transactions: "ready",
+      projects: "ready",
+    }),
+    false,
+  );
+  assert.equal(
+    hasDashboardUnavailableData({
+      generations: "ready",
+      balance: "ready",
+      transactions: "unavailable",
+      projects: "ready",
+    }),
+    true,
+  );
 });
