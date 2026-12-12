@@ -21,6 +21,7 @@ import {
   isVideoType,
   TYPE_LABELS,
 } from "~/lib/generation-types";
+import { generationLibraryViewState } from "~/components/generation-library-model";
 
 type StatusFilter = "all" | "processing" | "completed" | "failed";
 
@@ -54,6 +55,15 @@ export function GenerationsLibrary({
     status: StatusFilter;
   }>({ status: "all" });
   const actionLock = useRef(false);
+  const emptyState = generationLibraryViewState({
+    hasItems: items.length > 0,
+    hasFilters: Boolean(
+      appliedFilters.query ||
+      appliedFilters.type ||
+      appliedFilters.status !== "all",
+    ),
+    hasError: Boolean(loadError),
+  });
 
   if (!isVerified) {
     return (
@@ -78,7 +88,7 @@ export function GenerationsLibrary({
     setFiltering(true);
     setLoadError(null);
     try {
-      const page = await listGenerations(PAGE_SIZE);
+      const page = await listGenerations(PAGE_SIZE, undefined, appliedFilters);
       setItems(page.generations);
       setHasMore(page.has_more);
       setNextCursor(page.next_cursor);
@@ -110,11 +120,9 @@ export function GenerationsLibrary({
       setHasMore(page.has_more);
       setNextCursor(page.next_cursor);
       setAppliedFilters(nextFilters);
-    } catch (err) {
+    } catch {
       setLoadError(
-        err instanceof Error
-          ? err.message
-          : "Couldn’t apply filters. Try again.",
+        "We couldn’t apply those filters. Check your connection and try again.",
       );
     } finally {
       actionLock.current = false;
@@ -138,11 +146,9 @@ export function GenerationsLibrary({
       });
       setHasMore(next.has_more);
       setNextCursor(next.next_cursor);
-    } catch (err) {
+    } catch {
       setLoadError(
-        err instanceof Error
-          ? err.message
-          : "Couldn\u2019t load more generations. Try again.",
+        "We couldn’t load more generations. Check your connection and try again.",
       );
     } finally {
       actionLock.current = false;
@@ -212,11 +218,7 @@ export function GenerationsLibrary({
         </Button>
       </form>
 
-      {loadError &&
-      items.length === 0 &&
-      appliedFilters.status === "all" &&
-      !appliedFilters.query &&
-      !appliedFilters.type ? (
+      {emptyState === "error" ? (
         <div
           className="flex flex-col items-center gap-3 rounded-xl border py-12 text-center"
           role="alert"
@@ -228,14 +230,19 @@ export function GenerationsLibrary({
             onClick={() => void retryInitialLoad()}
             disabled={filtering}
           >
-            {filtering ? "Retrying…" : "Retry"}
+            {filtering
+              ? "Retrying…"
+              : emptyState === "error" &&
+                  (appliedFilters.query ||
+                    appliedFilters.type ||
+                    appliedFilters.status !== "all")
+                ? "Retry search"
+                : "Retry"}
           </Button>
         </div>
-      ) : items.length === 0 ? (
+      ) : emptyState === "empty" || emptyState === "no-results" ? (
         <div className="text-muted-foreground rounded-xl border py-16 text-center text-sm">
-          {!appliedFilters.query &&
-          !appliedFilters.type &&
-          appliedFilters.status === "all"
+          {emptyState === "empty"
             ? "Nothing here yet \u2014 start your first generation from Create."
             : "No generations match your filters."}
         </div>
