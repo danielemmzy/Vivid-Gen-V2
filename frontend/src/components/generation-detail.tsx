@@ -17,6 +17,7 @@ import { Input } from "~/components/ui/input";
 import { useGenerationPoll } from "~/hooks/use-generation-poll";
 import { isVideoType, TYPE_LABELS } from "~/lib/generation-types";
 import { normalizeGenerationTitle } from "~/components/generation-detail-model";
+import { GenerationCreditSummary } from "~/components/generation-credit-summary";
 
 // gap-closure: matches backend/app/core/constants.py::GenerationStatus —
 // only these states are actually cancellable server-side (see
@@ -213,6 +214,8 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
         )}
       </div>
 
+      <GenerationCreditSummary generation={generation} />
+
       <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
         <Field
           label="Type"
@@ -242,16 +245,6 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
                 )
               : "\u2014"
           }
-        />
-        <Field
-          label="Credits reserved"
-          value={generation.credits_reserved.toLocaleString()}
-          mono
-        />
-        <Field
-          label="Credits charged"
-          value={generation.credits_charged.toLocaleString()}
-          mono
         />
       </dl>
     </div>

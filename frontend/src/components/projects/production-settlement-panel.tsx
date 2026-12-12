@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { getProductionSettlement, requestProductionSettlementRefund } from "~/actions/productions";
 import type { ProductionSettlement } from "~/actions/productions";
 import { Button } from "~/components/ui/button";
+import { productionRefundStatusCopy } from "~/components/generation-credit-summary-model";
 
 export function ProductionSettlementPanel({ productionId }: { productionId: string }) {
   const [settlement, setSettlement] = useState<ProductionSettlement | null>(null);
@@ -54,7 +55,7 @@ export function ProductionSettlementPanel({ productionId }: { productionId: stri
   }
   if (!settlement) return null;
 
-  const processing = settlement.status === "refund_processing" || settlement.status === "escalated";
+  const pendingRefund = productionRefundStatusCopy(settlement.status);
   const settled = settlement.status === "settled";
   return <section className="rounded-xl border border-amber-500/30 bg-card p-5" aria-live="polite">
     <div className="flex flex-wrap items-start justify-between gap-4">
@@ -68,8 +69,11 @@ export function ProductionSettlementPanel({ productionId }: { productionId: stri
     </div>
     {settled ? (
       <p className="mt-4 text-sm text-emerald-500">{settlement.refund_credits} credits refunded. Your completed scenes remain available.</p>
-    ) : processing ? (
-      <p className="mt-4 text-sm text-muted-foreground">Refund processing. We’ll update this status after your credit balance is settled. Your completed scenes remain available.</p>
+    ) : pendingRefund ? (
+      <p className="mt-4 text-sm text-muted-foreground" role="status">
+        <span className="font-medium">{pendingRefund.label}.</span>{" "}
+        {pendingRefund.message}
+      </p>
     ) : (
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button size="sm" onClick={() => void requestRefund()} disabled={busy}>
