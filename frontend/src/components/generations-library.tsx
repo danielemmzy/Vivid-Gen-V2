@@ -31,18 +31,20 @@ export function GenerationsLibrary({
   initialHasMore = false,
   initialNextCursor = null,
   isVerified = true,
+  initialError = null,
 }: {
   generations: GenerationResult[];
   initialHasMore?: boolean;
   initialNextCursor?: string | null;
   isVerified?: boolean;
+  initialError?: string | null;
 }) {
   const [items, setItems] = useState(generations);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [loadingMore, setLoadingMore] = useState(false);
   const [filtering, setFiltering] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(initialError);
   const [query, setQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -55,8 +57,12 @@ export function GenerationsLibrary({
 
   if (!isVerified) {
     return (
-      <p role="status" className="text-muted-foreground rounded-xl border p-5 text-sm">
-        Verify your email to see your generations. Your saved work will appear here afterward.
+      <p
+        role="status"
+        className="text-muted-foreground rounded-xl border p-5 text-sm"
+      >
+        Verify your email to see your generations. Your saved work will appear
+        here afterward.
       </p>
     );
   }
@@ -65,6 +71,27 @@ export function GenerationsLibrary({
   const types = Array.from(
     new Set([...knownTypes, ...items.map((g) => g.type)]),
   );
+
+  async function retryInitialLoad() {
+    if (actionLock.current) return;
+    actionLock.current = true;
+    setFiltering(true);
+    setLoadError(null);
+    try {
+      const page = await listGenerations(PAGE_SIZE);
+      setItems(page.generations);
+      setHasMore(page.has_more);
+      setNextCursor(page.next_cursor);
+      setAppliedFilters({ status: "all" });
+    } catch {
+      setLoadError(
+        "We couldn’t load your generations. Check your connection and try again.",
+      );
+    } finally {
+      actionLock.current = false;
+      setFiltering(false);
+    }
+  }
 
   async function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,7 +212,26 @@ export function GenerationsLibrary({
         </Button>
       </form>
 
-      {items.length === 0 ? (
+      {loadError &&
+      items.length === 0 &&
+      appliedFilters.status === "all" &&
+      !appliedFilters.query &&
+      !appliedFilters.type ? (
+        <div
+          className="flex flex-col items-center gap-3 rounded-xl border py-12 text-center"
+          role="alert"
+        >
+          <p className="text-destructive text-sm">{loadError}</p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void retryInitialLoad()}
+            disabled={filtering}
+          >
+            {filtering ? "Retrying…" : "Retry"}
+          </Button>
+        </div>
+      ) : items.length === 0 ? (
         <div className="text-muted-foreground rounded-xl border py-16 text-center text-sm">
           {!appliedFilters.query &&
           !appliedFilters.type &&

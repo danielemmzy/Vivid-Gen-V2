@@ -201,9 +201,9 @@ export interface AdminSettlementCase {
   events: AdminReviewEvent[];
 }
 
-export async function listAdminSettlementCases(status?: string): Promise<
-  AdminSettlementCase[]
-> {
+export async function listAdminSettlementCases(
+  status?: string,
+): Promise<AdminSettlementCase[]> {
   const { userId, role } = await requireStaff();
   const response = await backendFetch<{ cases: AdminSettlementCase[] }>(
     userId,

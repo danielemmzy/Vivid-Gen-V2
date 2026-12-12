@@ -36,9 +36,8 @@ export function AdminSettlementQueue({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(initialCases ? "" : "load");
   const [notice, setNotice] = useState("");
-  const [status, setStatus] = useState<
-    (typeof SETTLEMENT_STATUSES)[number]
-  >("all");
+  const [status, setStatus] =
+    useState<(typeof SETTLEMENT_STATUSES)[number]>("all");
   const [search, setSearch] = useState("");
 
   async function refresh(nextStatus = status) {

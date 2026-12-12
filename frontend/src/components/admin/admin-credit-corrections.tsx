@@ -285,8 +285,7 @@ export function AdminCreditCorrections({
           No {status} correction requests.
         </p>
       ) : null}
-      {(corrections?.length ?? 0) > 0 &&
-      visibleCorrections?.length === 0 ? (
+      {(corrections?.length ?? 0) > 0 && visibleCorrections?.length === 0 ? (
         <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
           No loaded correction requests match this search.
         </p>

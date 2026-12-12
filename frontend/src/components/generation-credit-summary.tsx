@@ -18,7 +18,10 @@ export function GenerationCreditSummary({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <Coins className="text-muted-foreground mt-0.5 size-4" aria-hidden="true" />
+          <Coins
+            className="text-muted-foreground mt-0.5 size-4"
+            aria-hidden="true"
+          />
           <div>
             <h2
               id="generation-credit-status-heading"
@@ -57,7 +60,10 @@ export function GenerationCreditSummary({
         {summary.settled
           ? "The final charge and any released credits are recorded in your credit activity."
           : "A cancellation request does not release held credits until the provider confirms the final outcome."}{" "}
-        <Link href="/credits" className="text-foreground underline underline-offset-4">
+        <Link
+          href="/credits"
+          className="text-foreground underline underline-offset-4"
+        >
           View credit activity
         </Link>
       </p>

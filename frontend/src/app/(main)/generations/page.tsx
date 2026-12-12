@@ -13,9 +13,24 @@ export default async function GenerationsPage() {
 
   // GET /generations is gated by require_verified_email on the backend. Show the
   // verification path instead of letting the 403 crash the page.
-  const page = session.user.emailVerified
-    ? await listGenerations(PAGE_SIZE)
-    : { generations: [], has_more: false, next_cursor: null };
+  let page: Awaited<ReturnType<typeof listGenerations>> = {
+    generations: [],
+    limit: PAGE_SIZE,
+    offset: 0,
+    has_more: false,
+    next_cursor: null,
+  };
+  let initialError: string | null = null;
+  if (session.user.emailVerified) {
+    try {
+      page = await listGenerations(PAGE_SIZE);
+    } catch {
+      // Do not turn an API/auth failure into an empty library. Keep diagnostic
+      // details in server logs and show a safe, retryable customer message.
+      initialError =
+        "We couldn’t load your generations. Check your connection and try again.";
+    }
+  }
 
   return (
     <div className="mx-auto max-w-5xl p-6">
@@ -35,6 +50,7 @@ export default async function GenerationsPage() {
         initialHasMore={page.has_more}
         initialNextCursor={page.next_cursor}
         isVerified={session.user.emailVerified}
+        initialError={initialError}
       />
     </div>
   );
