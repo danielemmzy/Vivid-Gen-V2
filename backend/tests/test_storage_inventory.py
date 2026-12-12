@@ -1,10 +1,15 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 
 from app.core.exceptions import StoredFileConflictError
-from app.jobs.storage_inventory import apply_size_reconciliation
+from app.jobs.storage_inventory import (
+    apply_size_reconciliation,
+    apply_size_reconciliation_failure,
+    size_reconciliation_backoff,
+    size_reconciliation_due,
+)
 from app.services.storage.inventory import merge_registration
 from app.services.storage.lifecycle import (
     permanent_delete_transition,
@@ -207,6 +212,32 @@ def test_reconciliation_marks_verified_size_available_and_preserves_unknowns():
     assert missing.size_bytes is None
     assert missing.status == "reconciliation_required"
     assert missing.reconciliation_error == "object_size_unavailable"
+
+
+def test_reconciliation_backoff_is_exponential_bounded_and_retryable():
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    record = _record(metadata_json={})
+
+    apply_size_reconciliation_failure(record, error="TimeoutError", now=now)
+    retry = record.metadata_json["size_reconciliation"]
+    assert retry["attempts"] == 1
+    assert datetime.fromisoformat(retry["next_attempt_at"]) == now.replace(minute=now.minute + 1)
+    assert not size_reconciliation_due(record.metadata_json, now=now)
+    assert size_reconciliation_due(record.metadata_json, now=now + timedelta(minutes=1))
+    assert size_reconciliation_due({"size_reconciliation": {"next_attempt_at": "malformed"}}, now=now)
+
+    for attempt in range(2, 20):
+        apply_size_reconciliation_failure(record, error="TimeoutError", now=now)
+    assert size_reconciliation_backoff(19) == timedelta(hours=24)
+    assert record.size_bytes is None
+    assert record.status == "reconciliation_required"
+
+
+def test_success_clears_unknown_size_retry_schedule():
+    now = datetime(2026, 12, 8, tzinfo=UTC)
+    record = _record(metadata_json={"size_reconciliation": {"attempts": 4, "next_attempt_at": "later"}})
+    apply_size_reconciliation(record, size_bytes=128, now=now)
+    assert "size_reconciliation" not in record.metadata_json
 
 
 def test_permanent_delete_is_only_eligible_after_retention_and_is_idempotent():

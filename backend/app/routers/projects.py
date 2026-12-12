@@ -920,6 +920,8 @@ async def create_project_asset(
     instead of a 500 or a duplicate.
     """
     await _get_owned_or_404(session, project_id, user_id)
+    from app.services.storage.upload_records import require_validated_direct_uploads
+    await require_validated_direct_uploads(session, user_id=user_id, keys=[body.key])
     prefix = f"{settings.s3_input_prefix}/{user_id}/"
     if not body.key.startswith(prefix) or ".." in body.key.split("/"):
         raise ForbiddenError(
