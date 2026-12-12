@@ -511,9 +511,52 @@ async def test_fal_result_retrieval_failure_keeps_generation_reserved(monkeypatc
     assert harness.finalize == []
     assert harness.refunds == []
     assert harness.result_calls == [("fal-model:model_sweep", "fal_result_unavailable")]
-    assert harness.result_review_calls == [(row.id, "result_retrieval_failed")]
+    assert harness.result_review_calls == []
     assert row.status == GenerationStatus.PROCESSING
+    assert row.metadata_json is None
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
+
+
+async def test_fal_completed_result_is_adopted_on_later_sweep_after_temporary_lookup_failure(monkeypatch):
+    row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_result_retry", credits=7)
+    statuses = {"fal_result_retry": Completed(logs=None, metrics={})}
+    results = {"fal_result_retry": {"images": [{"url": "https://fal.example/recovered.png"}]}}
+    failures = {"fal_result_retry"}
+    harness = Harness()
+    _install(
+        monkeypatch,
+        harness,
+        rows=[row],
+        statuses=statuses,
+        results=results,
+        failing_result_ids=failures,
+        provider="fal",
+    )
+
+    first = await tasks.sweep_stuck_generations()
+    assert row.status == GenerationStatus.PROCESSING
+    assert row.metadata_json is None
+    assert harness.finalize == []
+    assert harness.refunds == []
+    assert harness.result_review_calls == []
+
+    # The failure was transient: the next reconciliation pass can adopt the
+    # result for the same persisted provider request without resubmitting.
+    failures.clear()
+    second = await tasks.sweep_stuck_generations()
+
+    assert first == {"stuck": 1, "recovered": 0, "repaired": 0}
+    assert second == {"stuck": 1, "recovered": 1, "repaired": 0}
+    assert harness.result_calls == [
+        ("fal-model:model_sweep", "fal_result_retry"),
+        ("fal-model:model_sweep", "fal_result_retry"),
+    ]
+    assert harness.status_calls == ["fal_result_retry", "fal_result_retry"]
+    assert harness.finalize == [row.id]
+    assert harness.refunds == []
+    assert harness.result_review_calls == []
+    assert row.status == GenerationStatus.POSTPROCESSING
+    assert row.metadata_json["provider_output_url"] == "https://fal.example/recovered.png"
 
 
 async def test_fal_unrecognized_result_keeps_generation_reserved(monkeypatch):
