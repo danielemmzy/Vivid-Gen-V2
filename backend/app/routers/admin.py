@@ -39,6 +39,11 @@ from app.services.admin.review_history import (
 from app.services.credits.corrections import CreditCorrectionService
 from app.services.credits.service import CreditService
 from app.services.entitlements import PLAN_CATALOG
+from app.services.providers.fal.status import (
+    FalRequestIdentityError,
+    FalStatusNormalizationError,
+    normalize_fal_status,
+)
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -59,33 +64,21 @@ class ResolveReviewRequest(BaseModel):
     provider_request_id: str | None = Field(default=None, min_length=1, max_length=255)
 
 
-def _fal_status_observation(status) -> tuple[str, str]:
-    """Map only known Fal status values to safe, non-provider-controlled data."""
-    value = getattr(status, "status", None)
-    if value is None and isinstance(status, dict):
-        value = status.get("status")
-    value = getattr(value, "value", value)
-    normalized = str(value or "").upper()
-    provider_error = getattr(status, "error", None)
-    provider_error_type = getattr(status, "error_type", None)
-    if isinstance(status, dict):
-        provider_error = status.get("error", provider_error)
-        provider_error_type = status.get("error_type", provider_error_type)
-    if normalized == "COMPLETED" and (provider_error or provider_error_type):
-        return normalized, "provider_terminal_failure"
-    outcomes = {
-        "IN_QUEUE": ("accepted", "processing"),
-        "IN_PROGRESS": ("processing", "processing"),
-        "COMPLETED": ("completed", "processing"),
-        "ERROR": ("provider_terminal_failure", "processing"),
-        "CANCELLED": ("provider_terminal_failure", "processing"),
-    }
-    if normalized not in outcomes:
+def _fal_status_observation(status, *, expected_request_id: str) -> tuple[str, str]:
+    """Map native Fal status classes to safe evidence bound to one request."""
+    try:
+        observation = normalize_fal_status(status, expected_request_id=expected_request_id)
+    except FalRequestIdentityError as exc:
+        raise InvalidGenerationParamsError(
+            "Fal returned a status for a different provider request; the case remains unchanged",
+            details={"code": "PROVIDER_REQUEST_ID_MISMATCH"},
+        ) from exc
+    except FalStatusNormalizationError as exc:
         raise InvalidGenerationParamsError(
             "Provider returned an unsupported status; the outcome remains under review",
             details={"code": "UNSUPPORTED_PROVIDER_STATUS"},
-        )
-    return normalized, outcomes[normalized][0]
+        ) from exc
+    return observation.status, observation.outcome
 
 
 async def _lock_generation_then_review_case(
@@ -203,17 +196,9 @@ async def observe_review_case_provider_status(
             ),
         ) from exc
 
-    status_name, outcome = _fal_status_observation(provider_status)
-    observed_request_id = getattr(provider_status, "request_id", None)
-    if isinstance(provider_status, dict):
-        observed_request_id = provider_status.get(
-            "request_id", provider_status.get("requestId", observed_request_id)
-        )
-    if observed_request_id is not None and str(observed_request_id) != provider_request_id:
-        raise InvalidGenerationParamsError(
-            "Fal returned a status for a different provider request; the case remains unchanged",
-            details={"code": "PROVIDER_REQUEST_ID_MISMATCH"},
-        )
+    status_name, outcome = _fal_status_observation(
+        provider_status, expected_request_id=provider_request_id,
+    )
 
     await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
     case, generation = await _lock_generation_then_review_case(session, case_id)

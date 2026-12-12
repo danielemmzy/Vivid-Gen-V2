@@ -1,5 +1,4 @@
 import type React from "react";
-import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
 import { Activity, Coins, Gauge, Sparkles } from "lucide-react";
 import {
   getCreditBalance,
@@ -9,21 +8,8 @@ import {
 import { getUsageSummary } from "~/actions/usage";
 import { TopUpOptions } from "~/components/credits/top-up-options";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { cn } from "~/lib/utils";
 import { ExportDataLink } from "~/components/account/export-data-link";
-
-// Verified transaction types — backend/app/core/constants.py::CreditTransactionType.
-// Anything not in this map still renders (falls back to the raw string) so a
-// future backend addition never breaks the page.
-const TYPE_LABELS: Record<string, string> = {
-  GRANT: "Free credits",
-  PURCHASE: "Purchase",
-  SUBSCRIPTION_RENEWAL: "Subscription renewal",
-  GENERATION_RESERVATION: "Reserved for generation",
-  GENERATION_CHARGE: "Generation charge",
-  GENERATION_REFUND: "Refund",
-  ADMIN_ADJUSTMENT: "Adjustment",
-};
+import { CreditTransactionHistory } from "~/components/credits/credit-transaction-history";
 
 export default async function CreditsPage() {
   const [{ credits }, { transactions }, usage, packages] = await Promise.all([
@@ -144,51 +130,7 @@ export default async function CreditsPage() {
         </Card>
       </section>
 
-      <div>
-        <h2 className="mb-3 text-sm font-medium">Transaction history</h2>
-        {transactions.length === 0 ? (
-          <Card>
-            <CardContent className="text-muted-foreground py-10 text-center text-sm">
-              No transactions yet. Your first generation will show up here.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="divide-border overflow-hidden rounded-xl border">
-            {transactions.map((txn) => (
-              <div
-                key={txn.id}
-                className="flex items-center justify-between gap-4 border-b px-4 py-3 last:border-b-0"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    {TYPE_LABELS[txn.type] ?? txn.type}
-                  </p>
-                  <p className="text-muted-foreground truncate text-xs">
-                    {txn.description ?? "—"} ·{" "}
-                    {formatDistanceToNow(new Date(txn.created_at), {
-                      addSuffix: true,
-                    })}
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p
-                    className={cn(
-                      "font-data text-sm font-medium",
-                      txn.amount >= 0 ? "text-success" : "text-foreground",
-                    )}
-                  >
-                    {txn.amount >= 0 ? "+" : ""}
-                    {txn.amount.toLocaleString()}
-                  </p>
-                  <p className="text-muted-foreground font-data text-xs">
-                    bal {txn.balance_after.toLocaleString()}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
+      <CreditTransactionHistory transactions={transactions} />
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 **Integration branch:** `codex/performance-integration-clean`  
 **Baseline:** `13d6186f96a1d281ed2c2239fa14399649761b54`  
-**Updated:** 2026-12-10 (Africa/Lagos)
+**Updated:** 2026-12-12 (Africa/Lagos)
 
 This board tracks implementation work only. Kevin's independent acceptance remains separate. No task is marked independently verified by this board.
 
@@ -42,3 +42,19 @@ This board tracks implementation work only. Kevin's independent acceptance remai
 1. Additional findings or acceptance changes from Kevin's complete register remain subject to independent tracking; the retrieved VG-ADM-004 criteria are now implemented and reported, not accepted.
 2. Browser verification is blocked by Docker DNS failure fetching Prisma's Linux engine during `npm ci`; the isolated frontend's current image remains unhealthy. No browser interaction has been verified.
 3. Hosted provider, S3, payment, email, and production behavior remains outside verification scope.
+
+## Campaign II integration update — 2026-12-12
+
+The rows above preserve prior campaign evidence. This dated update is the current integration ledger and supersedes older branch/commit/status values until those rows are fully reconciled.
+
+| Package | Current state | Integrated evidence / limitations |
+|---|---|---|
+| Integration | `codex/performance-integration-clean`, candidate after this batch will be pushed | Bravo dashboard/projects/mobile navigation base merged; Delta D2 storage-size fairness, D3 validated upload cleanup, D4 validated-identity consumers merged; Alpha A1 native Fal status normalization and A2 stable finalizer identity merged; Foxtrot VG-ADM-004 remains `CORRECTION REPORTED`. Unrelated local user changes remain unstaged. |
+| Bravo | Dashboard/projects/mobile base integrated; route-highlight follow-up pushed, pending integration | Current integration has the earlier Bravo batch. New route matching fix is in `parallel/bravo-dashboard-projects` at `a2b4b63`; it marks the longest matching route active. Workspace/team settings remain non-operational because corresponding APIs are absent. Admin review UI has been reassigned but is not complete. |
+| Alpha | A1/A2 integrated; A3 in progress on Alpha branch | Shared Fal native response normalization is in `backend/app/services/providers/fal/status.py`; scheduler consumes it; admin observation was wired to the same contract in this batch. Focused local tests include native queued/in-progress/completed/error and request mismatch. Lost-callback result retrieval/adoption remains limited: permanent callback loss with status-only completion still remains under review rather than fetching/adopting output. A3's DB checkpoint work is uncommitted on Alpha and not integrated. |
+| Delta | D2/D3/D4 integrated; D5 generation library reassigned | D2 backoff/rotation, D3 cleanup of validated temporary uploads, and D4 validated identity guards for download signing and project asset attachment are merged. Delta reported 18, 9, and 2 focused isolated-DB tests respectively on its branch; those runs were not reproduced against the integration candidate. Production bucket IAM/version immutability remains unverified. |
+| Charlie | Keyboard-shortcut guard pushed, pending integration | `parallel/charlie-director-editor` at `54cc204` adds form/control-aware editor shortcut handling. Agent reported 45 frontend unit tests pass; typecheck is unverified due missing worktree dependencies. No browser acceptance. Broader Director/timeline work remains incomplete. |
+| Echo | Browser verification blocked by the intentionally internal-only network | Internal frontend and API health checks pass. Compose sets `internal: true`, leaving host port 13001 unpublished; `docker port` is empty and host TCP is refused. Host Chromium exists, but no compatible browser binary is available in the isolated runner. Do not weaken network isolation. A browser runner on the same internal network requires a compatible pinned browser image. |
+| Customer credits | In progress | This batch adds category/search filtering and CSV export for the actual latest 100 ledger rows only, with spreadsheet-formula neutralization. It does not add provider-cost views, full ledger pagination, or new pricing/payment behavior. |
+
+The Stitch checklist remains 58 saved artifacts according to the last recorded inventory; this integration update does not claim new artifact acceptance or browser verification. Stitch counts and per-screen coverage still need a refreshed complete inventory.
