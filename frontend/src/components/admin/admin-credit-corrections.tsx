@@ -18,6 +18,7 @@ import {
 } from "~/lib/idempotency-key";
 import { formatReviewEvidence } from "~/lib/admin-review-display";
 import { validateCreditCorrectionForm } from "~/lib/admin-recovery-forms";
+import { matchesAdminQueueSearch } from "~/lib/admin-queue-filter";
 
 export function AdminCreditCorrections({
   initialCorrections,
@@ -41,6 +42,7 @@ export function AdminCreditCorrections({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState(initialCorrections ? "" : "load");
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
 
   async function load(next = status) {
     setBusyId("list");
@@ -153,6 +155,19 @@ export function AdminCreditCorrections({
     }
   }
 
+  const visibleCorrections = corrections?.filter((item) =>
+    matchesAdminQueueSearch(
+      search,
+      item.id,
+      item.user_id,
+      item.source_transaction_id,
+      item.requested_by,
+      item.approved_by,
+      item.reason,
+      String(item.amount),
+    ),
+  );
+
   return (
     <section className="space-y-4" aria-labelledby="corrections-heading">
       <header className="flex flex-wrap items-end justify-between gap-3">
@@ -248,13 +263,36 @@ export function AdminCreditCorrections({
         </div>
       </form>
 
+      <label className="grid max-w-xl gap-1.5 text-sm">
+        <span className="text-muted-foreground text-xs">
+          Search loaded requests
+        </span>
+        <input
+          className="border-border bg-background h-10 rounded-md border px-3"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Request, user, source transaction, or reason"
+          aria-label="Search loaded credit correction requests"
+        />
+        <span className="text-muted-foreground text-xs">
+          Search covers up to 50 requests returned for this status.
+        </span>
+      </label>
+
       {corrections?.length === 0 ? (
         <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
           No {status} correction requests.
         </p>
       ) : null}
+      {(corrections?.length ?? 0) > 0 &&
+      visibleCorrections?.length === 0 ? (
+        <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
+          No loaded correction requests match this search.
+        </p>
+      ) : null}
       <div className="space-y-3">
-        {corrections?.map((item) => (
+        {visibleCorrections?.map((item) => (
           <article
             key={item.id}
             className="border-border bg-card space-y-3 rounded-lg border p-4"

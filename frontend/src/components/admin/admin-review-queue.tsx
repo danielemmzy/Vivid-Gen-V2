@@ -28,6 +28,7 @@ import {
   type ReviewDecision,
 } from "~/lib/admin-review-forms";
 import { Textarea } from "~/components/ui/textarea";
+import { matchesAdminQueueSearch } from "~/lib/admin-queue-filter";
 import {
   Dialog,
   DialogContent,
@@ -56,6 +57,7 @@ export function AdminReviewQueue({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialCases ? "" : "load");
   const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
   const [actionByCase, setActionByCase] = useState<Record<string, string>>({});
   const [evidenceByCase, setEvidenceByCase] = useState<
     Record<string, { evidence_type: string; note: string }>
@@ -179,6 +181,19 @@ export function AdminReviewQueue({
     }
   }
 
+  const visibleCases = cases?.filter((reviewCase) =>
+    matchesAdminQueueSearch(
+      search,
+      reviewCase.id,
+      reviewCase.generation_id,
+      reviewCase.user_id,
+      reviewCase.provider,
+      reviewCase.status,
+      reviewCase.reason,
+      reviewCase.accepted_by,
+    ),
+  );
+
   return (
     <section className="space-y-6" aria-labelledby="provider-review-heading">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -244,6 +259,23 @@ export function AdminReviewQueue({
         </p>
       ) : null}
 
+      <label className="grid max-w-xl gap-1.5 text-sm">
+        <span className="text-muted-foreground text-xs">
+          Search loaded cases
+        </span>
+        <input
+          className="border-border bg-background h-10 rounded-md border px-3"
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Case, generation, user, provider, or reason"
+          aria-label="Search loaded provider review cases"
+        />
+        <span className="text-muted-foreground text-xs">
+          Search covers the 50 cases returned for this status.
+        </span>
+      </label>
+
       {cases?.length === 0 ? (
         <section className="rounded-lg border border-dashed p-10 text-center">
           <h2 className="font-medium">
@@ -255,9 +287,18 @@ export function AdminReviewQueue({
         </section>
       ) : null}
 
-      {cases?.length ? (
+      {(cases?.length ?? 0) > 0 && visibleCases?.length === 0 ? (
+        <section className="rounded-lg border border-dashed p-6 text-center">
+          <h2 className="font-medium">No matching cases</h2>
+          <p className="text-muted-foreground mt-1 text-sm">
+            Try another identifier or clear the search.
+          </p>
+        </section>
+      ) : null}
+
+      {visibleCases?.length ? (
         <div className="space-y-3">
-          {cases.map((reviewCase) => (
+          {visibleCases.map((reviewCase) => (
             <article
               key={reviewCase.id}
               className="border-border bg-card rounded-lg border p-4 sm:p-5"

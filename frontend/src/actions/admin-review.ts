@@ -201,13 +201,15 @@ export interface AdminSettlementCase {
   events: AdminReviewEvent[];
 }
 
-export async function listAdminSettlementCases(): Promise<
+export async function listAdminSettlementCases(status?: string): Promise<
   AdminSettlementCase[]
 > {
   const { userId, role } = await requireStaff();
   const response = await backendFetch<{ cases: AdminSettlementCase[] }>(
     userId,
-    "/admin/production-settlements?limit=50",
+    `/admin/production-settlements?limit=50${
+      status ? `&status=${encodeURIComponent(status)}` : ""
+    }`,
     { method: "GET" },
     role,
   );

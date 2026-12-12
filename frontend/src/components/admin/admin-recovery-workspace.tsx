@@ -45,20 +45,26 @@ export function AdminRecoveryWorkspace({
         aria-label="Recovery queues"
       >
         <Button
+          type="button"
           variant={section === "provider" ? "default" : "outline"}
+          aria-pressed={section === "provider"}
           onClick={() => setSection("provider")}
         >
           Provider outcomes
         </Button>
         <Button
+          type="button"
           variant={section === "settlements" ? "default" : "outline"}
+          aria-pressed={section === "settlements"}
           onClick={() => setSection("settlements")}
         >
           Production refunds
         </Button>
         {canAdminister ? (
           <Button
+            type="button"
             variant={section === "corrections" ? "default" : "outline"}
+            aria-pressed={section === "corrections"}
             onClick={() => setSection("corrections")}
           >
             Credit corrections
