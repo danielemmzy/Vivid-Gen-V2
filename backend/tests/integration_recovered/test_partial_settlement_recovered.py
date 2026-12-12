@@ -15,7 +15,7 @@ from app.jobs.cleanup import process_due_production_settlements
 from app.models.credit import CreditTransaction
 from app.models.generation import Generation
 from app.models.production import Production
-from app.models.production_budget import ProductionBudget
+from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
 from app.models.production_settlement import ProductionSettlementCase
 from app.models.production_task import ProductionTask
 from app.models.project import Project, Shot
@@ -221,9 +221,18 @@ async def test_correction_first_blocks_a_second_production_refund(db_engine, as_
                 CreditTransactionType.ADMIN_ADJUSTMENT,
             )),
         ))).scalars().all()
+        budget = (await session.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == production_id,
+        ))).scalar_one()
+        budget_refunds = (await session.execute(select(ProductionBudgetLedger).where(
+            ProductionBudgetLedger.production_id == production_id,
+            ProductionBudgetLedger.type == "refund",
+        ))).scalars().all()
     assert stored.status == "refund_processing"
     assert balance == 100
     assert sum(row.amount for row in reversals) == 60
+    assert budget.consumed_credits == 60 and budget.refunded_credits == 0
+    assert budget_refunds == []
 
 
 @pytest.mark.asyncio
@@ -252,6 +261,21 @@ async def test_production_refund_first_blocks_a_later_correction(db_engine, as_s
                 idempotency_key=f"refund-first-correction-{generation_id}",
             )
         await session.rollback()
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        budget = (await session.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == production_id,
+        ))).scalar_one()
+        budget_refunds = (await session.execute(select(ProductionBudgetLedger).where(
+            ProductionBudgetLedger.production_id == production_id,
+            ProductionBudgetLedger.type == "refund",
+        ))).scalars().all()
+        stored = (await session.execute(select(ProductionSettlementCase).where(
+            ProductionSettlementCase.id == case_id,
+        ))).scalar_one()
+    assert stored.status == "settled"
+    assert budget.consumed_credits == 60 and budget.refunded_credits == 60
+    assert len(budget_refunds) == 1 and budget_refunds[0].amount == 60
 
 
 @pytest.mark.asyncio
@@ -315,8 +339,22 @@ async def test_concurrent_correction_and_production_refund_share_one_budget(db_e
                 CreditTransactionType.ADMIN_ADJUSTMENT,
             )),
         ))).scalars().all()
+        budget = (await session.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == production_id,
+        ))).scalar_one()
+        budget_refunds = (await session.execute(select(ProductionBudgetLedger).where(
+            ProductionBudgetLedger.production_id == production_id,
+            ProductionBudgetLedger.type == "refund",
+        ))).scalars().all()
     assert balance == 100
     assert sum(row.amount for row in reversal_rows) == 60
+    assert budget.consumed_credits == 60
+    if settlement_result.status == "settled":
+        assert budget.refunded_credits == 60
+        assert len(budget_refunds) == 1 and budget_refunds[0].amount == 60
+    else:
+        assert budget.refunded_credits == 0
+        assert budget_refunds == []
 
 
 @pytest.mark.asyncio
