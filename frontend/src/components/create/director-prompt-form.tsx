@@ -20,6 +20,7 @@ import {
 } from "~/lib/director-submission";
 import {
   clearDirectorResume,
+  directorResumeFormValues,
   readDirectorResume,
   saveDirectorResume,
 } from "~/lib/director-resume";
@@ -100,7 +101,15 @@ export function DirectorPromptForm({
   useEffect(() => {
     const saved = readDirectorResume(RESUME_SCOPE);
     if (saved) {
-      setPrompt(saved.planInput.prompt);
+      const values = directorResumeFormValues(saved, "plan");
+      setPrompt(values.prompt);
+      setDuration(values.duration);
+      setPlatform(values.platform);
+      setStyle(values.style);
+      setAspectRatio(values.aspectRatio);
+      setResolution(values.resolution);
+      setQuality(values.quality);
+      setModelId(values.modelId);
       if (saved.projectId) {
         setPending({ projectId: saved.projectId, planInput: saved.planInput });
       } else {
@@ -110,7 +119,9 @@ export function DirectorPromptForm({
           idempotencyKey: saved.idempotencyKey,
         });
       }
-      setSubmitError("A previous Director request needs confirmation. Resume it to avoid creating duplicate work.");
+      setSubmitError(
+        "A previous Director request needs confirmation. Resume it to avoid creating duplicate work.",
+      );
     }
     setResumeLoaded(true);
   }, []);
@@ -181,7 +192,10 @@ export function DirectorPromptForm({
         projectInput,
         planInput,
         createProject: async (input, key) => {
-          const project = await createProject({ ...input, idempotencyKey: key });
+          const project = await createProject({
+            ...input,
+            idempotencyKey: key,
+          });
           saveDirectorResume(RESUME_SCOPE, {
             projectInput,
             planInput,
@@ -276,6 +290,9 @@ export function DirectorPromptForm({
               onChange={(event) => setDuration(Number(event.target.value))}
               className="studio-select"
             >
+              {![15, 30, 45, 60, 90, 120].includes(duration) && (
+                <option value={duration}>{duration}s · saved request</option>
+              )}
               {[15, 30, 45, 60, 90, 120].map((value) => (
                 <option key={value} value={value}>
                   {value}s finished video
@@ -289,6 +306,9 @@ export function DirectorPromptForm({
               onChange={(event) => setPlatform(event.target.value)}
               className="studio-select"
             >
+              {!PLATFORMS.some(([value]) => value === platform) && (
+                <option value={platform}>{platform} · saved request</option>
+              )}
               {PLATFORMS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -302,6 +322,11 @@ export function DirectorPromptForm({
               onChange={(event) => setAspectRatio(event.target.value)}
               className="studio-select"
             >
+              {!RATIOS.some(([value]) => value === aspectRatio) && (
+                <option value={aspectRatio}>
+                  {aspectRatio} · saved request
+                </option>
+              )}
               {RATIOS.map(([value, label]) => (
                 <option key={value} value={value}>
                   {label}
@@ -315,6 +340,9 @@ export function DirectorPromptForm({
               onChange={(event) => setResolution(event.target.value)}
               className="studio-select"
             >
+              {!["420p", "720p", "1080p"].includes(resolution) && (
+                <option value={resolution}>{resolution} · saved request</option>
+              )}
               <option value="420p">420p · Economy</option>
               <option value="720p">720p · HD</option>
               <option value="1080p">1080p · Pro</option>
@@ -337,6 +365,10 @@ export function DirectorPromptForm({
               onChange={(event) => setModelId(event.target.value)}
               className="studio-select"
             >
+              {!models.some((model) => model.id === modelId) &&
+                modelId !== "auto" && (
+                  <option value={modelId}>{modelId} · saved request</option>
+                )}
               <option value="auto">Auto · best fit for this brief</option>
               {models.map((model) => (
                 <option key={model.id} value={model.id}>
