@@ -18,6 +18,7 @@ import {
 } from "~/lib/director-submission";
 import {
   clearDirectorResume,
+  directorResumeFormValues,
   readDirectorResume,
   saveDirectorResume,
 } from "~/lib/director-resume";
@@ -58,7 +59,13 @@ export function TextToVideoForm() {
   useEffect(() => {
     const saved = readDirectorResume(RESUME_SCOPE);
     if (saved) {
-      setPrompt(saved.projectInput.description);
+      const values = directorResumeFormValues(saved, "project");
+      setPrompt(values.prompt);
+      setDuration(values.duration);
+      setAspectRatio(values.aspectRatio);
+      setResolution(values.resolution);
+      setQuality(values.quality);
+      setStyle(values.style);
       if (saved.projectId) {
         setPending({ projectId: saved.projectId, planInput: saved.planInput });
       } else {
@@ -68,7 +75,9 @@ export function TextToVideoForm() {
           idempotencyKey: saved.idempotencyKey,
         });
       }
-      setSubmitError("A previous Director request needs confirmation. Resume it to avoid creating duplicate work.");
+      setSubmitError(
+        "A previous Director request needs confirmation. Resume it to avoid creating duplicate work.",
+      );
     }
     setResumeLoaded(true);
   }, []);
@@ -136,7 +145,10 @@ export function TextToVideoForm() {
         projectInput,
         planInput,
         createProject: async (input, key) => {
-          const project = await createProject({ ...input, idempotencyKey: key });
+          const project = await createProject({
+            ...input,
+            idempotencyKey: key,
+          });
           saveDirectorResume(RESUME_SCOPE, {
             projectInput,
             planInput,
@@ -192,7 +204,8 @@ export function TextToVideoForm() {
     }
   }
 
-  const fieldsDisabled = !resumeLoaded || submitting || pending !== null || unconfirmed !== null;
+  const fieldsDisabled =
+    !resumeLoaded || submitting || pending !== null || unconfirmed !== null;
 
   return (
     <form
@@ -252,6 +265,9 @@ export function TextToVideoForm() {
               onChange={(event) => setDuration(Number(event.target.value))}
               className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm"
             >
+              {!DURATIONS.includes(duration) && (
+                <option value={duration}>{duration}s · saved request</option>
+              )}
               {DURATIONS.map((value) => (
                 <option key={value} value={value}>
                   {value >= 60
@@ -273,6 +289,11 @@ export function TextToVideoForm() {
               onChange={(event) => setAspectRatio(event.target.value)}
               className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm"
             >
+              {!["16:9", "9:16", "1:1", "4:5"].includes(aspectRatio) && (
+                <option value={aspectRatio}>
+                  {aspectRatio} · saved request
+                </option>
+              )}
               <option value="16:9">16:9 · Landscape</option>
               <option value="9:16">9:16 · Vertical</option>
               <option value="1:1">1:1 · Square</option>
@@ -288,6 +309,9 @@ export function TextToVideoForm() {
               onChange={(event) => setResolution(event.target.value)}
               className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm"
             >
+              {!["420p", "720p"].includes(resolution) && (
+                <option value={resolution}>{resolution} · saved request</option>
+              )}
               <option value="420p">420p · Economy output</option>
               <option value="720p">720p · HD</option>
             </select>
@@ -301,6 +325,15 @@ export function TextToVideoForm() {
               onChange={(event) => setStyle(event.target.value)}
               className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm"
             >
+              {![
+                "cinematic",
+                "creator",
+                "corporate",
+                "bold",
+                "minimal",
+              ].includes(style) && (
+                <option value={style}>{style} · saved request</option>
+              )}
               <option value="cinematic">Cinematic</option>
               <option value="creator">Creator / social</option>
               <option value="corporate">Corporate</option>

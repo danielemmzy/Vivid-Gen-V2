@@ -10,6 +10,25 @@ export type DirectorResume = {
   projectId?: string;
 };
 
+export function directorResumeFormValues(
+  resume: DirectorResume,
+  promptSource: "plan" | "project",
+) {
+  return {
+    prompt:
+      promptSource === "project"
+        ? resume.projectInput.description
+        : resume.planInput.prompt,
+    duration: resume.planInput.duration_seconds,
+    aspectRatio: resume.planInput.aspect_ratio,
+    resolution: resume.planInput.resolution,
+    quality: resume.planInput.quality_mode,
+    style: resume.planInput.style,
+    modelId: resume.planInput.model_id ?? "auto",
+    platform: resume.planInput.target_platform ?? "none",
+  };
+}
+
 const prefix = "vivid:director-resume:";
 
 function browserStorage(): Storage | null {
