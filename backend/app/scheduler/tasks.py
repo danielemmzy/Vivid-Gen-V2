@@ -384,13 +384,10 @@ async def sweep_stuck_generations() -> dict[str, int]:
                         fal_client.result, model.provider_model_id, row.provider_request_id,
                     )
                 except Exception as exc:  # noqa: BLE001 - unavailable output is not proof of failure
-                    await _queue_provider_result_review(
-                        session,
-                        row.id,
-                        model.provider_model_id,
-                        row.provider_request_id,
-                        "result_retrieval_failed",
-                    )
+                    # Result lookup may fail transiently after Fal reports
+                    # completion. Keep the reservation and retry on a later
+                    # reconciliation sweep; this is not evidence that the
+                    # output is unavailable or that the generation failed.
                     logger.warning(
                         "reconciliation_result_retrieval_failed",
                         generation_id=row.id,
