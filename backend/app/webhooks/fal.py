@@ -23,8 +23,19 @@ class WebhookVerificationError(Exception):
     pass
 
 
-def extract_provider_media_output(payload: dict, *, require_https: bool = False) -> dict | None:
+def extract_provider_media_output(
+    payload: dict,
+    *,
+    require_https: bool = False,
+    expected_request_id: str | None = None,
+) -> dict | None:
     """Extract one supported media URL from Fal's callback or result body."""
+    if expected_request_id is not None:
+        if not isinstance(payload, dict):
+            return None
+        response_id = payload.get("request_id", payload.get("requestId"))
+        if response_id is not None and response_id != expected_request_id:
+            return None
     data = payload.get("payload", payload)
     if not isinstance(data, dict):
         return None

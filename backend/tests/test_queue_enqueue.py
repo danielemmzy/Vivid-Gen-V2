@@ -42,12 +42,16 @@ def pool(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_finalize_keeps_job_name_entity_and_expiry(pool):
+async def test_finalize_uses_stable_job_identity_for_recovery_retries(pool):
     attempts_before = _value(queue_enqueue_attempt_total, "finalize_generation")
 
     await queue.enqueue_generation_finalize("gen-1")
 
-    assert pool.calls == [("finalize_generation", "gen-1", {"_expires": 3600})]
+    assert pool.calls == [(
+        "finalize_generation",
+        "gen-1",
+        {"_expires": 3600, "_job_id": "generation-finalize:gen-1"},
+    )]
     assert _value(queue_enqueue_attempt_total, "finalize_generation") - attempts_before == 1
 
 
@@ -69,15 +73,16 @@ async def test_preview_retry_uses_a_distinct_durable_attempt_identity(pool):
 
 
 @pytest.mark.asyncio
-async def test_repeated_entity_is_counted_as_duplicate_but_still_enqueued(pool):
+async def test_repeated_finalize_has_same_arq_identity(pool):
     attempts_before = _value(queue_enqueue_attempt_total, "finalize_generation")
     duplicates_before = _value(queue_enqueue_duplicate_total, "finalize_generation")
 
     await queue.enqueue_generation_finalize("gen-2")
     await queue.enqueue_generation_finalize("gen-2")
 
-    # Retry semantics are untouched: both attempts reach the queue.
+    # ARQ receives the same identity so retries do not create parallel finalizers.
     assert len(pool.calls) == 2
+    assert pool.calls[0][2]["_job_id"] == pool.calls[1][2]["_job_id"] == "generation-finalize:gen-2"
     assert _value(queue_enqueue_attempt_total, "finalize_generation") - attempts_before == 2
     assert _value(queue_enqueue_duplicate_total, "finalize_generation") - duplicates_before == 1
 
@@ -137,7 +142,11 @@ async def test_failed_enqueue_counts_an_attempt_and_does_not_swallow_the_error(m
 
     # ...and a later retry of the same entity is enqueued normally.
     await queue.enqueue_generation_finalize("gen-4")
-    assert broken.calls == [("finalize_generation", "gen-4", {"_expires": 3600})]
+    assert broken.calls == [(
+        "finalize_generation",
+        "gen-4",
+        {"_expires": 3600, "_job_id": "generation-finalize:gen-4"},
+    )]
 
 
 @pytest.mark.asyncio
