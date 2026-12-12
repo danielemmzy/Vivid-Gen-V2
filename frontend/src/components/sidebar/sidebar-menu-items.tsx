@@ -33,6 +33,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "../ui/sidebar";
+import { getActiveSidebarUrl } from "./sidebar-menu-navigation";
 
 /**
  * Every entry here maps to a verified backend capability — see
@@ -136,6 +137,10 @@ export default function SidebarMenuItems({
         },
       ]
     : NAV_GROUPS;
+  const activeUrl = getActiveSidebarUrl(
+    path,
+    groups.flatMap((group) => group.items.map((item) => item.url)),
+  );
 
   return (
     <>
@@ -145,7 +150,7 @@ export default function SidebarMenuItems({
           <SidebarGroupContent>
             <SidebarMenu>
               {group.items.map((item) => {
-                const active = path === item.url;
+                const active = activeUrl === item.url;
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild isActive={active}>
