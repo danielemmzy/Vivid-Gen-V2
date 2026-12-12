@@ -33,6 +33,7 @@ from app.models.webhook_event import WebhookEvent
 from app.models.user_entitlement import UserEntitlement
 from app.models.temporary_upload import TemporaryUpload
 from app.models.stored_file import StoredFile
+from app.models.scheduler_checkpoint import SchedulerCheckpoint
 
 __all__ = [
     "Base", "AIModel", "AdminReviewCase", "AdminReviewEvent", "Asset", "BrandKit", "Generation", "CreditTransaction",
@@ -43,5 +44,5 @@ __all__ = [
     "CreditCorrectionCase", "CreditCorrectionEvent",
     "ProductionTaskDependency", "Product", "ProviderHealth", "CaptionTrack",
     "CaptionSegment", "UserEntitlement", "ProviderCostRecord", "PlanningJob", "TemporaryUpload",
-    "StoredFile",
+    "StoredFile", "SchedulerCheckpoint",
 ]

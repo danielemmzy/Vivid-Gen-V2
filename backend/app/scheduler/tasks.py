@@ -29,8 +29,6 @@ actually recover the most common crash scenario:
     rejection, so it remains reserved and is marked for reconciliation.
 """
 import asyncio
-import datetime as datetime_module
-import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -41,9 +39,10 @@ from app.core.config import settings
 from app.core.constants import GenerationStatus
 from app.core.database import system_session
 from app.core.logging import get_logger
-from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission, get_queue
+from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submission
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.webhook_event import WebhookEvent
+from app.models.scheduler_checkpoint import SchedulerCheckpoint
 from app.repository.ai_models import AIModelRepository
 from app.repository.generations import GenerationRepository
 from app.services.credits.service import CreditService
@@ -58,34 +57,27 @@ from app.services.generation.submission_claim import (
 from app.webhooks.fal import extract_provider_media_output, handle_fal_webhook
 
 logger = get_logger(__name__)
-_STUCK_GENERATION_CURSOR_KEY = "vividgen:scheduler:stuck-generation-scan:v1"
+_STUCK_GENERATION_CHECKPOINT_KEY = "stuck-generation-scan:v1"
 
 
-async def _load_stuck_generation_cursor():
-    try:
-        pool = await get_queue()
-        value = await pool.get(_STUCK_GENERATION_CURSOR_KEY)
-        if not value:
-            return pool, None
-        if isinstance(value, bytes):
-            value = value.decode("utf-8")
-        cursor = json.loads(value)
-        return pool, (datetime_module.datetime.fromisoformat(cursor["created_at"]), cursor["id"])
-    except Exception as exc:  # noqa: BLE001 - cursor bookkeeping must not stop recovery
-        logger.warning("reconciliation_cursor_read_failed", error_type=type(exc).__name__)
-        return None, None
+async def _load_stuck_generation_cursor(session):
+    checkpoint = await session.get(SchedulerCheckpoint, _STUCK_GENERATION_CHECKPOINT_KEY)
+    if not checkpoint or checkpoint.cursor_created_at is None or checkpoint.cursor_id is None:
+        return None
+    return checkpoint.cursor_created_at, checkpoint.cursor_id
 
 
-async def _save_stuck_generation_cursor(pool, row) -> None:
-    if pool is None:
-        return
-    try:
-        await pool.set(
-            _STUCK_GENERATION_CURSOR_KEY,
-            json.dumps({"created_at": row.created_at.isoformat(), "id": row.id}),
-        )
-    except Exception as exc:  # noqa: BLE001 - recovery still proceeds without a cursor update
-        logger.warning("reconciliation_cursor_write_failed", error_type=type(exc).__name__)
+async def _save_stuck_generation_cursor(session, row) -> None:
+    checkpoint = await session.get(
+        SchedulerCheckpoint,
+        _STUCK_GENERATION_CHECKPOINT_KEY,
+        with_for_update=True,
+    )
+    if checkpoint is None:
+        checkpoint = SchedulerCheckpoint(checkpoint_key=_STUCK_GENERATION_CHECKPOINT_KEY)
+        session.add(checkpoint)
+    checkpoint.cursor_created_at = row.created_at
+    checkpoint.cursor_id = row.id
 
 
 async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
@@ -267,13 +259,11 @@ async def _queue_provider_result_review(
 async def sweep_stuck_generations() -> dict[str, int]:
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=settings.stuck_generation_minutes)
     recovered = repaired = 0
-    cursor_pool, cursor = await _load_stuck_generation_cursor()
 
     async with system_session() as session:
+        cursor = await _load_stuck_generation_cursor(session)
         repo = GenerationRepository(session)
         stuck = await repo.list_stuck(cutoff, cursor=cursor)
-        if stuck:
-            await _save_stuck_generation_cursor(cursor_pool, stuck[-1])
 
         for row in stuck:
             if row.status == GenerationStatus.CANCELLATION_REQUESTED:
@@ -294,9 +284,16 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 continue
 
             if row.status == GenerationStatus.POSTPROCESSING:
-                await enqueue_generation_finalize(row.id)
-                recovered += 1
-                logger.info("reconciliation_reenqueued_finalize", generation_id=row.id)
+                try:
+                    await enqueue_generation_finalize(row.id)
+                    recovered += 1
+                    logger.info("reconciliation_reenqueued_finalize", generation_id=row.id)
+                except Exception as exc:  # noqa: BLE001 - one queue failure must not starve the rest of the page
+                    logger.warning(
+                        "reconciliation_finalize_enqueue_failed",
+                        generation_id=row.id,
+                        error_type=type(exc).__name__,
+                    )
                 continue
 
             if (
@@ -330,9 +327,16 @@ async def sweep_stuck_generations() -> dict[str, int]:
                         row.metadata_json = release_submission_claim(row.metadata_json)
                         await session.commit()
                         logger.info("reconciliation_cleared_stale_submission_claim", generation_id=generation_id)
-                    await enqueue_generation_submission(generation_id)
-                    recovered += 1
-                    logger.info("reconciliation_reenqueued_submission", generation_id=generation_id)
+                    try:
+                        await enqueue_generation_submission(generation_id)
+                        recovered += 1
+                        logger.info("reconciliation_reenqueued_submission", generation_id=generation_id)
+                    except Exception as exc:  # noqa: BLE001 - stable job identity makes the retry safe
+                        logger.warning(
+                            "reconciliation_submission_enqueue_failed",
+                            generation_id=generation_id,
+                            error_type=type(exc).__name__,
+                        )
                     continue
                 if row.status == GenerationStatus.PROCESSING and (row.metadata_json or {}).get("reconciliation", {}).get("status") == "required":
                     # A submission response may be ambiguous. Do not refund
@@ -433,13 +437,27 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 current.metadata_json = metadata
                 current.status = GenerationStatus.POSTPROCESSING
                 await session.commit()
-                await enqueue_generation_finalize(current.id)
+                try:
+                    await enqueue_generation_finalize(current.id)
+                except Exception as exc:  # noqa: BLE001 - durable POSTPROCESSING state is retried next scan
+                    logger.warning(
+                        "reconciliation_finalize_enqueue_failed",
+                        generation_id=current.id,
+                        error_type=type(exc).__name__,
+                    )
                 recovered += 1
                 logger.info("reconciliation_recovered_provider_result", generation_id=row.id)
             elif status_observation.outcome == "provider_terminal_failure":
                 await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_PROVIDER_FAILED")
                 repaired += 1
             # else still legitimately in progress on fal's side — leave it
+
+        if stuck:
+            # Commit the page cursor only after every row has been considered.
+            # An interruption replays the page; all recovery actions are
+            # idempotent, and no unvisited suffix is skipped.
+            await _save_stuck_generation_cursor(session, stuck[-1])
+            await session.commit()
 
     logger.info("reconciliation_sweep_complete", stuck=len(stuck), recovered=recovered, repaired=repaired)
     return {"stuck": len(stuck), "recovered": recovered, "repaired": repaired}

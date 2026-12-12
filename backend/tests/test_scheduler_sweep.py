@@ -62,6 +62,12 @@ class _Session:
     async def commit(self) -> None:
         self._harness.commits += 1
 
+    async def get(self, _model, _key, **_kwargs):
+        return self._harness.checkpoint
+
+    def add(self, value) -> None:
+        self._harness.checkpoint = value
+
 
 class Harness:
     def __init__(self) -> None:
@@ -79,6 +85,7 @@ class Harness:
         self.result_calls: list[tuple[str, str]] = []
         self.result_review_calls: list[tuple[str, str]] = []
         self.cancellation_settlements: list[tuple[str, str, datetime]] = []
+        self.checkpoint = None
 
 
 def _row(
@@ -171,20 +178,6 @@ def _install(
     async def fake_system_session():
         yield _Session(harness)
 
-    class FakeCursorPool:
-        cursor = None
-
-        async def get(self, _key):
-            return self.cursor
-
-        async def set(self, _key, value):
-            self.cursor = value
-
-    cursor_pool = FakeCursorPool()
-
-    async def fake_get_queue():
-        return cursor_pool
-
     async def fake_finalize(generation_id: str) -> None:
         harness.finalize.append(generation_id)
 
@@ -210,7 +203,6 @@ def _install(
         return True
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
-    monkeypatch.setattr(tasks, "get_queue", fake_get_queue)
 
     async def fake_review_queue(_generation_id: str) -> bool:
         # These decision-table tests cover whether an old unsubmitted
@@ -266,7 +258,7 @@ async def test_postprocessing_is_reenqueued_for_finalize(monkeypatch):
     assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
     # A postprocessing row is recovered locally; no provider poll, no refund.
     assert harness.status_calls == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
 
 
 async def test_queued_without_a_provider_id_is_reenqueued_for_submission(monkeypatch):
@@ -294,7 +286,7 @@ async def test_queued_with_a_live_submission_claim_is_not_reenqueued(monkeypatch
     result, harness = await _run(monkeypatch, [row])
 
     assert harness.submission == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
@@ -313,7 +305,7 @@ async def test_queued_with_a_stale_submission_claim_is_cleared_and_reenqueued(mo
     result, harness = await _run(monkeypatch, [row])
 
     assert harness.submission == [row.id]
-    assert harness.commits == 1
+    assert harness.commits == 2  # claim recovery plus durable scan checkpoint
     assert row.metadata_json == {"num_images": 1}
     assert result == {"stuck": 1, "recovered": 1, "repaired": 0}
 
@@ -328,7 +320,7 @@ async def test_processing_with_reconciliation_required_is_left_reserved(monkeypa
 
     assert harness.submission == []
     assert harness.refunds == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
     assert row.status == GenerationStatus.PROCESSING
 
 
@@ -380,7 +372,7 @@ async def test_abandoned_reservation_is_refunded_and_failed(monkeypatch):
     assert row.status == GenerationStatus.REFUNDED
     assert row.error_code == "STUCK_NO_PROVIDER_ID"
     assert row.failed_at == FIXED_NOW
-    assert harness.commits == 1
+    assert harness.commits == 2  # financial settlement plus durable scan checkpoint
     assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
 
 
@@ -391,7 +383,7 @@ async def test_a_row_already_terminal_is_not_refunded_again(monkeypatch):
     result, harness = await _run(monkeypatch, [stale], locked={stale.id: current})
 
     assert harness.refunds == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
     assert current.status == GenerationStatus.REFUNDED
     assert current.error_code is None
     # The counter reports the repair attempt, not a second refund.
@@ -405,7 +397,7 @@ async def test_a_row_deleted_between_scan_and_repair_is_a_noop(monkeypatch):
 
     assert harness.locked == [row.id]
     assert harness.refunds == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
     assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
 
 
@@ -584,7 +576,7 @@ async def test_fal_result_recovery_does_not_overwrite_a_concurrent_callback(monk
 
     assert harness.finalize == []
     assert harness.refunds == []
-    assert harness.commits == 0
+    assert harness.commits == 1  # durable scan checkpoint only
     assert callback_winner.status == GenerationStatus.POSTPROCESSING
     assert callback_winner.metadata_json["provider_output_url"] == "https://fal.example/callback.png"
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
@@ -607,7 +599,7 @@ async def test_fal_terminal_failure_is_refunded(monkeypatch, provider_status):
     ]
     assert row.status == GenerationStatus.REFUNDED
     assert row.error_code == "STUCK_PROVIDER_FAILED"
-    assert harness.commits == 1
+    assert harness.commits == 2  # provider settlement plus durable scan checkpoint
     assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
 
 
