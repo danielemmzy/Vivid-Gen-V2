@@ -10,11 +10,16 @@ import {
   Scissors,
   Trash2,
 } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Button } from "~/components/ui/button";
 import { cn } from "~/lib/utils";
 import type { EditorTimelineV2 } from "./types";
-import { clipWindows, formatTimecode, timelineDuration } from "./timeline-model";
+import {
+  clipWindows,
+  formatTimecode,
+  timelineDuration,
+} from "./timeline-model";
+import { keyboardTrimDelta, trimPatchForDelta } from "./timeline-trim";
 
 export interface ClipTrimPatch {
   trimStart?: number;
@@ -73,7 +78,8 @@ export function TimelinePanel({
   const trackWidth = Math.max(640, Math.ceil((duration + 2) * pxPerSecond));
   const step = rulerStep(zoom);
   const ticks: number[] = [];
-  for (let second = 0; second <= duration + 1; second += step) ticks.push(second);
+  for (let second = 0; second <= duration + 1; second += step)
+    ticks.push(second);
 
   const dragRef = useRef<{
     id: string;
@@ -82,8 +88,12 @@ export function TimelinePanel({
     trimStart: number;
     trimEnd: number;
     sourceDuration: number;
+    pointerId: number;
   } | null>(null);
   const draggedIdRef = useRef<string | null>(null);
+  const trimCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => trimCleanupRef.current?.(), []);
 
   function scrubFromEvent(event: React.PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -98,6 +108,7 @@ export function TimelinePanel({
   ) {
     event.preventDefault();
     event.stopPropagation();
+    trimCleanupRef.current?.();
     const clip = timeline.clips.find((item) => item.id === clipId);
     if (!clip) return;
     dragRef.current = {
@@ -107,40 +118,58 @@ export function TimelinePanel({
       trimStart: clip.trimStart,
       trimEnd: clip.trimEnd,
       sourceDuration: clip.duration,
+      pointerId: event.pointerId,
     };
 
     function onMove(event: PointerEvent) {
       const state = dragRef.current;
-      if (!state) return;
+      if (!state || event.pointerId !== state.pointerId) return;
       const delta = (event.clientX - state.startX) / pxPerSecond;
-      const minimumVisible = 0.2;
-      if (state.edge === "start") {
-        const max = Math.max(
-          0,
-          state.sourceDuration - state.trimEnd - minimumVisible,
-        );
-        onTrim(state.id, {
-          trimStart: Math.max(0, Math.min(max, state.trimStart + delta)),
-        });
-      } else {
-        const max = Math.max(
-          0,
-          state.sourceDuration - state.trimStart - minimumVisible,
-        );
-        onTrim(state.id, {
-          trimEnd: Math.max(0, Math.min(max, state.trimEnd - delta)),
-        });
-      }
+      onTrim(state.id, trimPatchForDelta({ ...state, deltaSeconds: delta }));
     }
 
-    function onUp() {
+    function cleanup(event?: PointerEvent) {
+      if (
+        event &&
+        dragRef.current &&
+        event.pointerId !== dragRef.current.pointerId
+      ) {
+        return;
+      }
       dragRef.current = null;
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointerup", cleanup);
+      window.removeEventListener("pointercancel", cleanup);
+      if (trimCleanupRef.current === cleanup) trimCleanupRef.current = null;
     }
 
     window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointerup", cleanup);
+    window.addEventListener("pointercancel", cleanup);
+    trimCleanupRef.current = cleanup;
+  }
+
+  function handleTrimKeyDown(
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    clipId: string,
+    edge: "start" | "end",
+  ) {
+    const deltaSeconds = keyboardTrimDelta(event.key, event.shiftKey);
+    if (deltaSeconds === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const clip = timeline.clips.find((item) => item.id === clipId);
+    if (!clip) return;
+    onTrim(
+      clipId,
+      trimPatchForDelta({
+        edge,
+        trimStart: clip.trimStart,
+        trimEnd: clip.trimEnd,
+        sourceDuration: clip.duration,
+        deltaSeconds,
+      }),
+    );
   }
 
   return (
@@ -253,18 +282,10 @@ export function TimelinePanel({
                     draggedIdRef.current = null;
                   }}
                   onClick={() => onSelect(window.clip.id)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      onSelect(window.clip.id);
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`${window.clip.title || window.clip.shotId}, ${formatTimecode(
+                  role="group"
+                  aria-label={`Timeline clip ${window.clip.title || window.clip.shotId}, ${formatTimecode(
                     window.duration,
                   )}${isLocked ? ", clip not ready" : ""}`}
-                  aria-pressed={isSelected}
                   data-testid={`timeline-clip-${window.clip.id}`}
                   className={cn(
                     "group absolute top-0 flex h-20 cursor-grab flex-col justify-between overflow-hidden rounded-lg border bg-muted/40 text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -283,6 +304,17 @@ export function TimelinePanel({
                     backgroundPosition: "center",
                   }}
                 >
+                  <button
+                    type="button"
+                    className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-20 focus:rounded focus:bg-background focus:px-2 focus:py-1 focus:text-xs"
+                    aria-pressed={isSelected}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelect(window.clip.id);
+                    }}
+                  >
+                    Select {window.clip.title || window.clip.shotId}
+                  </button>
                   <div className="flex w-full items-center gap-1 bg-background/70 px-1.5 py-1 backdrop-blur-sm">
                     {isLocked ? (
                       <Lock className="size-3 shrink-0" aria-hidden />
@@ -352,19 +384,41 @@ export function TimelinePanel({
 
                   <button
                     type="button"
+                    role="slider"
                     aria-label="Trim clip start"
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(
+                      0,
+                      window.clip.duration - window.clip.trimEnd - 0.2,
+                    )}
+                    aria-valuenow={window.clip.trimStart}
+                    aria-valuetext={`Start trim ${window.clip.trimStart.toFixed(1)} seconds`}
                     className="absolute inset-y-0 left-0 w-2 cursor-ew-resize bg-foreground/0 hover:bg-foreground/30"
                     onPointerDown={(event) =>
                       beginTrim(event, window.clip.id, "start")
+                    }
+                    onKeyDown={(event) =>
+                      handleTrimKeyDown(event, window.clip.id, "start")
                     }
                     onClick={(event) => event.stopPropagation()}
                   />
                   <button
                     type="button"
+                    role="slider"
                     aria-label="Trim clip end"
+                    aria-valuemin={
+                      window.clip.trimStart +
+                      Math.min(0.2, window.clip.duration)
+                    }
+                    aria-valuemax={window.clip.duration}
+                    aria-valuenow={window.clip.duration - window.clip.trimEnd}
+                    aria-valuetext={`End trim ${(window.clip.duration - window.clip.trimEnd).toFixed(1)} seconds`}
                     className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-foreground/0 hover:bg-foreground/30"
                     onPointerDown={(event) =>
                       beginTrim(event, window.clip.id, "end")
+                    }
+                    onKeyDown={(event) =>
+                      handleTrimKeyDown(event, window.clip.id, "end")
                     }
                     onClick={(event) => event.stopPropagation()}
                   />
@@ -383,8 +437,9 @@ export function TimelinePanel({
         </div>
       </div>
       <p className="text-muted-foreground border-t px-3 py-2 text-[11px]">
-        Drag clips to reorder, drag an edge to trim, or use the clip actions.
-        Changes save automatically.
+        Drag clips to reorder or drag an edge to trim. Focus a trim edge and use
+        ←/→ to adjust by 0.1 seconds, or Shift+←/→ for 1 second. Changes save
+        automatically.
       </p>
     </section>
   );
