@@ -24,11 +24,10 @@ from .conftest import new_id
 pytestmark = pytest.mark.integration
 
 
-async def no_cursor():
-    # A shared isolated Redis DB carries the scheduler cursor between tests.
+async def no_cursor(_session):
     # Start these targeted fixture tests at the beginning of the scan without
-    # writing or deleting shared cursor data.
-    return None, None
+    # changing the shared durable checkpoint.
+    return None
 
 
 @pytest.mark.asyncio

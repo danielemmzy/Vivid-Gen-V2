@@ -57,10 +57,10 @@ async def test_completed_fal_result_failure_opens_durable_review_without_refund(
         rows = await original_list_stuck(repository, cutoff, cursor=cursor)
         return [row for row in rows if row.id == generation_id]
 
-    async def _no_cursor():
-        # Scheduler cursor state is durable across tests, so start this focused
-        # fixture at the beginning of the bounded scan without changing Redis.
-        return None, None
+    async def _no_cursor(_session):
+        # Start this focused fixture at the beginning without changing the
+        # shared durable checkpoint.
+        return None
 
     monkeypatch.setattr(tasks, "system_session", test_system_session)
     monkeypatch.setattr(tasks, "_load_stuck_generation_cursor", _no_cursor)

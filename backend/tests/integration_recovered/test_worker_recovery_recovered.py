@@ -28,7 +28,7 @@ async def test_postprocessing_worker_crash_is_reenqueued(db_engine, as_system, m
 
     calls = []
     async def enqueue(gid): calls.append(gid)
-    async def no_cursor(): return None, None
+    async def no_cursor(_session): return None
     monkeypatch.setattr("app.scheduler.tasks.enqueue_generation_finalize", enqueue)
     monkeypatch.setattr("app.scheduler.tasks.settings.stuck_generation_minutes", 30)
     monkeypatch.setattr("app.scheduler.tasks._load_stuck_generation_cursor", no_cursor)
