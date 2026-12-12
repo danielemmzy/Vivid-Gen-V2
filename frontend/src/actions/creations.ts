@@ -5,6 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "~/lib/auth";
 import { backendFetch } from "~/lib/backend";
+import type { GenerationResult } from "~/actions/generation";
 
 /**
  * Renaming used to write directly to three legacy Prisma tables
@@ -14,14 +15,23 @@ import { backendFetch } from "~/lib/backend";
  * generation type now (see architecture plan Decision 1), so this just
  * calls its rename endpoint instead of touching Prisma.
  */
-export async function updateCreationName(id: string, name: string) {
+export async function updateCreationName(
+  id: string,
+  name: string,
+): Promise<GenerationResult> {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/auth/sign-in");
 
-  await backendFetch(session.user.id, `/generations/${id}`, {
-    method: "PATCH",
-    body: JSON.stringify({ title: name }),
-  });
+  const generation = await backendFetch<GenerationResult>(
+    session.user.id,
+    `/generations/${id}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ title: name }),
+    },
+  );
 
   revalidatePath("/");
+  revalidatePath(`/generations/${id}`);
+  return generation;
 }

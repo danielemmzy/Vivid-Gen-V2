@@ -16,7 +16,12 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { useGenerationPoll } from "~/hooks/use-generation-poll";
 import { isVideoType, TYPE_LABELS } from "~/lib/generation-types";
-import { normalizeGenerationTitle } from "~/components/generation-detail-model";
+import {
+  beginGenerationTitleEdit,
+  cancelGenerationTitleEdit,
+  confirmGenerationTitleEdit,
+  normalizeGenerationTitle,
+} from "~/components/generation-detail-model";
 
 // gap-closure: matches backend/app/core/constants.py::GenerationStatus —
 // only these states are actually cancellable server-side (see
@@ -30,10 +35,9 @@ const CANCELLABLE_STATUSES = new Set([
 ]);
 
 export function GenerationDetail({ initial }: { initial: GenerationResult }) {
-  const generation = useGenerationPoll(initial);
+  const { generation, replaceGeneration } = useGenerationPoll(initial);
   const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(generation.title ?? "");
-  const [savedTitle, setSavedTitle] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const saveLock = useRef(false);
   const [cancelling, setCancelling] = useState(false);
@@ -49,10 +53,11 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
     saveLock.current = true;
     setSaving(true);
     try {
-      await updateCreationName(generation.id, nextTitle);
-      setSavedTitle(nextTitle);
-      setTitle(nextTitle);
-      setEditing(false);
+      const updated = await updateCreationName(generation.id, nextTitle);
+      replaceGeneration(updated);
+      const confirmed = confirmGenerationTitleEdit(updated.title);
+      setTitle(confirmed.draft);
+      setEditing(confirmed.editing);
     } catch {
       toast.error("Couldn't rename that generation.");
     } finally {
@@ -107,19 +112,26 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setEditing(false)}
+                onClick={() => {
+                  const cancelled = cancelGenerationTitleEdit(generation.title);
+                  setTitle(cancelled.draft);
+                  setEditing(cancelled.editing);
+                }}
               >
                 Cancel
               </Button>
             </div>
           ) : (
             <button
-              onClick={() => setEditing(true)}
+              onClick={() => {
+                const opened = beginGenerationTitleEdit(generation.title);
+                setTitle(opened.draft);
+                setEditing(opened.editing);
+              }}
               className="group flex items-center gap-2 text-left"
             >
               <h1 className="font-display truncate text-2xl font-semibold">
-                {savedTitle ??
-                  generation.title ??
+                {generation.title ??
                   TYPE_LABELS[generation.type] ??
                   generation.type}
               </h1>

@@ -12,7 +12,7 @@ export function GenerationResultPanel({
 }: {
   initial: GenerationResult;
 }) {
-  const generation = useGenerationPoll(initial);
+  const { generation } = useGenerationPoll(initial);
 
   return (
     <div className="space-y-3 rounded-xl border p-4">

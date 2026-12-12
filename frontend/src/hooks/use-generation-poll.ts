@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getGeneration, type GenerationResult } from "~/actions/generation";
 import { isInFlight } from "~/components/generation-status-badge";
+import { isGenerationPollCurrent } from "~/components/generation-detail-model";
 
 /**
  * Polls GET /generations/{id} (backend/app/routers/generations.py) while the
@@ -22,8 +23,15 @@ export function useGenerationPoll(
 ) {
   const [generation, setGeneration] = useState(initial);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mutationVersion = useRef(0);
+
+  const replaceGeneration = useCallback((next: GenerationResult) => {
+    mutationVersion.current += 1;
+    setGeneration(next);
+  }, []);
 
   useEffect(() => {
+    mutationVersion.current += 1;
     setGeneration(initial);
   }, [initial.id]);
 
@@ -55,9 +63,15 @@ export function useGenerationPoll(
       }
       if (inFlight) return;
       inFlight = true;
+      const requestedAtVersion = mutationVersion.current;
       try {
         const next = await getGeneration(generationId);
-        if (!cancelled) setGeneration(next);
+        if (
+          !cancelled &&
+          isGenerationPollCurrent(requestedAtVersion, mutationVersion.current)
+        ) {
+          setGeneration(next);
+        }
       } catch {
         // Transient network/backend errors are retried on the next tick.
       } finally {
@@ -84,5 +98,5 @@ export function useGenerationPoll(
     };
   }, [generation, intervalMs]);
 
-  return generation;
+  return { generation, replaceGeneration };
 }
