@@ -44,6 +44,7 @@ import {
   type EditorTimeline,
 } from "~/actions/projects";
 import { cn } from "~/lib/utils";
+import { shouldIgnoreEditorShortcut } from "./editor/keyboard-shortcuts";
 
 type Clip = {
   id: string;
@@ -501,6 +502,23 @@ export function StudioEditor({
   };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        shouldIgnoreEditorShortcut({
+          tagName: target.tagName,
+          isContentEditable:
+            target instanceof HTMLElement && target.isContentEditable,
+          isInsideInteractiveControl: Boolean(
+            target.closest(
+              "input, textarea, select, button, a, [role='button'], [role='textbox']",
+            ),
+          ),
+          role: target.getAttribute("role"),
+        })
+      )
+        return;
+
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
         event.preventDefault();
         if (event.shiftKey) redo();
@@ -511,25 +529,14 @@ export function StudioEditor({
       ) {
         event.preventDefault();
         redo();
-      } else if (
-        event.code === "Space" &&
-        !(event.target instanceof HTMLInputElement) &&
-        !(event.target instanceof HTMLTextAreaElement)
-      ) {
+      } else if (event.code === "Space") {
         event.preventDefault();
         setPlaying((value) => !value);
-      } else if (
-        (event.key === "Delete" || event.key === "Backspace") &&
-        !(event.target instanceof HTMLInputElement) &&
-        !(event.target instanceof HTMLTextAreaElement)
-      )
+      } else if (event.key === "Delete" || event.key === "Backspace") {
         deleteSelected();
-      else if (
-        event.key.toLowerCase() === "s" &&
-        !(event.target instanceof HTMLInputElement) &&
-        !(event.target instanceof HTMLTextAreaElement)
-      )
+      } else if (event.key.toLowerCase() === "s") {
         splitSelected();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
