@@ -16,7 +16,7 @@ from uuid import uuid4
 import fal_client
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -31,6 +31,7 @@ from app.models.production_settlement import ProductionSettlementCase, Productio
 from app.models.user_entitlement import UserEntitlement
 from app.repository.generations import GenerationRepository
 from app.services.admin.provider_outcome_evidence import has_verified_provider_outcome
+from app.services.admin.review_cursor import decode_review_cursor, encode_review_cursor
 from app.services.admin.review_history import (
     evidence_event_id,
     evidence_event_matches,
@@ -271,12 +272,43 @@ async def observe_review_case_provider_status(
 async def list_review_cases(
     status: str | None = Query(default="open", pattern=r"^(open|in_review|resolved|escalated)$"),
     limit: int = Query(default=50, ge=1, le=200),
+    cursor: str | None = Query(default=None, max_length=512),
+    q: str | None = Query(default=None, max_length=128),
     session: AsyncSession = Depends(system_db_session),
 ):
-    stmt = select(AdminReviewCase).order_by(AdminReviewCase.detected_at.asc()).limit(limit)
+    stmt = select(AdminReviewCase)
     if status:
         stmt = stmt.where(AdminReviewCase.status == status)
-    cases = (await session.execute(stmt)).scalars().all()
+    query = q.strip() if q and q.strip() else None
+    if query:
+        escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        stmt = stmt.where(or_(
+            AdminReviewCase.id.ilike(pattern, escape="\\"),
+            AdminReviewCase.generation_id.ilike(pattern, escape="\\"),
+            AdminReviewCase.user_id.ilike(pattern, escape="\\"),
+            AdminReviewCase.provider.ilike(pattern, escape="\\"),
+            AdminReviewCase.reason.ilike(pattern, escape="\\"),
+        ))
+    if cursor:
+        detected_at, case_id = decode_review_cursor(cursor, status=status, query=query)
+        stmt = stmt.where(or_(
+            AdminReviewCase.detected_at > detected_at,
+            (AdminReviewCase.detected_at == detected_at) & (AdminReviewCase.id > case_id),
+        ))
+    rows = (await session.execute(
+        stmt.order_by(AdminReviewCase.detected_at.asc(), AdminReviewCase.id.asc()).limit(limit + 1)
+    )).scalars().all()
+    cases = rows[:limit]
+    has_more = len(rows) > limit
+    next_cursor = None
+    if has_more and cases:
+        next_cursor = encode_review_cursor(
+            detected_at=cases[-1].detected_at,
+            case_id=cases[-1].id,
+            status=status,
+            query=query,
+        )
     events: list[AdminReviewEvent] = []
     if cases:
         events = (await session.execute(
@@ -292,7 +324,7 @@ async def list_review_cases(
         "accepted_by": case.accepted_by, "accepted_at": case.accepted_at.isoformat() if case.accepted_at else None,
         "initial_action": case.initial_action, "decision": case.decision,
         "events": events_by_case[case.id],
-    } for case in cases]}
+    } for case in cases], "next_cursor": next_cursor}
 
 
 @router.post("/review-cases/{case_id}/accept", dependencies=[Depends(require_role("admin"))])

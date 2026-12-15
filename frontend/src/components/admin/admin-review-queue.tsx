@@ -28,7 +28,6 @@ import {
   type ReviewDecision,
 } from "~/lib/admin-review-forms";
 import { Textarea } from "~/components/ui/textarea";
-import { matchesAdminQueueSearch } from "~/lib/admin-queue-filter";
 import {
   Dialog,
   DialogContent,
@@ -47,17 +46,23 @@ const STATUSES: Array<{ value: ReviewStatus; label: string }> = [
 
 export function AdminReviewQueue({
   initialCases,
+  initialNextCursor,
   canAdminister,
 }: {
   initialCases: AdminReviewCase[] | null;
+  initialNextCursor: string | null;
   canAdminister: boolean;
 }) {
   const [cases, setCases] = useState(initialCases);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [status, setStatus] = useState<ReviewStatus>("open");
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(initialCases ? "" : "load");
+  const [loadMoreError, setLoadMoreError] = useState(false);
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
+  const [activeSearch, setActiveSearch] = useState("");
   const [actionByCase, setActionByCase] = useState<Record<string, string>>({});
   const [evidenceByCase, setEvidenceByCase] = useState<
     Record<string, { evidence_type: string; note: string }>
@@ -67,16 +72,42 @@ export function AdminReviewQueue({
     null,
   );
 
-  async function load(nextStatus: ReviewStatus) {
+  async function load(nextStatus: ReviewStatus, nextSearch = activeSearch) {
     setLoading(true);
     setError("");
     try {
-      setCases(await listAdminReviewCases(nextStatus));
+      const page = await listAdminReviewCases(nextStatus, null, nextSearch);
+      setCases(page.cases);
+      setNextCursor(page.next_cursor);
       setStatus(nextStatus);
+      setActiveSearch(nextSearch.trim());
+      setLoadMoreError(false);
     } catch {
       setError("We couldn’t load review cases. Try again.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMore() {
+    if (!nextCursor || loadingMore || mutatingCaseId) return;
+    setLoadingMore(true);
+    setLoadMoreError(false);
+    try {
+      const page = await listAdminReviewCases(status, nextCursor, activeSearch);
+      setCases((current) => {
+        if (!current) return page.cases;
+        const ids = new Set(current.map((reviewCase) => reviewCase.id));
+        return [
+          ...current,
+          ...page.cases.filter((reviewCase) => !ids.has(reviewCase.id)),
+        ];
+      });
+      setNextCursor(page.next_cursor);
+    } catch {
+      setLoadMoreError(true);
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -181,18 +212,7 @@ export function AdminReviewQueue({
     }
   }
 
-  const visibleCases = cases?.filter((reviewCase) =>
-    matchesAdminQueueSearch(
-      search,
-      reviewCase.id,
-      reviewCase.generation_id,
-      reviewCase.user_id,
-      reviewCase.provider,
-      reviewCase.status,
-      reviewCase.reason,
-      reviewCase.accepted_by,
-    ),
-  );
+  const visibleCases = cases;
 
   return (
     <section className="space-y-6" aria-labelledby="provider-review-heading">
@@ -259,22 +279,31 @@ export function AdminReviewQueue({
         </p>
       ) : null}
 
-      <label className="grid max-w-xl gap-1.5 text-sm">
-        <span className="text-muted-foreground text-xs">
-          Search loaded cases
-        </span>
-        <input
-          className="border-border bg-background h-10 rounded-md border px-3"
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Case, generation, user, provider, or reason"
-          aria-label="Search loaded provider review cases"
-        />
-        <span className="text-muted-foreground text-xs">
-          Search covers the 50 cases returned for this status.
-        </span>
-      </label>
+      <form
+        className="flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void load(status, search);
+        }}
+      >
+        <label className="grid min-w-0 flex-1 gap-1.5 text-sm">
+          <span className="text-muted-foreground text-xs">
+            Search all cases in this status
+          </span>
+          <input
+            className="border-border bg-background h-10 rounded-md border px-3"
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Case, generation, user, provider, or reason"
+            aria-label="Search provider review cases"
+            maxLength={128}
+          />
+        </label>
+        <Button type="submit" variant="outline" disabled={loading}>
+          {loading ? "Searching…" : "Search"}
+        </Button>
+      </form>
 
       {cases?.length === 0 ? (
         <section className="rounded-lg border border-dashed p-10 text-center">
@@ -514,9 +543,31 @@ export function AdminReviewQueue({
           ))}
         </div>
       ) : null}
+      {nextCursor ? (
+        <div className="space-y-2">
+          {loadMoreError ? (
+            <p role="alert" className="text-sm">
+              Couldn’t load more cases. Your current results are still
+              available.
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void loadMore()}
+            disabled={loading || loadingMore || mutatingCaseId !== null}
+          >
+            {loadingMore
+              ? "Loading more cases…"
+              : loadMoreError
+                ? "Try loading more"
+                : "Load more cases"}
+          </Button>
+        </div>
+      ) : null}
       <p className="text-muted-foreground text-xs">
-        Showing at most 50 cases for this status. Credit changes occur only
-        through the backend’s audited outcome transition.
+        Showing {cases?.length ?? 0} cases from this status search. Credit
+        changes occur only through the backend’s audited outcome transition.
       </p>
 
       <ResolveReviewDialog

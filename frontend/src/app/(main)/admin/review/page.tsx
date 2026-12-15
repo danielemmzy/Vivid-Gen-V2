@@ -33,7 +33,8 @@ export default async function AdminReviewPage() {
   ]);
   return (
     <AdminRecoveryWorkspace
-      initialCases={cases}
+      initialCases={cases?.cases ?? null}
+      initialNextCursor={cases?.next_cursor ?? null}
       initialSettlements={settlements}
       initialCorrections={corrections}
       canAdminister={canAdminister}

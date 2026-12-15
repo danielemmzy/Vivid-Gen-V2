@@ -32,18 +32,27 @@ export interface AdminReviewCase {
   events: AdminReviewEvent[];
 }
 
+export interface AdminReviewPage {
+  cases: AdminReviewCase[];
+  next_cursor: string | null;
+}
+
 export async function listAdminReviewCases(
   status: ReviewStatus,
-): Promise<AdminReviewCase[]> {
+  cursor?: string | null,
+  query?: string,
+): Promise<AdminReviewPage> {
   const { userId, role } = await requireStaff();
 
-  const response = await backendFetch<{ cases: AdminReviewCase[] }>(
+  const params = new URLSearchParams({ status, limit: "50" });
+  if (cursor) params.set("cursor", cursor);
+  if (query?.trim()) params.set("q", query.trim());
+  return backendFetch<AdminReviewPage>(
     userId,
-    `/admin/review-cases?status=${status}&limit=50`,
+    `/admin/review-cases?${params.toString()}`,
     { method: "GET" },
     role,
   );
-  return response.cases;
 }
 
 export async function acceptAdminReviewCase(caseId: string, action: string) {

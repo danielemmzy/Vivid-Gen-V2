@@ -15,12 +15,14 @@ type Section = "provider" | "settlements" | "corrections";
 
 export function AdminRecoveryWorkspace({
   initialCases,
+  initialNextCursor,
   initialSettlements,
   initialCorrections,
   canAdminister,
   currentAdminId,
 }: {
   initialCases: AdminReviewCase[] | null;
+  initialNextCursor: string | null;
   initialSettlements: AdminSettlementCase[] | null;
   initialCorrections: CreditCorrection[] | null;
   canAdminister: boolean;
@@ -74,6 +76,7 @@ export function AdminRecoveryWorkspace({
       {section === "provider" ? (
         <AdminReviewQueue
           initialCases={initialCases}
+          initialNextCursor={initialNextCursor}
           canAdminister={canAdminister}
         />
       ) : null}
