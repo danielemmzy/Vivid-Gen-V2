@@ -772,7 +772,14 @@ async def test_render_job_detail_is_scoped(db_session):
     assert payload["timeline_revision"] == 7
     assert payload["shot_versions"] == {"shot_editor_1": "gen_done"}
     assert payload["truncated"] is True
-    assert payload["error"] == "renderer exploded"
+    # Internal renderer diagnostics must not be exposed through the customer
+    # project read model. Keep the scoped lookup assertion while pinning the
+    # safe public projection.
+    assert payload["error"] == (
+        "This project could not be completed. Your saved work is safe. "
+        "Try again or contact support if the problem continues."
+    )
+    assert "renderer exploded" not in payload["error"]
 
     with pytest.raises(ProjectNotFoundError):
         await get_render_job(

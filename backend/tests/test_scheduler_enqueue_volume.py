@@ -131,6 +131,15 @@ class _Session:
     def __init__(self, harness) -> None:
         self._harness = harness
 
+    async def get(self, model, key, **kwargs):
+        del kwargs
+        if model.__name__ != "SchedulerCheckpoint":
+            return None
+        return self._harness.checkpoints.get(key)
+
+    def add(self, checkpoint) -> None:
+        self._harness.checkpoints[checkpoint.checkpoint_key] = checkpoint
+
     async def commit(self) -> None:
         self._harness.commits += 1
 
@@ -140,6 +149,7 @@ class SweepHarness:
         self.rows = rows
         self.refunds: list[tuple[str, str, int, str]] = []
         self.commits = 0
+        self.checkpoints = {}
 
 
 def _row(status, *, provider_request_id=None, credits=5):
@@ -179,25 +189,16 @@ def _install_sweep(monkeypatch, harness: SweepHarness) -> None:
     async def fake_system_session():
         yield _Session(harness)
 
-    class FakeCursorPool:
-        cursor = None
-
-        async def get(self, _key):
-            return self.cursor
-
-        async def set(self, _key, value):
-            self.cursor = value
-
-    cursor_pool = FakeCursorPool()
-
-    async def fake_get_queue():
-        return cursor_pool
-
     def no_provider(*args, **kwargs):
         raise AssertionError("the volume benchmark must not poll a provider")
 
+    async def no_progressions():
+        return 0
+
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
-    monkeypatch.setattr(tasks, "get_queue", fake_get_queue)
+    monkeypatch.setattr(tasks, "enqueue_generation_finalize", queue.enqueue_generation_finalize)
+    monkeypatch.setattr(tasks, "enqueue_generation_submission", queue.enqueue_generation_submission)
+    monkeypatch.setattr(tasks, "recover_completed_generation_progressions", no_progressions)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
     monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
     monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=no_provider))
@@ -247,9 +248,9 @@ async def test_production_cadence_has_no_duplicate_attempts(monkeypatch, bench):
     assert measurement.attempts() == 75
     assert measurement.duplicates() == 0
     assert measurement.rate() == 0.0
-    # No `_job_id` for finalize hand-offs, so every attempt is a real job.
-    assert len(bench.pool.created) == 75
-    assert bench.pool.suppressed == []
+    # Stable job IDs suppress already-enqueued finalize hand-offs across sweeps.
+    assert len(bench.pool.created) == 25
+    assert len(bench.pool.suppressed) == 50
     _report("project cadence: 25 stuck rows x 3 sweeps, 300 s apart", measurement, bench.pool)
 
 
@@ -262,7 +263,8 @@ async def test_burst_sweeps_duplicate_every_repeat_after_the_first(monkeypatch, 
     assert measurement.attempts() == 100
     assert measurement.duplicates() == 75
     assert measurement.rate() == pytest.approx(0.75)
-    assert len(bench.pool.created) == 100
+    assert len(bench.pool.created) == 25
+    assert len(bench.pool.suppressed) == 75
     _report("burst: 25 stuck rows x 4 sweeps, 5 s apart", measurement, bench.pool)
 
 
@@ -309,7 +311,8 @@ async def test_a_cross_process_handoff_is_invisible_to_the_counter(monkeypatch, 
     assert measurement.duplicates() == 0
     assert measurement.rate() == 0.0
     # The duplicate is real work, it is just not counted as a duplicate attempt.
-    assert len(bench.pool.created) == 20
+    assert len(bench.pool.created) == 10
+    assert len(bench.pool.suppressed) == 10
     _report("cross-process handoff: 10 rows re-enqueued with empty tracker", measurement, bench.pool)
 
 
@@ -394,13 +397,13 @@ async def test_duplicate_attempts_are_not_always_duplicate_jobs(monkeypatch, ben
     assert len(bench.pool.created) == 2
     assert len(bench.pool.suppressed) == 2
 
-    # No `_job_id`: a repeated attempt is also a second real job.
+    # Finalize uses a stable identity too, so the second hand-off is suppressed.
     await queue.enqueue_generation_finalize("gen-1")
     await queue.enqueue_generation_finalize("gen-1")
 
     assert measurement.per_job()["finalize_generation"] == {"attempts": 2, "duplicates": 1}
-    assert len(bench.pool.created) == 4
-    assert len(bench.pool.suppressed) == 2
+    assert len(bench.pool.created) == 3
+    assert len(bench.pool.suppressed) == 3
     _report("job-id dedup: preview + planning + finalize, each twice", measurement, bench.pool)
 
 
