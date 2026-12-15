@@ -20,7 +20,7 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings as app_settings
 from app.core.constants import PlanningJobStatus, ProjectStatus
-from app.core.exceptions import PlanValidationError
+from app.core.exceptions import IdempotencyConflictError, PlanValidationError
 from app.jobs import planning as planning_job_module
 from app.models.planning_job import PlanningJob
 from app.models.project import Project
@@ -136,6 +136,29 @@ async def test_starting_twice_reuses_the_job_in_flight(db_session, project, enqu
     assert first.id == second.id
     assert enqueued == [first.id]
     assert project.status == ProjectStatus.PLANNING
+
+
+async def test_changed_brief_conflicts_with_active_job_without_enqueuing_another(
+    db_session, project, enqueued
+):
+    first, created = await start_planning_job(
+        db_session, user_id=USER_ID, project=project, request=_request()
+    )
+    assert created is True
+
+    changed = PlanRequest(
+        prompt="A different wellness brand video", duration_seconds=15
+    )
+    with pytest.raises(IdempotencyConflictError):
+        await start_planning_job(
+            db_session, user_id=USER_ID, project=project, request=changed
+        )
+
+    active = await planning_service.active_planning_job(db_session, project.id)
+    assert active is not None
+    assert active.id == first.id
+    assert active.request_json == _request().model_dump(mode="json")
+    assert enqueued == [first.id]
 
 
 async def test_a_stale_job_is_reported_failed_instead_of_polling_forever(
