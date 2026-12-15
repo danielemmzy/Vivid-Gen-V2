@@ -39,7 +39,7 @@ from app.services.editor import render_state
 from app.services.editor import snapshot as editor_snapshot
 from app.services.media.renderer import render as render_manifest_to_file
 from app.services.storage.inventory import register_stored_file
-from app.services.storage.s3 import object_exists, object_size
+from app.services.storage.s3 import delete_object, object_exists, object_size
 
 logger = get_logger(__name__)
 
@@ -47,6 +47,8 @@ logger = get_logger(__name__)
 def _preview_snapshot_matches(
     render_job: RenderJob, project: Project, shots: list[Shot]
 ) -> bool:
+    if not render_job.production_id or project.current_production_id != render_job.production_id:
+        return False
     return render_state.preview_snapshot_is_current(
         requested_revision=render_job.timeline_revision,
         requested_shot_versions=render_job.shot_versions_json,
@@ -63,7 +65,7 @@ def _reject_superseded_preview(
         return False
     _fail_render_job(
         render_job,
-        f"The timeline changed {when} preview rendering. Save and request a new preview.",
+        f"The project or timeline changed {when} preview rendering. Save and request a new preview.",
     )
     return True
 
@@ -73,6 +75,37 @@ def _fail_render_job(render_job: RenderJob, error: str) -> None:
     render_job.error = error[:2000]
     render_job.current_step = "failed"
     render_job.completed_at = datetime.now(UTC)
+
+
+def _expected_preview_output_key(render_job: RenderJob) -> str | None:
+    if render_job.timeline_revision is None:
+        return None
+    return (
+        f"previews/{render_job.user_id}/projects/{render_job.project_id}/"
+        f"preview_r{render_job.timeline_revision}_{render_job.id}.mp4"
+    )
+
+
+async def _discard_superseded_preview_output(
+    render_job: RenderJob, output_key: str
+) -> bool:
+    """Delete only this job's expected preview object; DB state is already committed."""
+    if output_key != _expected_preview_output_key(render_job):
+        logger.warning(
+            "preview_superseded_output_key_mismatch",
+            render_job_id=render_job.id,
+        )
+        return False
+    try:
+        await asyncio.to_thread(delete_object, output_key)
+        return True
+    except Exception as exc:  # noqa: BLE001 - scheduled cleanup can retry from manifest
+        logger.warning(
+            "preview_superseded_output_cleanup_failed",
+            render_job_id=render_job.id,
+            error=type(exc).__name__,
+        )
+        return False
 
 
 def _is_confirmed_transient_failure(error: Exception) -> bool:
@@ -181,6 +214,7 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                     select(Project)
                     .where(Project.id == preview_project_id)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalar_one_or_none()
             if project is None:
@@ -192,12 +226,19 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
                     select(Shot)
                     .where(Shot.project_id == project.id)
                     .with_for_update()
+                    .execution_options(populate_existing=True)
                 )
             ).scalars().all()
             if _reject_superseded_preview(
                 render_job, project, current_shots, when="during"
             ):
                 await session.commit()
+                if await _discard_superseded_preview_output(render_job, output_key):
+                    render_job.manifest_json = {
+                        **(render_job.manifest_json or {}),
+                        "superseded_output_discarded": True,
+                    }
+                    await session.commit()
                 return
             duration_seconds = (
                 manifest.target_duration_seconds

@@ -9,6 +9,7 @@ from pathlib import Path
 from sqlalchemy import delete, func, or_, select
 
 from app.core.config import settings
+from app.core.constants import RenderJobStatus
 from app.core.database import system_session
 from app.core.logging import get_logger
 from app.models.asset import Asset
@@ -173,11 +174,36 @@ async def purge_old_previews(*, keep_per_project: int = 3, retention_days: int =
             by_project[row.project_id].append(row)
 
         for project_rows in by_project.values():
-            for row in project_rows[keep_per_project:]:
+            for index, row in enumerate(project_rows):
                 key = row.output_s3_key
+                orphaned_superseded_preview = False
+                if (
+                    not key
+                    and row.status == RenderJobStatus.FAILED
+                    and row.error
+                    and row.error.startswith("The project or timeline changed during")
+                    and isinstance(row.manifest_json, dict)
+                    and not row.manifest_json.get("superseded_output_discarded")
+                ):
+                    candidate = row.manifest_json.get("output_s3_key")
+                    expected = (
+                        f"previews/{row.user_id}/projects/{row.project_id}/"
+                        f"preview_r{row.timeline_revision}_{row.id}.mp4"
+                        if row.timeline_revision is not None
+                        else None
+                    )
+                    if candidate == expected:
+                        key = candidate
+                        orphaned_superseded_preview = True
                 if not key:
                     continue
-                if row.created_at is not None and row.created_at > cutoff:
+                if not orphaned_superseded_preview and index < keep_per_project:
+                    continue
+                if (
+                    not orphaned_superseded_preview
+                    and row.created_at is not None
+                    and row.created_at > cutoff
+                ):
                     continue
                 if not key.startswith(f"previews/{row.user_id}/"):
                     logger.warning(
@@ -197,6 +223,11 @@ async def purge_old_previews(*, keep_per_project: int = 3, retention_days: int =
                     )
                     continue
                 row.output_s3_key = None
+                if orphaned_superseded_preview:
+                    row.manifest_json = {
+                        **(row.manifest_json or {}),
+                        "superseded_output_discarded": True,
+                    }
                 deleted += 1
         await session.commit()
     return deleted
