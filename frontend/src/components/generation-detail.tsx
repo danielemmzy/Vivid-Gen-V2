@@ -1,12 +1,15 @@
 "use client";
 
 import { format } from "date-fns/format";
-import { Pencil } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import type { GenerationResult } from "~/actions/generation";
-import { cancelGeneration } from "~/actions/generation";
+import {
+  cancelGeneration,
+  getGenerationDownloadUrl,
+} from "~/actions/generation";
 import { updateCreationName } from "~/actions/creations";
 import {
   GenerationStatusBadge,
@@ -43,6 +46,8 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
   const saveLock = useRef(false);
   const [cancelling, setCancelling] = useState(false);
   const cancelLock = useRef(false);
+  const [downloading, setDownloading] = useState(false);
+  const downloadLock = useRef(false);
 
   async function save() {
     const nextTitle = normalizeGenerationTitle(title);
@@ -88,9 +93,26 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
     }
   }
 
+  async function download() {
+    if (downloadLock.current) return;
+    downloadLock.current = true;
+    setDownloading(true);
+    try {
+      const { url } = await getGenerationDownloadUrl(generation.id);
+      window.location.assign(url);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Couldn't prepare this download.",
+      );
+    } finally {
+      downloadLock.current = false;
+      setDownloading(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           {editing ? (
             <div className="flex items-center gap-2">
@@ -140,23 +162,35 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
             </button>
           )}
         </div>
-        <GenerationStatusBadge
-          status={generation.status}
-          errorCode={generation.error_code}
-          className="shrink-0"
-        />
-        {CANCELLABLE_STATUSES.has(generation.status) && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void cancel()}
-            disabled={cancelling}
-            aria-busy={cancelling}
-            className="shrink-0"
-          >
-            {cancelling ? "Cancelling\u2026" : "Cancel"}
-          </Button>
-        )}
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+          {generation.status === "completed" && generation.output_url ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void download()}
+              disabled={downloading}
+              aria-busy={downloading}
+            >
+              <Download aria-hidden="true" className="size-4" />
+              {downloading ? "Preparing download…" : "Download"}
+            </Button>
+          ) : null}
+          <GenerationStatusBadge
+            status={generation.status}
+            errorCode={generation.error_code}
+          />
+          {CANCELLABLE_STATUSES.has(generation.status) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void cancel()}
+              disabled={cancelling}
+              aria-busy={cancelling}
+            >
+              {cancelling ? "Cancelling\u2026" : "Cancel"}
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="bg-muted overflow-hidden rounded-xl border">

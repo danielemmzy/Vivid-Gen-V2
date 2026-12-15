@@ -269,6 +269,15 @@ export async function getGeneration(id: string) {
   });
 }
 
+export async function getGenerationDownloadUrl(id: string) {
+  const uid = await userId();
+  return backendFetch<{ url: string; expires_in: number }>(
+    uid,
+    `/generations/${id}/download`,
+    { method: "GET" },
+  );
+}
+
 // POST /generations/{id}/cancel — gap-closure: previously there was no way
 // to cancel a generation anywhere in the API. See
 // backend/app/services/generation/service.py::GenerationService.cancel.

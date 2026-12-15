@@ -8,6 +8,7 @@ falls back to a direct S3 presigned URL, which is what every environment
 without a CDN provisioned yet (local dev, early staging) should use."""
 from datetime import datetime, timedelta
 from functools import lru_cache
+import re
 from time import time
 from uuid import uuid4
 
@@ -167,6 +168,27 @@ def presign_download(key: str, expires: int = 900) -> str:
     if expires > _PRESIGN_BUCKET_SECONDS:
         return _presign_cached(key, expires, int(time() // _PRESIGN_BUCKET_SECONDS))
     return _presign_uncached(key, expires)
+
+
+def presign_attachment_download(key: str, filename: str, expires: int = 300) -> str:
+    """Issue a short-lived private S3 URL that asks the browser to download.
+
+    CloudFront's current signed-URL configuration does not support a per-file
+    Content-Disposition override, so this uses the same private S3 origin
+    directly. No object is read or mutated while signing the URL.
+    """
+    safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename.rsplit("/", 1)[-1])[:128]
+    if not safe_filename or safe_filename in {".", ".."}:
+        safe_filename = "vivid-generation-output"
+    return _client.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": settings.aws_s3_bucket_name,
+            "Key": key,
+            "ResponseContentDisposition": f'attachment; filename="{safe_filename}"',
+        },
+        ExpiresIn=expires,
+    )
 
 
 @lru_cache(maxsize=4096)

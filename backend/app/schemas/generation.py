@@ -185,6 +185,11 @@ class GenerationResponse(BaseModel):
     created_at: datetime | None = None
 
 
+class GenerationDownloadResponse(BaseModel):
+    url: str
+    expires_in: int = 300
+
+
 class RenameGenerationRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 

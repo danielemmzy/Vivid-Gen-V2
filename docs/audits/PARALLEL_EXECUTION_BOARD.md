@@ -77,3 +77,7 @@ The Stitch checklist remains 58 saved artifacts according to the last recorded i
 ### Verification reconciliation — 2026-12-15
 
 Candidate `d2c0d553fb5f2437fc3930b19221c4bd02e1af6d` aligns three backend test groups with the current contracts: safe render error projection, PostgreSQL-backed scheduler cursor persistence/current queue helpers, and stable ARQ finalizer identity. The full backend suite passed **782 tests in 110.44s** in the approved isolated API container. No application code changed in this batch, and no finding is independently accepted. Existing unrelated modified and untracked local files remain unstaged.
+
+### Generation detail download interaction — 2026-12-15
+
+Added the completed-result download workflow for `generation_detail_view_generations_id`: `GET /generations/{id}/download` uses the authenticated user's ownership scope, rejects non-completed or not-yet-persisted output, and returns a five-minute private S3 attachment URL with a sanitized filename. The UI only offers Download when the existing detail contract reports completed output, and gives pending/error feedback. Retry and provider-cost controls remain excluded because no approved new-generation quote or customer cost API exists. Isolated backend full suite: **785 passed in 138.46s**; download/presign focused tests: **13 passed**; frontend unit tests: **85 passed**; typecheck, Prettier and Python compile checks passed. Browser behavior was not verified. This does not independently accept the Stitch screen.

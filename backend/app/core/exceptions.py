@@ -75,6 +75,11 @@ class GenerationNotFoundError(VividGenError):
     code = "GENERATION_NOT_FOUND"
 
 
+class GenerationResultUnavailableError(VividGenError):
+    http_status = 409
+    code = "GENERATION_RESULT_UNAVAILABLE"
+
+
 class ContentModerationError(VividGenError):
     http_status = 422
     code = "CONTENT_REJECTED"

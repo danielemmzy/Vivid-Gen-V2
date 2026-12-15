@@ -13,6 +13,7 @@ from app.dependencies import current_user_id, db_session, require_generations_en
 from app.schemas.generation import (
     AudioReplaceRequest,
     AvatarRequest,
+    GenerationDownloadResponse,
     GenerationListResponse,
     GenerationResponse,
     ImageToImageRequest,
@@ -118,6 +119,15 @@ async def audio_replace(
 @router.get("/{generation_id}", response_model=GenerationResponse)
 async def get_generation(generation_id: str, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
     return await GenerationService(session).get_owned(generation_id, user_id)
+
+
+@router.get("/{generation_id}/download", response_model=GenerationDownloadResponse)
+async def get_generation_download_url(
+    generation_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    return await GenerationService(session).get_download_url(generation_id, user_id)
 
 
 @router.patch("/{generation_id}", response_model=GenerationResponse)

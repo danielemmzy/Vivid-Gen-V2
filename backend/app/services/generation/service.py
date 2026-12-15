@@ -43,6 +43,8 @@ from app.core.exceptions import (
     ConcurrencyLimitExceededError,
     ContentModerationError,
     GenerationNotCancellableError,
+    GenerationNotFoundError,
+    GenerationResultUnavailableError,
     GenerationsDisabledError,
     IdempotencyConflictError,
     InvalidGenerationParamsError,
@@ -57,7 +59,7 @@ from app.models.generation_attempt import GenerationAttempt
 from app.orchestration.model_router import RoutingRequest, select_with_fallback
 from app.orchestration.provider_errors import classify_error, classify_exception
 from app.repository.generations import GenerationRepository
-from app.schemas.generation import GenerationResponse
+from app.schemas.generation import GenerationDownloadResponse, GenerationResponse
 from app.services.credits.service import CreditService
 from app.services.generation import pricing
 from app.services.generation.submission_claim import (
@@ -70,7 +72,7 @@ from app.services.providers.base import ProviderSubmission
 from app.services.providers.fal.catalog import get_model
 from app.services.providers.fal.mapper import build_arguments
 from app.services.providers.registry import get_provider, provider_is_configured
-from app.services.storage.s3 import presign_download
+from app.services.storage.s3 import presign_attachment_download, presign_download
 
 logger = get_logger(__name__)
 
@@ -214,9 +216,27 @@ class GenerationService:
     async def get_owned(self, generation_id: str, user_id: str) -> GenerationResponse:
         row = await self.generations.get_owned(generation_id, user_id)
         if not row:
-            from app.core.exceptions import GenerationNotFoundError
             raise GenerationNotFoundError("Generation not found", details={"generation_id": generation_id})
         return to_response(row)
+
+    async def get_download_url(self, generation_id: str, user_id: str) -> GenerationDownloadResponse:
+        row = await self.generations.get_owned(generation_id, user_id)
+        if not row:
+            raise GenerationNotFoundError("Generation not found", details={"generation_id": generation_id})
+        if row.status != GenerationStatus.COMPLETED or not row.output_s3_key:
+            raise GenerationResultUnavailableError(
+                "A downloadable file is available after the generation has completed.",
+                details={"generation_id": generation_id},
+            )
+
+        key_suffix = row.output_s3_key.rsplit(".", 1)[-1].lower()
+        extension = f".{key_suffix}" if key_suffix in {"mp4", "png"} else ""
+        safe_id = "".join(char if char.isalnum() or char in "-_" else "_" for char in row.id)[:80]
+        filename = f"vivid-{safe_id}{extension}"
+        return GenerationDownloadResponse(
+            url=presign_attachment_download(row.output_s3_key, filename),
+            expires_in=300,
+        )
 
     async def list_for_user(
         self,
