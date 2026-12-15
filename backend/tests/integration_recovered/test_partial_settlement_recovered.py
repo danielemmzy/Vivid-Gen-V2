@@ -16,7 +16,7 @@ from app.models.credit import CreditTransaction
 from app.models.generation import Generation
 from app.models.production import Production
 from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
-from app.models.production_settlement import ProductionSettlementCase
+from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.models.production_task import ProductionTask
 from app.models.project import Project, Shot
 from app.services.credits.corrections import CreditCorrectionService
@@ -420,6 +420,82 @@ async def test_refund_processing_without_retry_timestamp_recovers_after_restart(
     assert stored.status == "settled"
     assert balance == 100
     assert len(refunds) == 1
+
+
+@pytest.mark.asyncio
+async def test_completed_reminders_do_not_starve_due_refund_batch(db_engine, as_system):
+    user_id, production_id, _generation_id = await _seed_partial_production(db_engine, as_system)
+    now = datetime.now(UTC)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        target = await open_partial_settlement_case(session, production_id=production_id)
+        target.status = "refund_processing"
+        target.user_decision = "full_refund"
+        target.user_decision_at = now
+        target.refund_started_at = now
+        target.refund_attempts = 1
+        target.next_refund_retry_at = None
+
+        project_id = (await session.execute(
+            select(Production.project_id).where(Production.id == production_id)
+        )).scalar_one()
+        stale_cases = []
+        for index in range(2):
+            stale_production_id = new_id("oldprod")
+            stale_case_id = new_id("oldcase")
+            stale_prompt_at = now - timedelta(days=6)
+            stale_cases.append(stale_case_id)
+            session.add(Production(
+                id=stale_production_id,
+                project_id=project_id,
+                user_id=user_id,
+                status="failed",
+                execution_status="failed",
+            ))
+            session.add(ProductionSettlementCase(
+                id=stale_case_id,
+                production_id=stale_production_id,
+                project_id=project_id,
+                user_id=user_id,
+                status="awaiting_user_choice",
+                reason="Previously reminded synthetic case",
+                original_quote_credits=100,
+                charged_credits=0,
+                refund_credits=0,
+                charge_snapshot_json=[],
+                usable_outputs_json=[],
+                failed_scenes_json=[],
+                quote_snapshot_json={},
+                prompt_saved_at=stale_prompt_at,
+                response_deadline=now + timedelta(days=1),
+            ))
+            for reminder_day in (3, 6):
+                session.add(ProductionSettlementEvent(
+                    id=new_id("sevent"),
+                    case_id=stale_case_id,
+                    user_id=user_id,
+                    actor_id="system",
+                    actor_role="system",
+                    action=f"user_reminder_day_{reminder_day}",
+                    details_json={},
+                ))
+        await session.commit()
+        target_id = target.id
+
+    await process_due_production_settlements(limit=2)
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        stored_target = await session.get(ProductionSettlementCase, target_id)
+        stored_stale = (await session.execute(
+            select(ProductionSettlementCase).where(
+                ProductionSettlementCase.id.in_(stale_cases)
+            )
+        )).scalars().all()
+
+    assert stored_target.status == "settled"
+    assert len(stored_stale) == 2
+    assert all(case.status == "awaiting_user_choice" for case in stored_stale)
 
 
 @pytest.mark.asyncio

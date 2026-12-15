@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, exists, func, or_, select
 
 from app.core.config import settings
 from app.core.constants import RenderJobStatus
@@ -43,6 +43,29 @@ async def process_due_production_settlements(*, limit: int = 50) -> int:
     processed = 0
     async with system_session() as session:
         now = (await session.execute(select(func.now()))).scalar_one()
+        day_3_reminder_missing = ~exists(
+            select(ProductionSettlementEvent.id).where(
+                ProductionSettlementEvent.case_id == ProductionSettlementCase.id,
+                ProductionSettlementEvent.action == "user_reminder_day_3",
+            )
+        )
+        day_6_reminder_missing = ~exists(
+            select(ProductionSettlementEvent.id).where(
+                ProductionSettlementEvent.case_id == ProductionSettlementCase.id,
+                ProductionSettlementEvent.action == "user_reminder_day_6",
+            )
+        )
+        reminder_due = (
+            (ProductionSettlementCase.status == "awaiting_user_choice")
+            & (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=3))
+            & (
+                day_3_reminder_missing
+                | (
+                    (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=6))
+                    & day_6_reminder_missing
+                )
+            )
+        )
         eligible = or_(
             (ProductionSettlementCase.status == "awaiting_user_choice") &
             (ProductionSettlementCase.response_deadline <= now),
@@ -51,8 +74,7 @@ async def process_due_production_settlements(*, limit: int = 50) -> int:
                 ProductionSettlementCase.next_refund_retry_at.is_(None)
                 | (ProductionSettlementCase.next_refund_retry_at <= now)
             ),
-            (ProductionSettlementCase.status == "awaiting_user_choice") &
-            (ProductionSettlementCase.prompt_saved_at <= now - timedelta(days=3)),
+            reminder_due,
         )
         case_ids = (await session.execute(
             select(ProductionSettlementCase.id)
