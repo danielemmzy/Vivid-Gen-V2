@@ -227,6 +227,14 @@ def _install(
     monkeypatch.setattr(tasks, "claim_lease_seconds", lambda: 16 * 60)
     monkeypatch.setattr(tasks, "enqueue_generation_finalize", fake_finalize)
     monkeypatch.setattr(tasks, "enqueue_generation_submission", fake_submission)
+    async def no_pending_production_progressions():
+        return 0
+
+    monkeypatch.setattr(
+        tasks,
+        "recover_completed_generation_progressions",
+        no_pending_production_progressions,
+    )
     monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=fake_status, result=fake_result))
     monkeypatch.setattr(
         tasks,

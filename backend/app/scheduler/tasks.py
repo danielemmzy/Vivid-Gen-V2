@@ -33,7 +33,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import fal_client
-from sqlalchemy import select
+from sqlalchemy import and_, exists, or_, select, text
 
 from app.core.config import settings
 from app.core.constants import GenerationStatus
@@ -43,8 +43,11 @@ from app.jobs.queue import enqueue_generation_finalize, enqueue_generation_submi
 from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.webhook_event import WebhookEvent
 from app.models.scheduler_checkpoint import SchedulerCheckpoint
+from app.models.generation import Generation
 from app.repository.ai_models import AIModelRepository
 from app.repository.generations import GenerationRepository
+from app.models.production_task import ProductionTask
+from app.models.project import Shot
 from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
 from app.services.providers.fal.status import normalize_fal_status
@@ -58,6 +61,7 @@ from app.webhooks.fal import extract_provider_media_output, handle_fal_webhook
 
 logger = get_logger(__name__)
 _STUCK_GENERATION_CHECKPOINT_KEY = "stuck-generation-scan:v1"
+_GENERATION_PROGRESSION_CHECKPOINT_KEY = "generation-progression-scan:v1"
 
 
 async def _load_stuck_generation_cursor(session):
@@ -78,6 +82,107 @@ async def _save_stuck_generation_cursor(session, row) -> None:
         session.add(checkpoint)
     checkpoint.cursor_created_at = row.created_at
     checkpoint.cursor_id = row.id
+
+
+async def _recover_completed_generation_progressions(session) -> int:
+    """Replay terminal generation -> shot/DAG handoffs committed as pending.
+
+    The terminal financial state and this durable intent are committed by the
+    generation worker together. A separate checkpoint lets a repeatedly
+    failing row be retried after the rest of a large backlog has been visited.
+    """
+    checkpoint = await session.get(
+        SchedulerCheckpoint, _GENERATION_PROGRESSION_CHECKPOINT_KEY,
+    )
+    cursor = None
+    if checkpoint and checkpoint.cursor_created_at is not None and checkpoint.cursor_id:
+        cursor = (checkpoint.cursor_created_at, checkpoint.cursor_id)
+
+    def statement(after=None):
+        expected_scene_status = or_(
+            and_(Generation.status == "completed", ProductionTask.status != "completed"),
+            and_(Generation.status != "completed", ~ProductionTask.status.in_(("completed", "failed", "skipped"))),
+        )
+        incomplete_scene_task = exists(
+            select(ProductionTask.id).where(
+                ProductionTask.shot_id == Generation.shot_id,
+                ProductionTask.type == "scene",
+                expected_scene_status,
+            )
+        )
+        expected_shot_status = or_(
+            and_(Generation.status == "completed", Shot.status != "completed"),
+            and_(Generation.status != "completed", Shot.status.notin_(("completed", "failed"))),
+        )
+        incomplete_shot = exists(
+            select(Shot.id).where(
+                Shot.id == Generation.shot_id,
+                expected_shot_status,
+            )
+        )
+        legacy_unfinished_handoff = and_(
+            Generation.shot_id.is_not(None),
+            Generation.project_id.is_not(None),
+            Generation.metadata_json["production_progression"]["status"].as_string().is_(None),
+            or_(incomplete_scene_task, incomplete_shot),
+        )
+        stmt = select(Generation).where(
+            Generation.status.in_(("completed", "refunded", "failed")),
+            or_(
+                Generation.metadata_json["production_progression"]["status"].as_string() == "pending",
+                legacy_unfinished_handoff,
+            ),
+        ).order_by(Generation.created_at, Generation.id).limit(200)
+        if after is not None:
+            created_at, generation_id = after
+            stmt = stmt.where(or_(
+                Generation.created_at > created_at,
+                and_(Generation.created_at == created_at, Generation.id > generation_id),
+            ))
+        return stmt
+
+    rows = list((await session.execute(statement(cursor))).scalars().all())
+    if not rows and cursor is not None:
+        rows = list((await session.execute(statement())).scalars().all())
+    if not rows:
+        return 0
+
+    recovered = 0
+    for row in rows:
+        try:
+            from app.jobs.generation import _advance_production_after_generation
+
+            await _advance_production_after_generation(session, row.id)
+            recovered += 1
+        except Exception as exc:  # noqa: BLE001 - a handoff failure must not block other projects
+            await session.rollback()
+            await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
+            logger.warning(
+                "generation_progression_recovery_failed",
+                generation_id=row.id,
+                error_type=type(exc).__name__,
+            )
+
+    checkpoint = await session.get(
+        SchedulerCheckpoint,
+        _GENERATION_PROGRESSION_CHECKPOINT_KEY,
+        with_for_update=True,
+    )
+    if checkpoint is None:
+        checkpoint = SchedulerCheckpoint(
+            checkpoint_key=_GENERATION_PROGRESSION_CHECKPOINT_KEY,
+        )
+        session.add(checkpoint)
+    checkpoint.cursor_created_at = rows[-1].created_at
+    checkpoint.cursor_id = rows[-1].id
+    await session.commit()
+    return recovered
+
+
+async def recover_completed_generation_progressions() -> int:
+    """Recover pending Director DAG progression after terminal generation commits."""
+    async with system_session() as session:
+        return await _recover_completed_generation_progressions(session)
 
 
 async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
@@ -260,6 +365,8 @@ async def _queue_provider_result_review(
 async def sweep_stuck_generations() -> dict[str, int]:
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=settings.stuck_generation_minutes)
     recovered = repaired = 0
+
+    progression_recovered = await recover_completed_generation_progressions()
 
     async with system_session() as session:
         cursor = await _load_stuck_generation_cursor(session)
@@ -457,7 +564,11 @@ async def sweep_stuck_generations() -> dict[str, int]:
             await _save_stuck_generation_cursor(session, stuck[-1])
             await session.commit()
 
-    logger.info("reconciliation_sweep_complete", stuck=len(stuck), recovered=recovered, repaired=repaired)
+    logger.info(
+        "reconciliation_sweep_complete",
+        stuck=len(stuck), recovered=recovered, repaired=repaired,
+        production_progressions_recovered=progression_recovered,
+    )
     return {"stuck": len(stuck), "recovered": recovered, "repaired": repaired}
 
 

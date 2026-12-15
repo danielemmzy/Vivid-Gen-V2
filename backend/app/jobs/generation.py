@@ -24,6 +24,7 @@ from math import isfinite
 from pathlib import Path
 
 import httpx
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.constants import GenerationAttemptStatus, GenerationStatus
@@ -230,6 +231,15 @@ async def finalize_generation(ctx, generation_id: str) -> None:
                     await budget_service.record_refund(row.production_id, generation_id=row.id, amount=refund_amount)
             row.status = GenerationStatus.COMPLETED
             row.completed_at = datetime.now(timezone.utc)
+            if row.shot_id and row.project_id:
+                row.metadata_json = {
+                    **(row.metadata_json or {}),
+                    "production_progression": {
+                        "status": "pending",
+                        "outcome": "completed",
+                        "shot_id": row.shot_id,
+                    },
+                }
             from app.services.generation.review_cases import resolve_cancellation_review_case
             await resolve_cancellation_review_case(
                 session, row.id,
@@ -249,14 +259,14 @@ async def finalize_generation(ctx, generation_id: str) -> None:
             logger.info("generation_finalized", generation_id=generation_id)
 
             if row.shot_id and row.project_id:
-                await _mark_shot_completed_and_notify_scheduler(session, row.project_id, row.shot_id)
+                await _advance_production_after_generation(session, row.id)
 
         except Exception as exc:  # noqa: BLE001 - any finalize failure must refund
             await session.rollback()
             await _fail_and_refund(session, generation_id, "MEDIA_FINALIZATION_FAILED", str(exc))
 
 
-async def _mark_shot_completed_and_notify_scheduler(session, project_id: str, shot_id: str) -> None:
+async def _advance_production_after_generation(session, generation_id: str) -> None:
     """gap-closure (0007): replaces round 2's
     `_mark_shot_completed_and_maybe_assemble` — a shot's Generation
     completing now notifies the real DAG scheduler for that shot's SCENE
@@ -265,22 +275,81 @@ async def _mark_shot_completed_and_notify_scheduler(session, project_id: str, sh
     they just became READY. `MovieService.maybe_assemble` (the old flat
     "last shot done -> assemble" trigger) no longer exists — this IS the
     trigger now, and it goes through the DAG, not a shot-count check."""
-    from app.core.constants import ShotStatus
+    from app.core.constants import GenerationStatus, ProductionTaskStatus, ShotStatus
+    from app.models.generation import Generation
     from app.models.project import Shot
     from app.orchestration import dag, scheduler
 
+    generation = (await session.execute(
+        select(Generation)
+        .where(Generation.id == generation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if not generation or generation.status not in (
+        GenerationStatus.COMPLETED, GenerationStatus.REFUNDED, GenerationStatus.FAILED,
+    ):
+        return
+    progression = (generation.metadata_json or {}).get("production_progression") or {}
+    project_id = generation.project_id
+    shot_id = generation.shot_id
+    if not project_id or not shot_id:
+        return
+    if progression.get("status") not in ("pending", "processing"):
+        # Legacy terminal generations predate the durable marker. Recovery
+        # adopts only ones whose shot or scene task is still unfinished.
+        progression = {
+            "status": "pending",
+            "outcome": "completed" if generation.status == GenerationStatus.COMPLETED else "failed",
+            "shot_id": shot_id,
+        }
+        generation.metadata_json = {
+            **(generation.metadata_json or {}),
+            "production_progression": progression,
+        }
+
+    succeeded = progression.get("outcome") == "completed"
     shot = await session.get(Shot, shot_id)
     if shot:
-        shot.status = ShotStatus.COMPLETED
+        if succeeded:
+            shot.status = ShotStatus.COMPLETED
+        elif shot.status != ShotStatus.COMPLETED:
+            shot.status = ShotStatus.FAILED
         await session.commit()
 
     task = await dag.get_task_for_shot(session, shot_id)
     if task:
-        from app.core.constants import ProductionTaskStatus
-        task.status = ProductionTaskStatus.COMPLETED
-        task.completed_at = datetime.now(timezone.utc)
-        await session.commit()
-        await scheduler.on_task_completed(session, task.id, success=True)
+        if not ProductionTaskStatus(task.status).is_terminal:
+            task.status = ProductionTaskStatus.COMPLETED if succeeded else ProductionTaskStatus.FAILED
+            task.error = None if succeeded else generation.error_message or "Generation failed"
+            task.completed_at = datetime.now(timezone.utc)
+            await session.commit()
+        await scheduler.on_task_completed(
+            session,
+            task.id,
+            success=task.status == ProductionTaskStatus.COMPLETED,
+            error=task.error,
+        )
+
+    # Persist completion only after task progression has been durably applied.
+    # A crash before this commit replays the handoff; task READY->RUNNING locks
+    # and idempotent production transitions prevent duplicate queue work.
+    generation = (await session.execute(
+        select(Generation)
+        .where(Generation.id == generation_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
+    if generation and generation.status in (
+        GenerationStatus.COMPLETED, GenerationStatus.REFUNDED, GenerationStatus.FAILED,
+    ):
+        latest = dict(generation.metadata_json or {})
+        current = dict(latest.get("production_progression") or {})
+        if current.get("status") in ("pending", "processing"):
+            current["status"] = "completed"
+            latest["production_progression"] = current
+            generation.metadata_json = latest
+            await session.commit()
 
 
 async def _mark_latest_attempt(session, generation: Generation, *, status: str, actual_cost_usd: float | None = None, actual_cost_source: str | None = None, error: str | None = None, failure_type: str | None = None) -> None:
@@ -345,6 +414,15 @@ async def _fail_and_refund(session, generation_id: str, error_code: str, error_m
         await ProductionBudgetService(session).record_refund(
             row.production_id, generation_id=row.id, amount=row.credits_reserved,
         )
+    if row.shot_id and row.project_id:
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "production_progression": {
+                "status": "pending",
+                "outcome": "failed",
+                "shot_id": row.shot_id,
+            },
+        }
     await session.commit()
 
     await _mark_latest_attempt(session, row, status=GenerationAttemptStatus.FAILED, error=error_message, failure_type="finalization_failed")
@@ -352,22 +430,5 @@ async def _fail_and_refund(session, generation_id: str, error_code: str, error_m
     dispatch(GenerationFailed.now(generation_id=row.id, user_id=row.user_id, error_code=error_code, credits_refunded=row.credits_reserved))
     logger.warning("generation_finalize_failed", generation_id=generation_id, error_code=error_code)
 
-    if row.shot_id:
-        from app.core.constants import ProductionTaskStatus, ShotStatus
-        from app.models.project import Shot
-        from app.orchestration import dag, scheduler
-        shot = await session.get(Shot, row.shot_id)
-        if shot:
-            shot.status = ShotStatus.FAILED
-            await session.commit()
-        task = await dag.get_task_for_shot(session, row.shot_id)
-        # Same guard as MovieService._submit_generation_for — a
-        # regenerate_shot call on an already-completed (rendered) shot
-        # must not retroactively fail a task that already succeeded and
-        # potentially already unlocked downstream work.
-        if task and task.status != ProductionTaskStatus.COMPLETED:
-            task.status = ProductionTaskStatus.FAILED
-            task.error = error_message[:2000]
-            task.completed_at = datetime.now(timezone.utc)
-            await session.commit()
-            await scheduler.on_task_completed(session, task.id, success=False, error=error_message[:2000])
+    if row.shot_id and row.project_id:
+        await _advance_production_after_generation(session, row.id)

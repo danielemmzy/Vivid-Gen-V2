@@ -167,7 +167,7 @@ async def test_generation_submission_handoff_has_stable_job_id(recording_pool):
     ]
     assert [kwargs for _, _, kwargs in recording_pool.calls] == [
         {"_expires": 3600, "_job_id": "generation-submission:gen-1"},
-        {"_expires": 3600},
+        {"_expires": 3600, "_job_id": "generation-finalize:gen-1"},
         {"_expires": settings.movie_assembly_max_seconds},
     ]
 
