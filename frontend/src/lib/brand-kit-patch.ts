@@ -6,6 +6,10 @@ export interface BrandKitPatchInput {
   cta_text: string | null;
 }
 
+export function validateBrandKitName(name: string): string | null {
+  return name.trim() ? null : "Enter a name for this brand kit.";
+}
+
 export function normalizeBrandKitPatch(
   input: BrandKitPatchInput,
 ): BrandKitPatchInput {

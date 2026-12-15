@@ -33,6 +33,7 @@ import { Input } from "~/components/ui/input";
 import { DirectUploadStatus } from "~/components/create/direct-upload-status";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
 import { getBrandKitAssetSummary } from "~/lib/brand-kit-display";
+import { validateBrandKitName } from "~/lib/brand-kit-patch";
 
 export function BrandKitsList({
   brandKits,
@@ -225,13 +226,37 @@ function EditBrandKitDialog({
   const [fontFamily, setFontFamily] = useState(kit.font_family ?? "");
   const [ctaText, setCtaText] = useState(kit.cta_text ?? "");
   const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const saveLock = useRef(false);
+
+  function openEditor(nextOpen: boolean) {
+    if (!nextOpen && saveLock.current) return;
+    if (nextOpen) {
+      setName(kit.name);
+      setPrimaryColor(kit.primary_color ?? "");
+      setSecondaryColor(kit.secondary_color ?? "");
+      setFontFamily(kit.font_family ?? "");
+      setCtaText(kit.cta_text ?? "");
+      setFormError(null);
+      setNameError(null);
+    }
+    setOpen(nextOpen);
+  }
 
   async function onSave() {
-    if (!name.trim()) {
-      toast.error("Give the brand kit a name.");
+    if (saveLock.current) return;
+    const nameError = validateBrandKitName(name);
+    if (nameError) {
+      setNameError(nameError);
+      nameInputRef.current?.focus();
       return;
     }
+    saveLock.current = true;
     setSaving(true);
+    setFormError(null);
+    setNameError(null);
     try {
       const updated = await updateBrandKit(kit.id, {
         name: name.trim(),
@@ -244,16 +269,20 @@ function EditBrandKitDialog({
       setOpen(false);
       toast.success("Brand kit updated.");
     } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Couldn't update that brand kit.",
+      );
       toast.error(
         err instanceof Error ? err.message : "Couldn't update that brand kit.",
       );
     } finally {
+      saveLock.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openEditor}>
       <DialogTrigger asChild>
         <Button size="icon" variant="ghost" aria-label={`Edit ${kit.name}`}>
           <Pencil className="text-muted-foreground size-4" />
@@ -264,13 +293,37 @@ function EditBrandKitDialog({
           <DialogTitle>Edit brand kit</DialogTitle>
         </DialogHeader>
         <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+          {formError ? (
+            <p role="alert" className="text-destructive text-sm">
+              {formError}
+            </p>
+          ) : null}
           <label className="block space-y-1.5 text-sm">
             <span>Name</span>
             <Input
+              ref={nameInputRef}
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                setNameError(null);
+                setFormError(null);
+              }}
               maxLength={120}
+              required
+              aria-invalid={nameError !== null}
+              aria-describedby={
+                nameError ? "brand-kit-edit-name-error" : undefined
+              }
             />
+            {nameError ? (
+              <span
+                id="brand-kit-edit-name-error"
+                role="alert"
+                className="text-destructive text-xs"
+              >
+                {nameError}
+              </span>
+            ) : null}
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block space-y-1.5 text-sm">
@@ -309,8 +362,8 @@ function EditBrandKitDialog({
             />
           </label>
           <p className="text-muted-foreground text-xs">
-            Changing uploaded logos, watermarks, or music is not supported in
-            this editor yet.
+            You can edit these saved details here. Replacing a logo, watermark,
+            or music file is not available yet.
           </p>
         </div>
         <DialogFooter>
@@ -342,14 +395,24 @@ function NewBrandKitDialog({
   const [fontFamily, setFontFamily] = useState("");
   const [ctaText, setCtaText] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const submitLock = useRef(false);
   const { upload, uploading, progress, stage } = useDirectUpload();
 
   async function onCreate() {
-    if (!name.trim()) {
-      toast.error("Give the brand kit a name.");
+    if (submitLock.current) return;
+    const nameError = validateBrandKitName(name);
+    if (nameError) {
+      setNameError(nameError);
+      nameInputRef.current?.focus();
       return;
     }
+    submitLock.current = true;
     setSubmitting(true);
+    setFormError(null);
+    setNameError(null);
     try {
       const logo_s3_key = logo ? await upload(logo, "brandKitLogo") : undefined;
       const watermark_s3_key = watermark
@@ -378,19 +441,34 @@ function NewBrandKitDialog({
       setSecondaryColor("");
       setFontFamily("");
       setCtaText("");
+      setFormError(null);
+      setNameError(null);
     } catch (err) {
+      setFormError(
+        err instanceof Error ? err.message : "Couldn't create that brand kit.",
+      );
       toast.error(
         err instanceof Error ? err.message : "Couldn't create that brand kit.",
       );
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
 
   const busy = submitting || uploading;
 
+  function openCreator(nextOpen: boolean) {
+    if (!nextOpen && (busy || submitLock.current)) return;
+    setOpen(nextOpen);
+    if (nextOpen) {
+      setFormError(null);
+      setNameError(null);
+    }
+  }
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openCreator}>
       <DialogTrigger asChild>
         <Button size="sm" disabled={atLimit}>
           <Plus className="size-4" />
@@ -406,12 +484,39 @@ function NewBrandKitDialog({
           <DialogTitle>New brand kit</DialogTitle>
         </DialogHeader>
         <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Brand kit name"
-            maxLength={120}
-          />
+          {formError ? (
+            <p role="alert" className="text-destructive text-sm">
+              {formError}
+            </p>
+          ) : null}
+          <label className="block space-y-1.5 text-sm">
+            <span>Brand kit name</span>
+            <Input
+              ref={nameInputRef}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setNameError(null);
+                setFormError(null);
+              }}
+              placeholder="e.g. Studio identity"
+              maxLength={120}
+              required
+              aria-invalid={nameError !== null}
+              aria-describedby={
+                nameError ? "brand-kit-create-name-error" : undefined
+              }
+            />
+            {nameError ? (
+              <span
+                id="brand-kit-create-name-error"
+                role="alert"
+                className="text-destructive text-xs"
+              >
+                {nameError}
+              </span>
+            ) : null}
+          </label>
           <FileDropInput
             accept="image/*"
             label="Logo (optional)"
