@@ -3,7 +3,8 @@
 Date: 2026-12-10 (Africa/Lagos)
 Branch: `codex/performance-integration-clean`
 Investigation base: `99d20abd9bb41a3a459d65ef64cf6d7ba6266d32`
-Implementation candidate: `1afc94f1c1321b2554922e993ef2aa1d6a26cb53` (not independent acceptance; findings remain open pending Kevin's review).
+Implementation candidate at initial report: `1afc94f1c1321b2554922e993ef2aa1d6a26cb53` (not independent acceptance; findings remain open pending Kevin's review).
+Latest pushed follow-up candidate: `ecc00d1014f774c8facf7aa5bf61c9f4408be0bb`.
 
 All 19 findings remain **OPEN** until Kevin independently verifies and accepts them. “Corrected” below means source changes and local regression evidence exist, not that the finding is closed or production-ready.
 
@@ -28,6 +29,12 @@ All 19 findings remain **OPEN** until Kevin independently verifies and accepts t
 - The persistent isolated test database had accumulated more than 200 old stuck-generation rows, so two integration fixtures fell outside the scheduler's bounded oldest-200 query. Their test timestamps now place each fixture inside that scan without deleting or resetting database rows. The full suite passes against the existing isolated database.
 - An earlier run of the full backend suite had 8 failures. They exposed the RLS-hidden correction case that allowed a second refund, stale query-budget assertions, a test missing its user RLS scope, a test inheriting the fake provider setting, and an outdated generation projection assertion. Those were corrected; the final full run above passed.
 - `python backend/scripts/verify_isolated_test_runtime.py` previously passed the host-side isolation check. The test suite also exercised fail-closed configuration cases and RLS using the non-superuser role.
+
+## VG-SEC-001 follow-up — 2026-12-15
+
+The earlier correction report missed two customer read projections in `backend/app/services/editor/snapshot.py`: shot-version responses returned `Generation.error_message`, and render-job responses returned `RenderJob.error` unchanged. Project detail and both render-job endpoints use these projections, so worker/provider diagnostic text could still reach a customer despite the other serializers being safe.
+
+Both fields now pass through the shared `public_workflow_error_message` projection. Original database diagnostics and authorized operational review remain unchanged. New sentinel tests failed against the old projections and pass after the correction. Verification in the approved isolated API container: `tests/test_project_error_redaction.py`, `tests/test_public_generation_api.py`, and `tests/test_render_snapshots.py` — **23 passed**. No browser or hosted runtime was exercised. The follow-up is `CORRECTION REPORTED`, not independent acceptance.
 
 ## Parallel campaign update — 2026-12-10
 
