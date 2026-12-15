@@ -125,7 +125,7 @@ export async function textToImage(
     model?: string;
     quality_mode?: "low" | "medium" | "high";
     aspect_ratio?: string;
-    num_images?: number;
+    num_images?: 1;
   },
   idempotencyKey: string,
 ) {
@@ -191,7 +191,7 @@ export interface GenerationEstimateRequest {
   duration_seconds?: number;
   resolution?: "420p" | "720p";
   aspect_ratio?: string;
-  num_images?: number;
+  num_images?: 1;
 }
 
 export async function estimateGeneration(request: GenerationEstimateRequest) {

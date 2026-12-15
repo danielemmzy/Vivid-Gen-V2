@@ -39,7 +39,7 @@ export function TextToImageForm({ models }: { models: CatalogModel[] }) {
     if (!estimate || estimateLoading || estimateError) { toast.error("Wait for a valid cost estimate before generating."); return; }
     setSubmitting(true);
     try {
-      const request = { prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: 1 };
+      const request = { prompt, model: estimate.model_id, quality_mode: quality, aspect_ratio: aspectRatio, num_images: 1 as const };
       const key = await beginIdempotentAction("generation:text-to-image", request);
       setResult(await textToImage(request, key));
       completeIdempotentAction("generation:text-to-image", key);

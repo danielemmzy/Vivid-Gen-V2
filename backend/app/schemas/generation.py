@@ -81,7 +81,7 @@ class GenerationEstimateRequest(BaseModel):
     duration_seconds: int | None = Field(default=None, ge=1, le=900)
     resolution: str | None = None
     aspect_ratio: str | None = None
-    num_images: int = Field(default=1, ge=1, le=4)
+    num_images: Literal[1] = 1
 
     @model_validator(mode="after")
     def validate_video_duration_options(self):
