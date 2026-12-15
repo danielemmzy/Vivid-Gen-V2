@@ -52,6 +52,7 @@ export default async function StoragePage() {
         initialFiles={filePage?.files ?? null}
         initialTotal={filePage?.total ?? 0}
         initialHasMore={filePage?.has_more ?? false}
+        initialNextCursor={filePage?.next_cursor ?? null}
       />
     </main>
   );

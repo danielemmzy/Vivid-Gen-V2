@@ -47,16 +47,16 @@ export async function listStoredFiles(
   input: {
     limit?: number;
     offset?: number;
+    cursor?: string;
     category?: string;
     query?: string;
   } = {},
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/auth/sign-in");
-  const params = new URLSearchParams({
-    limit: String(input.limit ?? 50),
-    offset: String(input.offset ?? 0),
-  });
+  const params = new URLSearchParams({ limit: String(input.limit ?? 50) });
+  if (input.cursor) params.set("cursor", input.cursor);
+  else params.set("offset", String(input.offset ?? 0));
   if (input.category) params.set("category", input.category);
   if (input.query?.trim()) params.set("q", input.query.trim());
   return backendFetch<{
@@ -65,6 +65,7 @@ export async function listStoredFiles(
     offset: number;
     total: number;
     has_more: boolean;
+    next_cursor: string | null;
   }>(session.user.id, `/uploads/files?${params}`, { method: "GET" });
 }
 

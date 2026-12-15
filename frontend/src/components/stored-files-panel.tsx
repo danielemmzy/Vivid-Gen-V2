@@ -26,14 +26,17 @@ export function StoredFilesPanel({
   initialFiles,
   initialTotal,
   initialHasMore,
+  initialNextCursor,
 }: {
   initialFiles: StoredFile[] | null;
   initialTotal: number;
   initialHasMore: boolean;
+  initialNextCursor: string | null;
 }) {
   const [files, setFiles] = useState(initialFiles);
   const [total, setTotal] = useState(initialTotal);
   const [hasMore, setHasMore] = useState(initialHasMore);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -75,6 +78,7 @@ export function StoredFilesPanel({
       setFiles(result.files);
       setTotal(result.total);
       setHasMore(result.has_more);
+      setNextCursor(result.next_cursor);
       setAppliedQuery(nextQuery);
       setAppliedCategory(nextCategory);
     } catch {
@@ -87,18 +91,19 @@ export function StoredFilesPanel({
   }
 
   async function loadMore() {
-    if (!files) return;
+    if (!files || !nextCursor) return;
     setBusy(true);
     setError("");
     try {
       const result = await listStoredFiles({
         limit: PAGE_SIZE,
-        offset: files.length,
+        cursor: nextCursor,
         query: appliedQuery,
         category: appliedCategory,
       });
       setFiles((current) => [...(current ?? []), ...result.files]);
       setHasMore(result.has_more);
+      setNextCursor(result.next_cursor);
       setTotal(result.total);
     } catch {
       setError("More saved files could not be loaded. Try again.");

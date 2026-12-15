@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -27,6 +27,7 @@ from app.services.storage.s3 import (
 from app.services.storage.upload_records import validated_upload_key
 from app.services.storage.upload_validation import validate_uploaded_file
 from app.services.storage.usage import summarize_storage_usage
+from app.services.storage.file_cursor import decode_file_cursor, encode_file_cursor
 
 router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(require_verified_email)])
 
@@ -53,12 +54,27 @@ def stored_file_payload(record: StoredFile) -> dict:
 async def list_stored_files(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    cursor: str | None = Query(default=None, min_length=1, max_length=512),
     category: str | None = Query(default=None, pattern=r"^(upload|generated|derivative|render|preview|branding)$"),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
 ):
-    """Browse saved account files without exposing keys or lifecycle mutations."""
+    """Browse saved files; cursor pages remain stable as newer rows are added.
+
+    Offset stays available for legacy clients. Cursor pages are keyset ordered
+    by (created_at, id); totals remain live and a refresh is needed to include
+    rows inserted before the current cursor.
+    """
+    if cursor is not None and offset != 0:
+        raise InvalidGenerationParamsError(
+            "Offset and cursor pagination cannot be combined"
+        )
+    cursor_after = (
+        decode_file_cursor(cursor, category=category, query=q)
+        if cursor is not None
+        else None
+    )
     filters = [
         StoredFile.user_id == user_id,
         StoredFile.status.in_(("available", "reconciliation_required")),
@@ -76,22 +92,45 @@ async def list_stored_files(
     total = int((await session.execute(
         select(func.count(StoredFile.id)).where(*filters)
     )).scalar_one())
-    rows = (await session.execute(
-        select(StoredFile)
-        .where(*filters)
-        .order_by(StoredFile.created_at.desc(), StoredFile.id.desc())
-        .limit(limit)
-        .offset(offset)
-    )).scalars().all()
+    statement = select(StoredFile).where(*filters)
+    if cursor_after is not None:
+        created_at, file_id = cursor_after
+        statement = statement.where(
+            or_(
+                StoredFile.created_at < created_at,
+                and_(StoredFile.created_at == created_at, StoredFile.id < file_id),
+            )
+        )
+    statement = statement.order_by(
+        StoredFile.created_at.desc(), StoredFile.id.desc()
+    ).limit(limit + 1)
+    if cursor_after is None:
+        statement = statement.offset(offset)
+    rows = list((await session.execute(statement)).scalars().all())
+    page = rows[:limit]
+    has_more = (
+        len(rows) > limit
+        if cursor_after is not None
+        else offset + len(page) < total
+    )
+    next_cursor = None
+    if has_more and page and page[-1].created_at is not None:
+        next_cursor = encode_file_cursor(
+            created_at=page[-1].created_at,
+            file_id=page[-1].id,
+            category=category,
+            query=q,
+        )
     return {
         "files": [
             stored_file_payload(record)
-            for record in rows
+            for record in page
         ],
         "limit": limit,
-        "offset": offset,
+        "offset": 0 if cursor_after is not None else offset,
         "total": total,
-        "has_more": offset + len(rows) < total,
+        "has_more": has_more,
+        "next_cursor": next_cursor,
     }
 
 
