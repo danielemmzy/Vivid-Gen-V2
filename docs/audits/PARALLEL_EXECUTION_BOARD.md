@@ -73,3 +73,7 @@ The rows above preserve prior campaign evidence. This dated update is the curren
 | Campaign II reassignment | Active with coordinator-owned tasks | Alpha A2, Charlie C2/C3 and Foxtrot F2/F3 are integrated. Root completed VG-OPS-001, VG-ADM-003 and the F2 queue pagination slice; D5/F4 source evidence has been refreshed. Browser verification remains blocked by the occupied approved Postgres host port and Playwright browser version mismatch; no browser acceptance is claimed. |
 
 The Stitch checklist remains 58 saved artifacts according to the last recorded inventory; this integration update does not claim new artifact acceptance or browser verification. Stitch counts and per-screen coverage still need a refreshed complete inventory.
+
+### Verification reconciliation — 2026-12-15
+
+Candidate `d2c0d553fb5f2437fc3930b19221c4bd02e1af6d` aligns three backend test groups with the current contracts: safe render error projection, PostgreSQL-backed scheduler cursor persistence/current queue helpers, and stable ARQ finalizer identity. The full backend suite passed **782 tests in 110.44s** in the approved isolated API container. No application code changed in this batch, and no finding is independently accepted. Existing unrelated modified and untracked local files remain unstaged.
