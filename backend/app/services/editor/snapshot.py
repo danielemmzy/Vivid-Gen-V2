@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.mappers.project import public_workflow_error_message
 from app.models.asset import Asset
 from app.models.generation import Generation
 from app.models.project import Project, Shot
@@ -104,7 +105,7 @@ def generation_version_dict(
             if generation.duration_seconds is not None
             else None
         ),
-        "error_message": generation.error_message,
+        "error_message": public_workflow_error_message(generation.error_message),
         **(generation_preview(generation, user_id, now=now) or {}),
     }
 
@@ -168,7 +169,7 @@ def render_job_dict(job: RenderJob) -> dict[str, Any]:
             float(job.duration_seconds) if job.duration_seconds is not None else None
         ),
         "truncated": bool((job.manifest_json or {}).get("truncated", False)),
-        "error": job.error,
+        "error": public_workflow_error_message(job.error),
         "created_at": job.created_at,
         "started_at": job.started_at,
         "completed_at": job.completed_at,
