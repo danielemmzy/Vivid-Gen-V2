@@ -6,6 +6,7 @@ import {
   beginGenerationTitleEdit,
   isGenerationPollCurrent,
   normalizeGenerationTitle,
+  canDownloadGeneration,
 } from "./generation-detail-model.ts";
 
 test("generation rename trims whitespace before saving", () => {
@@ -45,4 +46,16 @@ test("successful rename commits the title returned by the server", () => {
 test("a poll started before a saved mutation cannot replace the newer result", () => {
   assert.equal(isGenerationPollCurrent(4, 5), false);
   assert.equal(isGenerationPollCurrent(5, 5), true);
+});
+
+test("generation download is available only for a completed saved result", () => {
+  assert.equal(
+    canDownloadGeneration("completed", "https://preview.example/video"),
+    true,
+  );
+  assert.equal(canDownloadGeneration("completed", null), false);
+  assert.equal(
+    canDownloadGeneration("processing", "https://preview.example/video"),
+    false,
+  );
 });

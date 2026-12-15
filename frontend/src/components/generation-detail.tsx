@@ -23,6 +23,7 @@ import {
   beginGenerationTitleEdit,
   cancelGenerationTitleEdit,
   confirmGenerationTitleEdit,
+  canDownloadGeneration,
   normalizeGenerationTitle,
 } from "~/components/generation-detail-model";
 import { GenerationCreditSummary } from "~/components/generation-credit-summary";
@@ -163,7 +164,7 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
           )}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-          {generation.status === "completed" && generation.output_url ? (
+          {canDownloadGeneration(generation.status, generation.output_url) ? (
             <Button
               size="sm"
               variant="outline"

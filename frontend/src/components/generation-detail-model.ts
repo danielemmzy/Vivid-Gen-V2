@@ -23,3 +23,10 @@ export function isGenerationPollCurrent(
 ): boolean {
   return requestVersion === currentVersion;
 }
+
+export function canDownloadGeneration(
+  status: string,
+  outputUrl: string | null,
+): boolean {
+  return status === "completed" && Boolean(outputUrl);
+}
