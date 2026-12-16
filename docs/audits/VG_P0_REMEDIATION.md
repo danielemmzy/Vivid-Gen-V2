@@ -4,14 +4,14 @@ Date: 2026-12-10 (Africa/Lagos)
 Branch: `codex/performance-integration-clean`
 Investigation base: `99d20abd9bb41a3a459d65ef64cf6d7ba6266d32`
 Implementation candidate at initial report: `1afc94f1c1321b2554922e993ef2aa1d6a26cb53` (not independent acceptance; findings remain open pending Kevin's review).
-Latest pushed follow-up candidate: `ecc00d1014f774c8facf7aa5bf61c9f4408be0bb`.
+Latest pushed follow-up candidate: `f62f1c4286e12f8795f9028274ca6b6c64af1423`.
 
 All 19 findings remain **OPEN** until Kevin independently verifies and accepts them. “Corrected” below means source changes and local regression evidence exist, not that the finding is closed or production-ready.
 
 ## Verification summary
 
-- Isolated Docker project: `vividgen-p0-test`; dedicated PostgreSQL host port 55432, Redis 56479, API 58001, frontend 13001; separate persistent test volumes and an internal-only network. The approved fallback port 56479 is used because 56379 is reserved by Windows.
-- The test database runs as non-superuser `vividgen_app`; `vividgen_test` is reserved for test database setup/migrations. Live preflight checks the database name, current role, `rolsuper=false`, cluster marker, Redis database 15 marker, Compose service labels, bound ports, dedicated volumes and internal network.
+- Isolated Docker project: `vividgen-p0-test`; Compose requests PostgreSQL 55432, Redis 56479, API 58001, and frontend 13001; separate persistent test volumes and an internal-only network. The approved fallback port 56479 is used because 56379 is reserved by Windows. As of 2026-12-16, Docker reports no active published ports for these containers, so host access is unavailable even though Compose retains the requested bindings.
+- The test database runs as non-superuser `vividgen_app`; `vividgen_test` is reserved for test database setup/migrations. Live preflight checks the database name, current role, `rolsuper=false`, cluster marker, Redis database 15 marker, Compose service labels, both requested and active loopback bindings, dedicated volumes, and internal network.
 - No development database, payment provider, live generation provider, S3 mutation, SES operation or production service was used. The isolated test database only was migrated through Alembic after owner approval.
 - Full backend command: `docker exec -e VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified vividgen-p0-test-test-api-1 python -m pytest tests -q --tb=short` — **676 passed**.
 - After the VG-UI-003 cursor batch, the same full backend command — **685 passed**.
@@ -113,3 +113,11 @@ Verification command, with the changed tests copied into the isolated API contai
 2. Add or approve an admin resolution for completed-but-unavailable/unrecognized result bodies without inventing provider failure evidence or overriding prior settled financial decisions.
 3. Resolve browser test reachability while preserving internal-only service isolation, then run the E2E suite (VG-TST-001, VG-TST-002, VG-UI-001, VG-UI-002, VG-UI-003).
 4. Have Kevin independently review the pushed source and regression evidence; keep the candidate NOT ACCEPTED until that gate passes.
+
+## Verification reconciliation — 2026-12-16
+
+- **VG-TST-001 fail-closed correction:** `backend/app/testing/isolation.py` now checks Docker's live `NetworkSettings.Ports` in addition to configured `HostConfig.PortBindings`. Regressions cover missing active publication, wrong address, wrong port, and a valid loopback publication. `backend/tests/test_isolated_test_environment.py` — **15 passed**; Ruff and `git diff --check` passed. The first failing run produced four expected failures because the live-publication guard did not exist yet.
+- **Live isolated runtime result:** the approved PostgreSQL, Redis, API, and frontend containers are healthy inside the dedicated project and retain the dedicated volumes. After recreating only those containers, Docker still reported empty active port mappings and Windows localhost refused all four configured ports. The upgraded preflight consequently rejects the actual stack at `test-postgres` before browser login or database writes. The frontend's internal identity route returns `isolated=true` with the expected test instance. No migrations were applied in this batch.
+- **Likely network cause:** the Compose network is `internal: true`; Docker's [Compose networking documentation](https://docs.docker.com/compose/how-tos/networking/) says this creates a network without a connection to host network interfaces. The current behavior is consistent with that boundary and an observed Docker Engine port-publication failure on internal-only networks. No network widening or outbound access was introduced. A safe in-network browser runner or a separately reviewed local ingress design remains necessary before E2E can run.
+- **Quote gate spot verification:** `backend/tests/test_production_quote_gate.py` — **8 passed**. Production start/resume reservations and shot submit/regenerate remain fail-closed until an approved quote contract exists; this does not prove hosted or browser behavior.
+- The code/test/doc correction was pushed as `f62f1c4286e12f8795f9028274ca6b6c64af1423`. Findings remain open pending Kevin's independent verification. Browser, live provider, payment, storage mutation, and production behavior remain unverified.
