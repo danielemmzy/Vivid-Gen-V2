@@ -21,6 +21,24 @@ class UnsafeTestEnvironment(RuntimeError):
     """Raised when a test process cannot prove it is isolated."""
 
 
+def verify_active_port_binding(record: Mapping[str, object], service: str, port: str) -> None:
+    """Require both the requested and live Docker port publication to be loopback-only."""
+    host_config = record.get("HostConfig", {})
+    network_settings = record.get("NetworkSettings", {})
+    configured_ports = host_config.get("PortBindings", {}) if isinstance(host_config, Mapping) else {}
+    active_ports = network_settings.get("Ports", {}) if isinstance(network_settings, Mapping) else {}
+    configured = [item for values in configured_ports.values() for item in (values or [])]
+    active = [item for values in active_ports.values() for item in (values or [])]
+
+    def is_loopback_publication(item: Mapping[str, object]) -> bool:
+        return item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == port
+
+    if not any(is_loopback_publication(item) for item in configured) or not any(
+        is_loopback_publication(item) for item in active
+    ):
+        raise UnsafeTestEnvironment(f"Service lacks an active approved localhost port binding: {service}")
+
+
 @dataclass(frozen=True)
 class IsolatedTestTarget:
     instance_id: str
@@ -183,10 +201,7 @@ def verify_isolated_test_docker(
                 volume_records[0].get("Labels", {}).get("com.docker.compose.project") != project
             ):
                 raise UnsafeTestEnvironment(f"Dedicated volume ownership could not be verified: {service}")
-        bindings = record.get("HostConfig", {}).get("PortBindings", {})
-        host_bindings = [binding for values in bindings.values() for binding in (values or [])]
-        if not any(item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == port for item in host_bindings):
-            raise UnsafeTestEnvironment(f"Service is not bound to its approved localhost port: {service}")
+        verify_active_port_binding(record, service, port)
 
         environment = dict(
             item.split("=", 1) for item in record["Config"].get("Env", []) if "=" in item

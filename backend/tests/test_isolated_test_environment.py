@@ -2,6 +2,7 @@ from copy import deepcopy
 
 import pytest
 
+from app.testing import isolation
 from app.testing.isolation import UnsafeTestEnvironment, validate_isolated_test_environment
 
 
@@ -52,3 +53,50 @@ def test_rejects_missing_identity_even_on_approved_port(isolated_env):
     del isolated_env["VIVIDGEN_EXPECTED_TEST_INSTANCE_ID"]
     with pytest.raises(UnsafeTestEnvironment):
         validate_isolated_test_environment(isolated_env)
+
+
+def test_rejects_requested_but_not_active_host_port_binding():
+    container = {
+        "Name": "/test-api",
+        "HostConfig": {
+            "PortBindings": {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "58001"}]}
+        },
+        "NetworkSettings": {"Ports": {"8000/tcp": []}},
+    }
+
+    with pytest.raises(UnsafeTestEnvironment, match="active approved localhost port binding"):
+        isolation.verify_active_port_binding(container, "test-api", "58001")
+
+
+@pytest.mark.parametrize(
+    "active_binding",
+    [
+        {"HostIp": "0.0.0.0", "HostPort": "58001"},
+        {"HostIp": "127.0.0.1", "HostPort": "58002"},
+    ],
+)
+def test_rejects_active_port_bound_outside_approved_target(active_binding):
+    container = {
+        "Name": "/test-api",
+        "HostConfig": {
+            "PortBindings": {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "58001"}]}
+        },
+        "NetworkSettings": {"Ports": {"8000/tcp": [active_binding]}},
+    }
+
+    with pytest.raises(UnsafeTestEnvironment, match="active approved localhost port binding"):
+        isolation.verify_active_port_binding(container, "test-api", "58001")
+
+
+def test_accepts_active_approved_localhost_port_binding():
+    container = {
+        "Name": "/test-api",
+        "HostConfig": {
+            "PortBindings": {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "58001"}]}
+        },
+        "NetworkSettings": {
+            "Ports": {"8000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "58001"}]}
+        },
+    }
+
+    isolation.verify_active_port_binding(container, "test-api", "58001")
