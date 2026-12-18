@@ -157,6 +157,42 @@ def _install(
         def __init__(self, session) -> None:
             self.session = session
 
+        async def settle_reconciliation_failure(
+            self,
+            generation_id,
+            *,
+            error_code,
+            expected_status,
+            expected_provider_request_id=None,
+            provider_outcome=None,
+        ):
+            harness.locked.append(generation_id)
+            row = harness.by_id.get(generation_id)
+            if not row or row.status != expected_status:
+                return False
+            if (
+                expected_provider_request_id is not None
+                and row.provider_request_id != expected_provider_request_id
+            ):
+                return False
+            if (
+                expected_provider_request_id is not None
+                and provider_outcome != "provider_terminal_failure"
+            ):
+                return False
+            harness.refunds.append(
+                (
+                    row.user_id,
+                    row.id,
+                    row.credits_reserved,
+                    f"Reconciliation refund: {error_code}",
+                )
+            )
+            row.status = GenerationStatus.REFUNDED
+            row.error_code = error_code
+            row.failed_at = FIXED_NOW
+            return True
+
         async def _settle_unsubmitted_cancellation(
             self,
             row,
@@ -222,11 +258,11 @@ def _install(
             return SimpleNamespace(provider="fal", provider_model_id=f"fal-model:{model_id}")
 
     monkeypatch.setattr(tasks, "AIModelRepository", FakeAIModelRepository, raising=False)
-    monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
     monkeypatch.setattr(tasks, "GenerationService", FakeGenerationService, raising=False)
     monkeypatch.setattr(tasks, "claim_lease_seconds", lambda: 16 * 60)
     monkeypatch.setattr(tasks, "enqueue_generation_finalize", fake_finalize)
     monkeypatch.setattr(tasks, "enqueue_generation_submission", fake_submission)
+
     async def no_pending_production_progressions():
         return 0
 
@@ -235,7 +271,9 @@ def _install(
         "recover_completed_generation_progressions",
         no_pending_production_progressions,
     )
-    monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=fake_status, result=fake_result))
+    monkeypatch.setattr(
+        tasks, "fal_client", SimpleNamespace(status=fake_status, result=fake_result)
+    )
     monkeypatch.setattr(
         tasks,
         "settings",
@@ -394,8 +432,7 @@ async def test_a_row_already_terminal_is_not_refunded_again(monkeypatch):
     assert harness.commits == 1  # durable scan checkpoint only
     assert current.status == GenerationStatus.REFUNDED
     assert current.error_code is None
-    # The counter reports the repair attempt, not a second refund.
-    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
 async def test_a_row_deleted_between_scan_and_repair_is_a_noop(monkeypatch):
@@ -406,7 +443,7 @@ async def test_a_row_deleted_between_scan_and_repair_is_a_noop(monkeypatch):
     assert harness.locked == [row.id]
     assert harness.refunds == []
     assert harness.commits == 1  # durable scan checkpoint only
-    assert result == {"stuck": 1, "recovered": 0, "repaired": 1}
+    assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
 async def test_non_fal_provider_never_polls_a_status_api(monkeypatch):
@@ -424,9 +461,15 @@ async def test_non_fal_provider_never_polls_a_status_api(monkeypatch):
 async def test_fal_completed_is_reenqueued_for_finalize(monkeypatch):
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_done")
     statuses = {"fal_done": {"status": "COMPLETED"}}
-    results = {"fal_done": {"images": [{"url": "https://fal.example/image.png", "content_type": "image/png"}]}}
+    results = {
+        "fal_done": {
+            "images": [{"url": "https://fal.example/image.png", "content_type": "image/png"}]
+        }
+    }
 
-    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
+    result, harness = await _run(
+        monkeypatch, [row], statuses=statuses, results=results, provider="fal"
+    )
 
     assert harness.status_calls == ["fal_done"]
     assert harness.status_applications == ["fal-model:model_sweep"]
@@ -444,7 +487,9 @@ async def test_native_fal_completed_is_recovered_and_finalized(monkeypatch):
     statuses = {"fal_native_done": Completed(logs=None, metrics={"inference_time": 1.2})}
     results = {"fal_native_done": {"images": [{"url": "https://fal.example/native.png"}]}}
 
-    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
+    result, harness = await _run(
+        monkeypatch, [row], statuses=statuses, results=results, provider="fal"
+    )
 
     assert harness.status_calls == ["fal_native_done"]
     assert harness.result_calls == [("fal-model:model_sweep", "fal_native_done")]
@@ -474,7 +519,10 @@ async def test_native_fal_completed_error_is_terminal_and_does_not_fetch_result(
 async def test_native_fal_queued_or_running_stays_held(monkeypatch, status):
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_native_waiting")
     result, harness = await _run(
-        monkeypatch, [row], statuses={"fal_native_waiting": status}, provider="fal",
+        monkeypatch,
+        [row],
+        statuses={"fal_native_waiting": status},
+        provider="fal",
     )
 
     assert harness.refunds == []
@@ -483,10 +531,13 @@ async def test_native_fal_queued_or_running_stays_held(monkeypatch, status):
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
-@pytest.mark.parametrize("response", [
-    {"status": "IN_PROGRESS", "request_id": "fal-wrong-request"},
-    SimpleNamespace(status="UNKNOWN"),
-])
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"status": "IN_PROGRESS", "request_id": "fal-wrong-request"},
+        SimpleNamespace(status="UNKNOWN"),
+    ],
+)
 async def test_unrecognized_or_mismatched_fal_status_keeps_credits_held(monkeypatch, response):
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_expected_request", credits=8)
 
@@ -525,7 +576,9 @@ async def test_fal_result_retrieval_failure_keeps_generation_reserved(monkeypatc
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
-async def test_fal_completed_result_is_adopted_on_later_sweep_after_temporary_lookup_failure(monkeypatch):
+async def test_fal_completed_result_is_adopted_on_later_sweep_after_temporary_lookup_failure(
+    monkeypatch,
+):
     row = _row(GenerationStatus.PROCESSING, provider_request_id="fal_result_retry", credits=7)
     statuses = {"fal_result_retry": Completed(logs=None, metrics={})}
     results = {"fal_result_retry": {"images": [{"url": "https://fal.example/recovered.png"}]}}
@@ -572,7 +625,9 @@ async def test_fal_unrecognized_result_keeps_generation_reserved(monkeypatch):
     statuses = {"fal_bad_result": {"status": "COMPLETED"}}
     results = {"fal_bad_result": {"unexpected": {"url": "https://fal.example/image.png"}}}
 
-    result, harness = await _run(monkeypatch, [row], statuses=statuses, results=results, provider="fal")
+    result, harness = await _run(
+        monkeypatch, [row], statuses=statuses, results=results, provider="fal"
+    )
 
     assert harness.finalize == []
     assert harness.refunds == []
@@ -629,7 +684,9 @@ async def test_fal_result_recovery_does_not_overwrite_a_concurrent_callback(monk
     assert harness.refunds == []
     assert harness.commits == 1  # durable scan checkpoint only
     assert callback_winner.status == GenerationStatus.POSTPROCESSING
-    assert callback_winner.metadata_json["provider_output_url"] == "https://fal.example/callback.png"
+    assert (
+        callback_winner.metadata_json["provider_output_url"] == "https://fal.example/callback.png"
+    )
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
@@ -806,7 +863,11 @@ async def test_mixed_batch_reports_recovered_and_repaired_separately(monkeypatch
         "fal_error": SimpleNamespace(status="ERROR"),
         "fal_running": SimpleNamespace(status="IN_PROGRESS"),
     }
-    results = {completed.provider_request_id: {"video": {"url": "https://fal.example/clip.mp4", "content_type": "video/mp4"}}}
+    results = {
+        completed.provider_request_id: {
+            "video": {"url": "https://fal.example/clip.mp4", "content_type": "video/mp4"}
+        }
+    }
 
     result, harness = await _run(
         monkeypatch,
@@ -879,7 +940,9 @@ async def test_shutdown_during_a_sweep_does_not_start_another(monkeypatch):
         calls.append(1)
         stop_event.set()  # shutdown arrives while this sweep is in flight
 
-    monkeypatch.setattr(scheduler_module, "recover_pending_production_task_dispatches", no_dispatches)
+    monkeypatch.setattr(
+        scheduler_module, "recover_pending_production_task_dispatches", no_dispatches
+    )
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
 
     async def no_pending_callbacks() -> int:
@@ -915,7 +978,9 @@ async def test_dispatch_recovery_error_does_not_skip_other_schedulers(monkeypatc
     async def no_settlements() -> int:
         return 0
 
-    monkeypatch.setattr(scheduler_module, "recover_pending_production_task_dispatches", failed_dispatch_recovery)
+    monkeypatch.setattr(
+        scheduler_module, "recover_pending_production_task_dispatches", failed_dispatch_recovery
+    )
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
     monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", no_pending_callbacks)
     monkeypatch.setattr(scheduler_module, "process_due_production_settlements", no_settlements)

@@ -28,6 +28,7 @@ actually recover the most common crash scenario:
     process restart. A generation stuck here has no proof of provider
     rejection, so it remains reserved and is marked for reconciliation.
 """
+
 import asyncio
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -48,7 +49,6 @@ from app.repository.ai_models import AIModelRepository
 from app.repository.generations import GenerationRepository
 from app.models.production_task import ProductionTask
 from app.models.project import Shot
-from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
 from app.services.providers.fal.status import normalize_fal_status
 from app.services.generation.submission_claim import (
@@ -92,7 +92,8 @@ async def _recover_completed_generation_progressions(session) -> int:
     failing row be retried after the rest of a large backlog has been visited.
     """
     checkpoint = await session.get(
-        SchedulerCheckpoint, _GENERATION_PROGRESSION_CHECKPOINT_KEY,
+        SchedulerCheckpoint,
+        _GENERATION_PROGRESSION_CHECKPOINT_KEY,
     )
     cursor = None
     if checkpoint and checkpoint.cursor_created_at is not None and checkpoint.cursor_id:
@@ -101,7 +102,10 @@ async def _recover_completed_generation_progressions(session) -> int:
     def statement(after=None):
         expected_scene_status = or_(
             and_(Generation.status == "completed", ProductionTask.status != "completed"),
-            and_(Generation.status != "completed", ~ProductionTask.status.in_(("completed", "failed", "skipped"))),
+            and_(
+                Generation.status != "completed",
+                ~ProductionTask.status.in_(("completed", "failed", "skipped")),
+            ),
         )
         incomplete_scene_task = exists(
             select(ProductionTask.id).where(
@@ -126,19 +130,27 @@ async def _recover_completed_generation_progressions(session) -> int:
             Generation.metadata_json["production_progression"]["status"].as_string().is_(None),
             or_(incomplete_scene_task, incomplete_shot),
         )
-        stmt = select(Generation).where(
-            Generation.status.in_(("completed", "refunded", "failed")),
-            or_(
-                Generation.metadata_json["production_progression"]["status"].as_string() == "pending",
-                legacy_unfinished_handoff,
-            ),
-        ).order_by(Generation.created_at, Generation.id).limit(200)
+        stmt = (
+            select(Generation)
+            .where(
+                Generation.status.in_(("completed", "refunded", "failed")),
+                or_(
+                    Generation.metadata_json["production_progression"]["status"].as_string()
+                    == "pending",
+                    legacy_unfinished_handoff,
+                ),
+            )
+            .order_by(Generation.created_at, Generation.id)
+            .limit(200)
+        )
         if after is not None:
             created_at, generation_id = after
-            stmt = stmt.where(or_(
-                Generation.created_at > created_at,
-                and_(Generation.created_at == created_at, Generation.id > generation_id),
-            ))
+            stmt = stmt.where(
+                or_(
+                    Generation.created_at > created_at,
+                    and_(Generation.created_at == created_at, Generation.id > generation_id),
+                )
+            )
         return stmt
 
     rows = list((await session.execute(statement(cursor))).scalars().all())
@@ -201,14 +213,21 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
         if requested_at.tzinfo is None:
             requested_at = requested_at.replace(tzinfo=timezone.utc)
         now = datetime.now(timezone.utc)
-        if now - requested_at < timedelta(minutes=max(30, settings.unresolved_cancellation_review_minutes)):
+        if now - requested_at < timedelta(
+            minutes=max(30, settings.unresolved_cancellation_review_minutes)
+        ):
             return False
 
-        case = (await session.execute(
-            select(AdminReviewCase).where(
-                AdminReviewCase.generation_id == generation_id,
-            ).with_for_update().execution_options(populate_existing=True)
-        )).scalar_one_or_none()
+        case = (
+            await session.execute(
+                select(AdminReviewCase)
+                .where(
+                    AdminReviewCase.generation_id == generation_id,
+                )
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
         if case and case.status in {"resolved", "closed"}:
             return False
         if case is None:
@@ -223,18 +242,22 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
             )
             session.add(case)
             await session.flush()
-            session.add(AdminReviewEvent(
-                id="revent_" + uuid4().hex,
-                case_id=case.id,
-                actor_id="system",
-                actor_role="system",
-                action="cancellation_review_queued",
-                details_json={
-                    "requested_at": requested_at.isoformat(),
-                    "provider_request_id_present": bool(row.provider_request_id),
-                    "credits_held": max(0, int(row.credits_reserved) - int(row.credits_charged)),
-                },
-            ))
+            session.add(
+                AdminReviewEvent(
+                    id="revent_" + uuid4().hex,
+                    case_id=case.id,
+                    actor_id="system",
+                    actor_role="system",
+                    action="cancellation_review_queued",
+                    details_json={
+                        "requested_at": requested_at.isoformat(),
+                        "provider_request_id_present": bool(row.provider_request_id),
+                        "credits_held": max(
+                            0, int(row.credits_reserved) - int(row.credits_charged)
+                        ),
+                    },
+                )
+            )
         elif case.status not in {"resolved", "closed"}:
             case.reason = "cancellation_unresolved"
             case.evidence_json = {
@@ -245,14 +268,16 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
                     "credits_held": max(0, int(row.credits_reserved) - int(row.credits_charged)),
                 },
             }
-            session.add(AdminReviewEvent(
-                id="revent_" + uuid4().hex,
-                case_id=case.id,
-                actor_id="system",
-                actor_role="system",
-                action="cancellation_review_evidence_added",
-                details_json={"status": "unresolved_after_threshold"},
-            ))
+            session.add(
+                AdminReviewEvent(
+                    id="revent_" + uuid4().hex,
+                    case_id=case.id,
+                    actor_id="system",
+                    actor_role="system",
+                    action="cancellation_review_evidence_added",
+                    details_json={"status": "unresolved_after_threshold"},
+                )
+            )
 
         row.metadata_json = {
             **(row.metadata_json or {}),
@@ -284,7 +309,10 @@ async def _queue_provider_result_review(
         return False
 
     reconciliation = (row.metadata_json or {}).get("reconciliation") or {}
-    if reconciliation.get("status") == "required" and reconciliation.get("reason") == "provider_result_unavailable":
+    if (
+        reconciliation.get("status") == "required"
+        and reconciliation.get("reason") == "provider_result_unavailable"
+    ):
         return False
 
     detected_at = datetime.now(timezone.utc)
@@ -303,12 +331,14 @@ async def _queue_provider_result_review(
     }
     row.error_code = "PROVIDER_RESULT_UNAVAILABLE"
 
-    case = (await session.execute(
-        select(AdminReviewCase)
-        .where(AdminReviewCase.generation_id == row.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )).scalar_one_or_none()
+    case = (
+        await session.execute(
+            select(AdminReviewCase)
+            .where(AdminReviewCase.generation_id == row.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     action = "case_opened"
     if case is None:
         case = AdminReviewCase(
@@ -346,18 +376,20 @@ async def _queue_provider_result_review(
         "credits_held": held,
         "detected_at": detected_at.isoformat(),
     }
-    session.add(AdminReviewEvent(
-        id="revent_" + uuid4().hex,
-        case_id=case.id,
-        actor_id="system:fal_result_reconciliation",
-        actor_role="system",
-        action=action,
-        details_json={
-            "generation_id": row.id,
-            "provider_request_id": provider_request_id,
-            "issue": issue,
-        },
-    ))
+    session.add(
+        AdminReviewEvent(
+            id="revent_" + uuid4().hex,
+            case_id=case.id,
+            actor_id="system:fal_result_reconciliation",
+            actor_role="system",
+            action=action,
+            details_json={
+                "generation_id": row.id,
+                "provider_request_id": provider_request_id,
+                "issue": issue,
+            },
+        )
+    )
     await session.commit()
     return True
 
@@ -412,7 +444,8 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 # owns its resolution. A status poll alone cannot supply a
                 # durable output URL or authorize a refund.
                 logger.warning(
-                    "reconciliation_required_admin_review", generation_id=row.id,
+                    "reconciliation_required_admin_review",
+                    generation_id=row.id,
                 )
                 continue
 
@@ -434,11 +467,16 @@ async def sweep_stuck_generations() -> dict[str, int]:
                         # retry so the new worker can claim the row.
                         row.metadata_json = release_submission_claim(row.metadata_json)
                         await session.commit()
-                        logger.info("reconciliation_cleared_stale_submission_claim", generation_id=generation_id)
+                        logger.info(
+                            "reconciliation_cleared_stale_submission_claim",
+                            generation_id=generation_id,
+                        )
                     try:
                         await enqueue_generation_submission(generation_id)
                         recovered += 1
-                        logger.info("reconciliation_reenqueued_submission", generation_id=generation_id)
+                        logger.info(
+                            "reconciliation_reenqueued_submission", generation_id=generation_id
+                        )
                     except Exception as exc:  # noqa: BLE001 - stable job identity makes the retry safe
                         logger.warning(
                             "reconciliation_submission_enqueue_failed",
@@ -446,20 +484,34 @@ async def sweep_stuck_generations() -> dict[str, int]:
                             error_type=type(exc).__name__,
                         )
                     continue
-                if row.status == GenerationStatus.PROCESSING and (row.metadata_json or {}).get("reconciliation", {}).get("status") == "required":
+                if (
+                    row.status == GenerationStatus.PROCESSING
+                    and (row.metadata_json or {}).get("reconciliation", {}).get("status")
+                    == "required"
+                ):
                     # A submission response may be ambiguous. Do not refund
                     # or resubmit without provider evidence; leave it for the
                     # operator/provider reconciliation workflow.
-                    logger.warning("reconciliation_required_unknown_submission", generation_id=row.id)
+                    logger.warning(
+                        "reconciliation_required_unknown_submission", generation_id=row.id
+                    )
                     continue
                 # RESERVING_CREDITS without a provider id is a genuinely
                 # abandoned reservation.
-                await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_NO_PROVIDER_ID")
-                repaired += 1
+                settled = await GenerationService(session).settle_reconciliation_failure(
+                    row.id,
+                    error_code="STUCK_NO_PROVIDER_ID",
+                    expected_status=GenerationStatus.RESERVING_CREDITS,
+                )
+                if settled:
+                    await session.commit()
+                    repaired += 1
                 continue
 
             if settings.generation_provider != "fal":
-                logger.warning("reconciliation_required_provider_status_unavailable", generation_id=row.id)
+                logger.warning(
+                    "reconciliation_required_provider_status_unavailable", generation_id=row.id
+                )
                 continue
 
             model = await AIModelRepository(session).get(row.model_id)
@@ -473,10 +525,14 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 # duration of every provider round trip; the provider client
                 # elsewhere already uses to_thread for the same reason.
                 raw_status = await asyncio.to_thread(
-                    fal_client.status, model.provider_model_id, row.provider_request_id, with_logs=False
+                    fal_client.status,
+                    model.provider_model_id,
+                    row.provider_request_id,
+                    with_logs=False,
                 )
                 status_observation = normalize_fal_status(
-                    raw_status, expected_request_id=row.provider_request_id,
+                    raw_status,
+                    expected_request_id=row.provider_request_id,
                 )
             except Exception as exc:  # noqa: BLE001 - treat an unreachable provider as unresolved this pass
                 logger.warning(
@@ -489,7 +545,9 @@ async def sweep_stuck_generations() -> dict[str, int]:
             if status_observation.outcome == "completed":
                 try:
                     provider_result = await asyncio.to_thread(
-                        fal_client.result, model.provider_model_id, row.provider_request_id,
+                        fal_client.result,
+                        model.provider_model_id,
+                        row.provider_request_id,
                     )
                 except Exception as exc:  # noqa: BLE001 - unavailable output is not proof of failure
                     # Result lookup may fail transiently after Fal reports
@@ -523,7 +581,8 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 if (
                     not current
                     or current.provider_request_id != row.provider_request_id
-                    or current.status not in (GenerationStatus.PROCESSING, GenerationStatus.CANCELLATION_REQUESTED)
+                    or current.status
+                    not in (GenerationStatus.PROCESSING, GenerationStatus.CANCELLATION_REQUESTED)
                 ):
                     continue
                 metadata = {
@@ -553,8 +612,16 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 recovered += 1
                 logger.info("reconciliation_recovered_provider_result", generation_id=row.id)
             elif status_observation.outcome == "provider_terminal_failure":
-                await _refund_and_fail(session, row.id, row.user_id, row.credits_reserved, "STUCK_PROVIDER_FAILED")
-                repaired += 1
+                settled = await GenerationService(session).settle_reconciliation_failure(
+                    row.id,
+                    error_code="STUCK_PROVIDER_FAILED",
+                    expected_status=GenerationStatus.PROCESSING,
+                    expected_provider_request_id=row.provider_request_id,
+                    provider_outcome=status_observation.outcome,
+                )
+                if settled:
+                    await session.commit()
+                    repaired += 1
             # else still legitimately in progress on fal's side — leave it
 
         if stuck:
@@ -566,7 +633,9 @@ async def sweep_stuck_generations() -> dict[str, int]:
 
     logger.info(
         "reconciliation_sweep_complete",
-        stuck=len(stuck), recovered=recovered, repaired=repaired,
+        stuck=len(stuck),
+        recovered=recovered,
+        repaired=repaired,
         production_progressions_recovered=progression_recovered,
     )
     return {"stuck": len(stuck), "recovered": recovered, "repaired": repaired}
@@ -580,16 +649,22 @@ async def replay_pending_fal_callbacks() -> int:
     and are reconsidered by a later scheduler iteration.
     """
     async with system_session() as session:
-        events = (await session.execute(
-            select(WebhookEvent)
-            .where(
-                WebhookEvent.provider == "fal",
-                WebhookEvent.processed.is_(False),
-                WebhookEvent.processing_error == "awaiting_generation_correlation",
+        events = (
+            (
+                await session.execute(
+                    select(WebhookEvent)
+                    .where(
+                        WebhookEvent.provider == "fal",
+                        WebhookEvent.processed.is_(False),
+                        WebhookEvent.processing_error == "awaiting_generation_correlation",
+                    )
+                    .order_by(WebhookEvent.received_at)
+                    .limit(100)
+                )
             )
-            .order_by(WebhookEvent.received_at)
-            .limit(100)
-        )).scalars().all()
+            .scalars()
+            .all()
+        )
         replayed = 0
         for event in events:
             result = await handle_fal_webhook(session, event.payload)
@@ -598,16 +673,3 @@ async def replay_pending_fal_callbacks() -> int:
         if replayed:
             logger.info("pending_fal_callbacks_replayed", count=replayed)
         return replayed
-
-
-async def _refund_and_fail(session, generation_id: str, user_id: str, credits: int, error_code: str) -> None:
-    repo = GenerationRepository(session)
-    row = await repo.get_for_update(generation_id)
-    if not row or row.status in (GenerationStatus.COMPLETED, GenerationStatus.REFUNDED, GenerationStatus.FAILED):
-        return
-    credit_service = CreditService(session)
-    await credit_service.refund(user_id, generation_id, credits, f"Reconciliation refund: {error_code}")
-    row.status = GenerationStatus.REFUNDED
-    row.error_code = error_code
-    row.failed_at = datetime.now(timezone.utc)
-    await session.commit()

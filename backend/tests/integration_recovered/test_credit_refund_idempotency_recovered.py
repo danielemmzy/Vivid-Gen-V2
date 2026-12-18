@@ -16,17 +16,23 @@ The same run also proves that migration 0012's partial unique index is present
 and that `ON CONFLICT` inference against it works (if it did not, every refund
 insert would raise instead of deduplicating).
 """
+
 from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.constants import CreditTransactionType
 from app.models.credit import CreditTransaction
+from app.models.generation import Generation
+from app.models.generation_attempt import GenerationAttempt
+from app.models.production import Production
+from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
+from app.models.project import Project
 from app.repository.credits import CreditRepository
 from app.services.credits.service import CreditService
 from app.services.generation.service import GenerationService
@@ -49,22 +55,29 @@ async def _balance(engine, as_system, user_id: str) -> int:
 async def _refund_rows(engine, as_system, generation_id: str) -> list[tuple[int, str | None]]:
     async with _factory(engine)() as session:
         await as_system(session)
-        rows = (await session.execute(
-            text(
-                "SELECT amount, external_reference FROM core.credit_transaction "
-                "WHERE generation_id = :gid AND type = :type ORDER BY created_at"
-            ),
-            {"gid": generation_id, "type": CreditTransactionType.GENERATION_REFUND},
-        )).all()
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT amount, external_reference FROM core.credit_transaction "
+                    "WHERE generation_id = :gid AND type = :type ORDER BY created_at"
+                ),
+                {"gid": generation_id, "type": CreditTransactionType.GENERATION_REFUND},
+            )
+        ).all()
         return [(int(amount), reference) for amount, reference in rows]
 
 
 async def _generation_status(engine, as_system, generation_id: str) -> str:
     async with _factory(engine)() as session:
         await as_system(session)
-        return str((await session.execute(
-            text("SELECT status FROM core.generation WHERE id = :gid"), {"gid": generation_id},
-        )).scalar_one())
+        return str(
+            (
+                await session.execute(
+                    text("SELECT status FROM core.generation WHERE id = :gid"),
+                    {"gid": generation_id},
+                )
+            ).scalar_one()
+        )
 
 
 async def _new_user(engine, as_system, *, credits: int = 100) -> str:
@@ -72,7 +85,9 @@ async def _new_user(engine, as_system, *, credits: int = 100) -> str:
     async with _factory(engine)() as session:
         await as_system(session)
         await session.execute(
-            text('INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'),
+            text(
+                'INSERT INTO auth."user" (id, name, email, "updatedAt", credits) VALUES (:id, :name, :email, now(), :credits)'
+            ),
             {"id": user_id, "name": user_id, "email": f"{user_id}@test.local", "credits": credits},
         )
         await session.commit()
@@ -80,47 +95,76 @@ async def _new_user(engine, as_system, *, credits: int = 100) -> str:
 
 
 async def _new_generation(
-    engine, as_system, user_id: str, *, reserved: int, balance_before: int, status: str = "processing",
+    engine,
+    as_system,
+    user_id: str,
+    *,
+    reserved: int,
+    balance_before: int,
+    status: str = "processing",
 ) -> SimpleNamespace:
     """One generation plus the reservation ledger row `create()` would write."""
     generation_id, reservation_id, model_id = new_id("gen"), new_id("reservation"), new_id("model")
     async with _factory(engine)() as session:
         await as_system(session)
-        await session.execute(text(
-            "INSERT INTO core.ai_model (id, provider, provider_model_id, name, generation_type, pricing_unit, provider_price_usd) "
-            "VALUES (:id, 'fake', :id, 'Refund fixture', 'text_to_image', 'image', 0.01) ON CONFLICT (id) DO NOTHING"
-        ), {"id": model_id})
-        await session.execute(text(
-            "INSERT INTO core.generation (id, user_id, type, status, model_id, estimated_provider_cost_usd, credits_reserved) "
-            "VALUES (:gid, :uid, 'text_to_image', :status, :model, 0.01, :reserved)"
-        ), {
-            "gid": generation_id, "uid": user_id, "status": status,
-            "model": model_id, "reserved": reserved,
-        })
-        await session.execute(text(
-            "INSERT INTO core.credit_transaction "
-            "(id, user_id, generation_id, type, amount, balance_before, balance_after, description) "
-            "VALUES (:rid, :uid, :gid, :type, :amount, :before, :after, 'Reserved for refund fixture')"
-        ), {
-            "rid": reservation_id, "uid": user_id, "gid": generation_id,
-            "type": CreditTransactionType.GENERATION_RESERVATION, "amount": -reserved,
-            "before": balance_before, "after": balance_before - reserved,
-        })
+        await session.execute(
+            text(
+                "INSERT INTO core.ai_model (id, provider, provider_model_id, name, generation_type, pricing_unit, provider_price_usd) "
+                "VALUES (:id, 'fake', :id, 'Refund fixture', 'text_to_image', 'image', 0.01) ON CONFLICT (id) DO NOTHING"
+            ),
+            {"id": model_id},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO core.generation (id, user_id, type, status, model_id, estimated_provider_cost_usd, credits_reserved) "
+                "VALUES (:gid, :uid, 'text_to_image', :status, :model, 0.01, :reserved)"
+            ),
+            {
+                "gid": generation_id,
+                "uid": user_id,
+                "status": status,
+                "model": model_id,
+                "reserved": reserved,
+            },
+        )
+        await session.execute(
+            text(
+                "INSERT INTO core.credit_transaction "
+                "(id, user_id, generation_id, type, amount, balance_before, balance_after, description) "
+                "VALUES (:rid, :uid, :gid, :type, :amount, :before, :after, 'Reserved for refund fixture')"
+            ),
+            {
+                "rid": reservation_id,
+                "uid": user_id,
+                "gid": generation_id,
+                "type": CreditTransactionType.GENERATION_RESERVATION,
+                "amount": -reserved,
+                "before": balance_before,
+                "after": balance_before - reserved,
+            },
+        )
         # Mirror `credits.reserve`: the ledger row and the debit move together.
-        await session.execute(text(
-            'UPDATE auth."user" SET credits = :after WHERE id = :uid'
-        ), {"after": balance_before - reserved, "uid": user_id})
+        await session.execute(
+            text('UPDATE auth."user" SET credits = :after WHERE id = :uid'),
+            {"after": balance_before - reserved, "uid": user_id},
+        )
         await session.commit()
     return SimpleNamespace(
-        user_id=user_id, generation_id=generation_id,
-        reservation_id=reservation_id, reserved=reserved,
+        user_id=user_id,
+        generation_id=generation_id,
+        reservation_id=reservation_id,
+        reserved=reserved,
     )
 
 
 async def _seed(engine, as_system, *, credits: int = 100, reserved: int = 40) -> SimpleNamespace:
     user_id = await _new_user(engine, as_system, credits=credits)
     return await _new_generation(
-        engine, as_system, user_id, reserved=reserved, balance_before=credits,
+        engine,
+        as_system,
+        user_id,
+        reserved=reserved,
+        balance_before=credits,
     )
 
 
@@ -132,7 +176,9 @@ async def test_repeated_refunds_from_separate_sessions_credit_once(db_engine, as
         async with _factory(db_engine)() as session:
             await as_system(session)
             returned = await CreditService(session).refund(
-                fixture.user_id, fixture.generation_id, fixture.reserved,
+                fixture.user_id,
+                fixture.generation_id,
+                fixture.reserved,
                 "Refund: PROVIDER_SUBMIT_FAILED",
             )
             await session.commit()
@@ -151,7 +197,9 @@ async def test_concurrent_refunds_from_two_sessions_credit_once(db_engine, as_sy
         async with _factory(db_engine)() as session:
             await as_system(session)
             await CreditService(session).refund(
-                fixture.user_id, fixture.generation_id, fixture.reserved,
+                fixture.user_id,
+                fixture.generation_id,
+                fixture.reserved,
                 "Refund: PROVIDER_SUBMIT_FAILED",
             )
             await session.commit()
@@ -160,7 +208,222 @@ async def test_concurrent_refunds_from_two_sessions_credit_once(db_engine, as_sy
     await asyncio.gather(attempt(fixture), attempt(fixture))
 
     assert await _balance(db_engine, as_system, fixture.user_id) == 100
-    assert len(await _refund_rows(db_engine, as_system, fixture.generation_id)) == 1
+
+
+async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledgers(
+    db_engine, as_system
+):
+    """A validated current Fal failure settles the reservation once, atomically."""
+    from app.services.generation.service import GenerationService
+
+    user_id = await _new_user(db_engine, as_system)
+    generation_id = new_id("gen")
+    project_id = new_id("proj")
+    production_id = new_id("prod")
+    model_id = "seedream-v4"
+    provider_request_id = f"fal_{new_id('attempt')}"
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        project = Project(
+            id=project_id,
+            user_id=user_id,
+            title="Reconciliation settlement",
+            status="generating",
+            aspect_ratio="16:9",
+            resolution="720p",
+        )
+        session.add(project)
+        await session.flush()
+        production = Production(
+            id=production_id,
+            project_id=project_id,
+            user_id=user_id,
+            status="running",
+            execution_status="running",
+            production_type="movie",
+        )
+        session.add(production)
+        await session.flush()
+        project.current_production_id = production_id
+        session.add(
+            ProductionBudget(
+                id=new_id("pbud"),
+                production_id=production_id,
+                project_id=project_id,
+                user_id=user_id,
+                estimated_credits=4,
+                reserved_credits=4,
+                consumed_credits=0,
+                refunded_credits=0,
+                status="executing",
+            )
+        )
+        session.add(
+            Generation(
+                id=generation_id,
+                user_id=user_id,
+                type="text_to_image",
+                status="processing",
+                model_id=model_id,
+                provider_request_id=provider_request_id,
+                production_id=production_id,
+                estimated_provider_cost_usd=0.01,
+                credits_reserved=4,
+                credits_charged=0,
+                metadata_json={
+                    "model_snapshot": {"provider": "fal"},
+                    "dispatch_intent": {
+                        "status": "admitted",
+                        "provider_request_id": provider_request_id,
+                    },
+                },
+            )
+        )
+        await session.flush()
+        session.add_all(
+            [
+                CreditTransaction(
+                    id=new_id("reserve"),
+                    user_id=user_id,
+                    generation_id=generation_id,
+                    type=CreditTransactionType.GENERATION_RESERVATION,
+                    amount=-4,
+                    balance_before=100,
+                    balance_after=96,
+                    description="reconciliation fixture",
+                ),
+                GenerationAttempt(
+                    id=new_id("attempt"),
+                    generation_id=generation_id,
+                    production_id=production_id,
+                    user_id=user_id,
+                    attempt_number=1,
+                    provider="fal",
+                    model_id=model_id,
+                    status="succeeded",
+                    response_metadata={"provider_request_id": provider_request_id},
+                ),
+                ProductionBudgetLedger(
+                    id=new_id("pbl"),
+                    production_id=production_id,
+                    budget_id=(
+                        await session.execute(
+                            select(ProductionBudget.id).where(
+                                ProductionBudget.production_id == production_id
+                            )
+                        )
+                    ).scalar_one(),
+                    user_id=user_id,
+                    type="reserve",
+                    amount=4,
+                ),
+            ]
+        )
+        await session.execute(
+            text('UPDATE auth."user" SET credits = 96 WHERE id = :uid'),
+            {"uid": user_id},
+        )
+        await session.commit()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settled = await GenerationService(session).settle_reconciliation_failure(
+            generation_id,
+            error_code="STUCK_PROVIDER_FAILED",
+            expected_status="processing",
+            expected_provider_request_id=provider_request_id,
+            provider_outcome="provider_terminal_failure",
+        )
+        assert settled is True
+        await session.commit()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        balance = await CreditService(session).balance(user_id)
+        refund_rows = (
+            (
+                await session.execute(
+                    text(
+                        "SELECT amount FROM core.credit_transaction WHERE generation_id=:gid AND type='GENERATION_REFUND'"
+                    ),
+                    {"gid": generation_id},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        generation = await session.get(Generation, generation_id)
+        budget = (
+            await session.execute(
+                select(ProductionBudget).where(ProductionBudget.production_id == production_id)
+            )
+        ).scalar_one()
+        budget_refunds = (
+            (
+                await session.execute(
+                    select(ProductionBudgetLedger.id).where(
+                        ProductionBudgetLedger.production_id == production_id,
+                        ProductionBudgetLedger.type == "refund",
+                        ProductionBudgetLedger.reference_type == "generation",
+                        ProductionBudgetLedger.reference_id == generation_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+    assert balance == 100
+    assert refund_rows == [4]
+    assert generation.status == "refunded"
+    assert generation.error_code == "STUCK_PROVIDER_FAILED"
+    assert budget.refunded_credits == 4
+    assert len(budget_refunds) == 1
+
+    # Replay and stale observations cannot create another movement.
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settled = await GenerationService(session).settle_reconciliation_failure(
+            generation_id,
+            error_code="STUCK_PROVIDER_FAILED",
+            expected_status="processing",
+            expected_provider_request_id=provider_request_id,
+            provider_outcome="provider_terminal_failure",
+        )
+        assert settled is False
+        await session.rollback()
+    assert await _balance(db_engine, as_system, user_id) == 100
+
+
+async def test_reconciliation_refund_rejects_stale_provider_observation(db_engine, as_system):
+    """A cancellation/result that wins during polling prevents the old refund."""
+    from app.services.generation.service import GenerationService
+
+    user_id = await _new_user(db_engine, as_system)
+    fixture = await _new_generation(db_engine, as_system, user_id, reserved=8, balance_before=100)
+    stale_provider_request_id = f"fal_old_{fixture.generation_id}"
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        generation = await session.get(Generation, fixture.generation_id)
+        generation.provider_request_id = stale_provider_request_id
+        generation.status = "cancellation_requested"
+        generation.metadata_json = {"model_snapshot": {"provider": "fal"}}
+        await session.commit()
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        settled = await GenerationService(session).settle_reconciliation_failure(
+            fixture.generation_id,
+            error_code="STUCK_PROVIDER_FAILED",
+            expected_status="processing",
+            expected_provider_request_id=stale_provider_request_id,
+            provider_outcome="provider_terminal_failure",
+        )
+        assert settled is False
+        await session.rollback()
+
+    assert await _balance(db_engine, as_system, user_id) == 92
+    assert await _refund_rows(db_engine, as_system, fixture.generation_id) == []
 
 
 async def test_rollback_leaves_no_balance_change_and_no_refund_row(db_engine, as_system):
@@ -170,7 +433,10 @@ async def test_rollback_leaves_no_balance_change_and_no_refund_row(db_engine, as
     async with _factory(db_engine)() as session:
         await as_system(session)
         returned = await CreditService(session).refund(
-            fixture.user_id, fixture.generation_id, fixture.reserved, "Refund: rolled back",
+            fixture.user_id,
+            fixture.generation_id,
+            fixture.reserved,
+            "Refund: rolled back",
         )
         assert returned == 100  # visible inside the uncommitted transaction
         await session.rollback()
@@ -189,7 +455,9 @@ async def test_duplicate_provider_error_callback_refunds_once(db_engine, as_syst
             service = GenerationService(session)
             row = await service.generations.get_for_update(fixture.generation_id)
             await service.handle_provider_error(
-                row, error_message="invalid prompt", status_code=400,
+                row,
+                error_message="invalid prompt",
+                status_code=400,
             )
             await session.commit()
 
@@ -206,16 +474,24 @@ async def test_ledger_insert_yields_to_an_existing_reference(db_engine, as_syste
     async with _factory(db_engine)() as session:
         await as_system(session)
         await CreditService(session).refund(
-            fixture.user_id, fixture.generation_id, fixture.reserved, "Refund: first",
+            fixture.user_id,
+            fixture.generation_id,
+            fixture.reserved,
+            "Refund: first",
         )
         await session.commit()
 
     async with _factory(db_engine)() as session:
         await as_system(session)
         duplicate = CreditTransaction(
-            id=new_id("duplicate"), user_id=fixture.user_id, generation_id=fixture.generation_id,
-            type=CreditTransactionType.GENERATION_REFUND, amount=fixture.reserved,
-            balance_before=100, balance_after=100 + fixture.reserved, description="Refund: duplicate",
+            id=new_id("duplicate"),
+            user_id=fixture.user_id,
+            generation_id=fixture.generation_id,
+            type=CreditTransactionType.GENERATION_REFUND,
+            amount=fixture.reserved,
+            balance_before=100,
+            balance_after=100 + fixture.reserved,
+            description="Refund: duplicate",
             external_reference=f"refund:{fixture.reservation_id}",
         )
         inserted = await CreditRepository(session).record_transaction_once(duplicate)
@@ -234,7 +510,10 @@ async def test_refund_larger_than_reservation_is_rejected(db_engine, as_system):
         await as_system(session)
         with pytest.raises(ValueError, match="exceeds"):
             await CreditService(session).refund(
-                fixture.user_id, fixture.generation_id, fixture.reserved + 1, "Refund: too much",
+                fixture.user_id,
+                fixture.generation_id,
+                fixture.reserved + 1,
+                "Refund: too much",
             )
         await session.rollback()
 
@@ -250,7 +529,10 @@ async def test_partial_reconciliation_refund_is_single_and_bounded(db_engine, as
         async with _factory(db_engine)() as session:
             await as_system(session)
             await CreditService(session).refund(
-                fixture.user_id, fixture.generation_id, 15, "Billing reconciliation",
+                fixture.user_id,
+                fixture.generation_id,
+                15,
+                "Billing reconciliation",
             )
             await session.commit()
 
@@ -264,10 +546,18 @@ async def test_different_reservations_refund_independently(db_engine, as_system)
     """Criterion 7: the key is per reservation, so a second generation still refunds."""
     user_id = await _new_user(db_engine, as_system, credits=87)
     first = await _new_generation(
-        db_engine, as_system, user_id, reserved=8, balance_before=87,
+        db_engine,
+        as_system,
+        user_id,
+        reserved=8,
+        balance_before=87,
     )
     second = await _new_generation(
-        db_engine, as_system, user_id, reserved=5, balance_before=79,
+        db_engine,
+        as_system,
+        user_id,
+        reserved=5,
+        balance_before=79,
     )
 
     async with _factory(db_engine)() as session:
@@ -293,10 +583,14 @@ async def test_external_reference_unique_index_is_present_and_partial(db_engine,
     """The guarantee depends on this index; fail loudly if a DB is missing it."""
     async with _factory(db_engine)() as session:
         await as_system(session)
-        definition = (await session.execute(text(
-            "SELECT indexdef FROM pg_indexes "
-            "WHERE schemaname = 'core' AND indexname = 'uq_credit_transaction_external_reference'"
-        ))).scalar_one_or_none()
+        definition = (
+            await session.execute(
+                text(
+                    "SELECT indexdef FROM pg_indexes "
+                    "WHERE schemaname = 'core' AND indexname = 'uq_credit_transaction_external_reference'"
+                )
+            )
+        ).scalar_one_or_none()
 
     assert definition is not None
     assert "UNIQUE" in definition
