@@ -872,10 +872,14 @@ async def test_shutdown_before_the_loop_starts_runs_no_sweep(monkeypatch):
 async def test_shutdown_during_a_sweep_does_not_start_another(monkeypatch):
     calls: list[int] = []
 
+    async def no_dispatches() -> int:
+        return 0
+
     async def fake_sweep() -> None:
         calls.append(1)
         stop_event.set()  # shutdown arrives while this sweep is in flight
 
+    monkeypatch.setattr(scheduler_module, "recover_pending_production_task_dispatches", no_dispatches)
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
 
     async def no_pending_callbacks() -> int:
@@ -892,3 +896,30 @@ async def test_shutdown_during_a_sweep_does_not_start_another(monkeypatch):
     await asyncio.wait_for(scheduler_module.run_scheduler_loop(stop_event), timeout=2)
 
     assert calls == [1]
+
+
+async def test_dispatch_recovery_error_does_not_skip_other_schedulers(monkeypatch):
+    calls: list[str] = []
+    stop_event = asyncio.Event()
+
+    async def failed_dispatch_recovery() -> int:
+        raise RuntimeError("isolated queue unavailable")
+
+    async def fake_sweep() -> None:
+        calls.append("generation")
+        stop_event.set()
+
+    async def no_pending_callbacks() -> int:
+        return 0
+
+    async def no_settlements() -> int:
+        return 0
+
+    monkeypatch.setattr(scheduler_module, "recover_pending_production_task_dispatches", failed_dispatch_recovery)
+    monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", fake_sweep)
+    monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", no_pending_callbacks)
+    monkeypatch.setattr(scheduler_module, "process_due_production_settlements", no_settlements)
+
+    await asyncio.wait_for(scheduler_module.run_scheduler_loop(stop_event), timeout=2)
+
+    assert calls == ["generation"]

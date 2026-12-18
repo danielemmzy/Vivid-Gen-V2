@@ -1,0 +1,59 @@
+# Vivid Gen V2 — Final Closure Register
+
+Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa50c922365f7cdfea457f` (2026-12-16). The integration branch matched `origin` at inspection. This register consolidates the Campaign III work; it does not claim completion or Kevin acceptance.
+
+## Six release groups
+
+| Group | Original IDs / scope | Current disposition | Remaining work and minimum evidence |
+|---|---|---|---|
+| VG-CLOSE-01 — Safe runtime and browser | VG-TST-001, VG-TST-002 | **BLOCKED — INFRASTRUCTURE** for browser execution; host isolation guard correction is reported. The approved Compose project, dedicated volumes and internal app identity were observed, but the configured host mappings are not active. | Adapt the Echo in-network runner proposal to verify the actual internal topology and service identities without relying on host ports or Docker socket access. Run one authenticated browser action and read its persisted result back. Preserve the host-mode live-port guard. |
+| VG-CLOSE-02 — Generation and financial integrity | VG-FIN-001/002/003/005/006/007; VG-GEN-001/002/003; VG-OPS-001/002; VG-ADM-001–006 | **CORRECTION REPORTED** for prior fixes and VG-OPS-001. Remaining product defects include current-state refund authority, admin accepted/cancelled transitions, Dubbing replay, and terminal-result recovery. | Make refund settlement re-read and validate authoritative generation, attempt, reservation, production budget and ledger state; preserve cancellation through admin observation; prove contained Dubbing replay and provider-result adoption with persisted readback. Use existing database/Redis/workers and focused failure injection. |
+| VG-CLOSE-03 — Media, editor and rendering | VG-EDT-001; VG-MED-001–004 | Prior source corrections are recorded for upload identity, storage retry fairness and preview freshness. **OPEN — PRODUCT DEFECT / VERIFICATION** remains for bounded acquisition, recoverable publication, Shorts output recovery and actual media/render evidence. | Use contained storage and small synthetic media to prove size bounds, identity pinning, publication recovery, referenced-object preservation, cleanup idempotency, current preview freshness and playback/download bytes. No live S3. |
+| VG-CLOSE-04 — Frontend and customer workflows | VG-UI-001–007; VG-SEC-001; launch-scope Stitch artifacts listed in the mapping | Several UI corrections are reported; the historical checklist still records 27 in progress. Browser acceptance is unverified. Existing creation workflows require route-by-route interaction evidence; no new tools are authorized. | Reconcile each of the 58 existing checklist rows without changing inventory. Complete dependency-ready screen-family controls and states; correct project paging, dashboard metric semantics, article/source consistency and supported upload progress. Verify supported journeys in the isolated browser runtime. |
+| VG-CLOSE-05 — Commercial contracts and owner decisions | VG-FIN-004 plus `credit_packs_invoicing`, `credits_billing_minimalist`, `mobile_account_credits_top_up`, `mobile_asset_vault`, `project_storyboard_master_cut_export_modal_state`, `studio_settings_transfer_ownership_archive_modal`, `studio_settings_workspace_defaults` | Paid production/export is **safely gated**; seven artifacts remain **BLOCKED — OWNER DECISION** or backend contract. No prices, invoice contract, archive/team capability, or quota were invented. | Prepare one concise decision sheet covering quote/approval/budget binding, packs/currency/payment products/invoices, storage lifecycle, archive and workspace defaults. Continue independent work while decisions remain open. |
+| VG-CLOSE-06 — Frozen candidate and acceptance | Cross-cutting; all 33 finding IDs and all 58 Stitch artifacts | **OPEN — VERIFICATION**. No complete candidate-bound browser/runtime acceptance or Kevin approval is recorded. | After implementation, freeze one SHA; verify exact service/image/lockfile identity; run the mandatory backend, frontend, browser, worker/Redis, media/render, financial and admin journeys against that candidate; hand the evidence to Kevin. Do not merge to main or deploy. |
+
+## Finding-to-group map
+
+| Group | IDs |
+|---|---|
+| VG-CLOSE-01 | VG-TST-001, VG-TST-002 |
+| VG-CLOSE-02 | VG-FIN-001, VG-FIN-002, VG-FIN-003, VG-FIN-005, VG-FIN-006, VG-FIN-007; VG-GEN-001, VG-GEN-002, VG-GEN-003; VG-OPS-001, VG-OPS-002; VG-ADM-001, VG-ADM-002, VG-ADM-003, VG-ADM-004, VG-ADM-005, VG-ADM-006 |
+| VG-CLOSE-03 | VG-EDT-001; VG-MED-001, VG-MED-002, VG-MED-003, VG-MED-004 |
+| VG-CLOSE-04 | VG-UI-001, VG-UI-002, VG-UI-003, VG-UI-004, VG-UI-005, VG-UI-006, VG-UI-007; VG-SEC-001 |
+| VG-CLOSE-05 | VG-FIN-004 |
+| VG-CLOSE-06 | Cross-cutting acceptance of all 33 IDs; not a duplicate defect owner |
+
+## Current execution checkpoint
+
+- The saved Stitch mapping reports 58 artifacts: 35 launch scope, 23 approved out of scope; its last recorded launch statuses are 1 complete, 27 in progress, 4 backend blocked and 3 product-decision blocked. These are carried as the prior checklist state, not a fresh browser acceptance count.
+- Current candidate before this closure batch: `831f924711cd371994fa50c922365f7cdfea457f`; VG-OPS-001 changes are currently uncommitted.
+- Host browser verification is rejected by the upgraded preflight because active Docker host-port mappings are absent. Existing Echo commit `e809eab` is a design reference only; its launcher still requires host-port reachability and its browser build still invokes Prisma install scripts.
+- VG-OPS-001 has a contained PostgreSQL/Redis/registered-worker regression covering queue acceptance with a lost acknowledgement, the real stale-dispatch recovery sweep, stable ARQ job identity, one persisted voice result, and downstream render admission. The API and worker were inert: voiceover was disabled, with no provider or storage call.
+- Next implementation slice: continue the generation/financial lifecycle findings with current refund authority (VG-FIN-006), then admin provider transition/cancellation safeguards (VG-ADM-005/006). No new container/image or migration operation is included in the VG-OPS-001 source slice.
+
+## VG-OPS-001 — Durable production task queue admission
+
+**Status:** CORRECTION REPORTED — not independently verified.
+
+**Root cause:** The scheduler committed a task as `RUNNING` before ARQ admitted it. A Redis acknowledgement loss could therefore leave a task appearing to execute even when the queue had not accepted it. The queue helper also lacked a persisted stable job identity, so a retry could submit the same logical work twice.
+
+**Correction:** Persist the dispatch UUID and `DISPATCHING` state before queue publication; pass that UUID as the ARQ `_job_id`; mark `QUEUED` only after admission returns; let the registered worker take a row lock and transition to `RUNNING`. A bounded five-minute recovery sweep replays ready or stale dispatch intents with the original identity. Dispatch metadata is stripped when the worker claims the task and excluded from customer-facing production responses.
+
+**Changed files:** `backend/app/core/constants.py`, `backend/app/jobs/production.py`, `backend/app/jobs/queue.py`, `backend/app/models/production_task.py`, `backend/app/orchestration/scheduler.py`, `backend/app/routers/productions.py`, `backend/app/scheduler/scheduler.py`, `frontend/src/components/projects/production-dag-panel.tsx`, and the focused backend unit/integration tests.
+
+**State and transaction trace:**
+
+1. PostgreSQL row lock verifies the task is still READY or has an existing resumable dispatch identity.
+2. One commit stores `DISPATCHING` plus the stable UUID before Redis is called.
+3. ARQ receives a deterministic ID, `production-task:{task_id}:{dispatch_id}`.
+4. Successful queue admission is followed by a locked refresh and a commit to `QUEUED`; if the worker already claimed it, the scheduler preserves `RUNNING`.
+5. Recovery reuses the stored ID. Worker execution claims the row under lock, transitions it to `RUNNING`, and removes the private dispatch metadata before work starts.
+
+**Verification:** Local unit command `./.venv/Scripts/python.exe -m pytest backend/tests/test_production_task_dispatch.py backend/tests/test_worker_claims.py backend/tests/test_scheduler_enqueue_volume.py backend/tests/test_scheduler_sweep.py -q --tb=short` — 67 passed. Isolated-container command executed from `/tmp/vg-c3`: `PYTHONPATH=/tmp/vg-c3:/app pytest tests/integration/test_scheduler_query_counts.py tests/integration_recovered/test_generation_completion_handoff_recovered.py tests/integration_recovered/test_production_task_dispatch_e2e_recovered.py -q --tb=short` — 11 passed. The e2e test used the isolated PostgreSQL role/database and Redis database 15, and the real `WorkerSettings.functions` registration with the actual `run_voice_task` handler. Unit tests add coverage for worker claiming, scheduler-loop error isolation, and private-metadata redaction. No live provider, S3, payment, or database migration was used.
+
+**Limits:** This establishes one contained voice-task handoff and one downstream admission; it does not prove provider generation, paid settlement, render execution, worker crash after transition to RUNNING, or browser access. The host Docker-port guard remains fail-closed. Full queue/browser candidate verification remains open. This correction has no commit SHA until the batch is synchronized.
+
+## Acceptance rule
+
+“Correction reported” means implementation and producer evidence only. Every finding and screen remains unaccepted until the independent reviewer evaluates the candidate-bound evidence. Safe limited-functionality, complete approved product, and deployment-ready status must be reported separately.

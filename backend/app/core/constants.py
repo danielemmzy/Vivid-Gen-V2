@@ -124,15 +124,14 @@ class ProductionTaskType(StrEnum):
 
 
 class ProductionTaskStatus(StrEnum):
-    """gap-closure (0007): BLOCKED/READY are new — see
-    orchestration/dag.py's docstring for the scheduler algorithm these
-    drive. A task starts BLOCKED if it has any upstream dependency, or
-    READY if it has none (a root task). BLOCKED -> READY happens only
-    when every upstream dependency reaches a "satisfied" terminal state
-    (COMPLETED or SKIPPED — see `is_satisfied` below), evaluated
-    atomically by orchestration/scheduler.py whenever a task completes."""
+    """DAG task states. A task starts BLOCKED when it has upstream work, or
+    READY when it has none. Dispatch persists DISPATCHING and QUEUED before
+    a worker claims RUNNING. BLOCKED -> READY happens only when every
+    upstream dependency reaches a satisfied terminal state."""
     BLOCKED = "blocked"
     READY = "ready"
+    DISPATCHING = "dispatching"
+    QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"

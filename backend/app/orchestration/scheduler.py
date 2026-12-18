@@ -30,9 +30,10 @@ Algorithm (matches the round-3 brief's spec almost verbatim):
     repeat until every task is terminal -> Production reaches a terminal
     status (COMPLETED if the RENDER task succeeded, FAILED otherwise).
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.constants import ProductionStatus, ProductionTaskStatus, ProductionTaskType
@@ -97,30 +98,102 @@ async def evaluate_and_unlock_many(session: AsyncSession, task_ids: list[str]) -
     return newly_ready
 
 
-async def enqueue_task(session: AsyncSession, task: ProductionTask) -> None:
-    """Marks the task RUNNING (optimistic — before the ARQ job actually
-    starts) and dispatches it. Marking RUNNING here, not in the job
-    itself, closes a real race: if the same task were enqueued twice
-    (e.g. a retry of the enqueue call itself), the second ARQ job sees
-    status != READY and no-ops instead of double-executing."""
+async def enqueue_task(session: AsyncSession, task: ProductionTask) -> bool:
+    """Persist dispatch intent, enqueue with stable identity, then mark admitted.
+
+    Worker execution is a separate transition: only the registered ARQ job may
+    move DISPATCHING/QUEUED to RUNNING. If queue acknowledgement is lost, the
+    intent stays recoverable and the same ARQ job ID makes replay duplicate-safe.
+    """
     from app.jobs.queue import enqueue_production_task
 
-    # READY -> RUNNING must be an atomic check-and-set. Two starters can both
-    # have read the same task as READY; the second refresh below blocks on the
-    # row lock, then re-reads RUNNING and skips instead of dispatching twice.
+    # READY -> DISPATCHING is an atomic check-and-set. Replays of an existing
+    # dispatch state may re-admit the same logical ARQ job after a lost
+    # acknowledgement; stable queue identity suppresses duplicate execution.
     await session.refresh(task, with_for_update=True)
-    if task.status != ProductionTaskStatus.READY:
+    if task.status not in (
+        ProductionTaskStatus.READY,
+        ProductionTaskStatus.DISPATCHING,
+        ProductionTaskStatus.QUEUED,
+    ):
         logger.warning("enqueue_task_skipped_not_ready", task_id=task.id, status=task.status)
-        return
+        return False
     job_name = _JOB_FOR_TASK_TYPE.get(task.type)
     if not job_name:
         logger.error("enqueue_task_unknown_type", task_id=task.id, type=task.type)
-        return
-    task.status = ProductionTaskStatus.RUNNING
-    task.started_at = datetime.now(timezone.utc)
+        return False
+
+    output = dict(task.output_json or {})
+    dispatch = output.get("_queue_dispatch")
+    dispatch_id = dispatch.get("id") if isinstance(dispatch, dict) else None
+    if task.status == ProductionTaskStatus.READY or not isinstance(dispatch_id, str) or not dispatch_id:
+        dispatch_id = uuid4().hex
+    output["_queue_dispatch"] = {"id": dispatch_id, "state": "prepared"}
+    task.output_json = output
+    task.status = ProductionTaskStatus.DISPATCHING
+    task.updated_at = datetime.now(timezone.utc)
     await session.commit()
-    await enqueue_production_task(job_name, task.id)
+    await enqueue_production_task(job_name, task.id, dispatch_id=dispatch_id)
+    await session.refresh(task, with_for_update=True)
+    if task.status == ProductionTaskStatus.DISPATCHING:
+        task.status = ProductionTaskStatus.QUEUED
+        output = dict(task.output_json or {})
+        output["_queue_dispatch"] = {"id": dispatch_id, "state": "admitted"}
+        task.output_json = output
+        task.updated_at = datetime.now(timezone.utc)
+        await session.commit()
     logger.info("task_enqueued", task_id=task.id, type=task.type, job=job_name)
+    return True
+
+
+async def recover_pending_production_task_dispatches(*, batch_size: int = 100) -> int:
+    """Replay durable ready/admission intents through the existing ARQ queue.
+
+    The five-minute quiet period avoids repeatedly probing a healthy queue.
+    Replays keep the original task job ID, so an already admitted or executing
+    ARQ job is not submitted as a second logical task.
+    """
+    from app.core.database import system_session
+
+    now = datetime.now(timezone.utc)
+    stale_before = now - timedelta(minutes=5)
+    async with system_session() as session:
+        task_ids = (await session.execute(
+            select(ProductionTask.id)
+            .join(Production, Production.id == ProductionTask.production_id)
+            .where(
+                Production.status == ProductionStatus.RUNNING,
+                or_(
+                    ProductionTask.status == ProductionTaskStatus.READY,
+                    and_(
+                        ProductionTask.status.in_((
+                            ProductionTaskStatus.DISPATCHING,
+                            ProductionTaskStatus.QUEUED,
+                        )),
+                        ProductionTask.updated_at <= stale_before,
+                    ),
+                ),
+            )
+            .order_by(ProductionTask.updated_at.asc(), ProductionTask.id.asc())
+            .limit(batch_size)
+        )).scalars().all()
+
+    recovered = 0
+    for task_id in task_ids:
+        async with system_session() as session:
+            task = await session.get(ProductionTask, task_id)
+            if task is None:
+                continue
+            try:
+                recovered += int(await enqueue_task(session, task))
+            except Exception as exc:  # noqa: BLE001 - leave intent for the next bounded sweep
+                await session.rollback()
+                logger.warning(
+                    "production_task_dispatch_recovery_failed",
+                    task_id=task.id,
+                    error_type=type(exc).__name__,
+                )
+    return recovered
 
 
 async def start_production(session: AsyncSession, production_id: str) -> int:
@@ -133,10 +206,11 @@ async def start_production(session: AsyncSession, production_id: str) -> int:
     enqueued."""
     tasks = await dag.list_tasks_for_production(session, production_id)
     ready = [t for t in tasks if t.status == ProductionTaskStatus.READY]
+    enqueued = 0
     for task in ready:
-        await enqueue_task(session, task)
-    logger.info("production_started", production_id=production_id, enqueued=len(ready))
-    return len(ready)
+        enqueued += int(await enqueue_task(session, task))
+    logger.info("production_started", production_id=production_id, enqueued=enqueued)
+    return enqueued
 
 
 async def on_task_completed(

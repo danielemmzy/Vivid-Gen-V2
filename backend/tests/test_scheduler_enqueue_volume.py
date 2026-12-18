@@ -407,15 +407,15 @@ async def test_duplicate_attempts_are_not_always_duplicate_jobs(monkeypatch, ben
     _report("job-id dedup: preview + planning + finalize, each twice", measurement, bench.pool)
 
 
-async def test_production_task_dispatch_has_no_queue_level_dedup(monkeypatch, bench):
+async def test_production_task_dispatch_uses_stable_queue_level_dedup(monkeypatch, bench):
     measurement = Measurement()
 
-    await queue.enqueue_production_task("run_voice_task", "task-1")
-    await queue.enqueue_production_task("run_voice_task", "task-1")
+    await queue.enqueue_production_task("run_voice_task", "task-1", dispatch_id="dispatch-1")
+    await queue.enqueue_production_task("run_voice_task", "task-1", dispatch_id="dispatch-1")
 
     assert measurement.per_job()["run_voice_task"] == {"attempts": 2, "duplicates": 1}
-    assert len(bench.pool.created) == 2
-    assert bench.pool.suppressed == []
-    # Duplicate protection for DAG tasks lives in the READY -> RUNNING
-    # transition (pinned by test_scheduler_query_counts), not in the queue.
+    assert len(bench.pool.created) == 1
+    assert len(bench.pool.suppressed) == 1
+    # The persisted dispatch id fences duplicate admission attempts for the
+    # same logical DAG task at ARQ as well as in the database state machine.
     _report("DAG dispatch: same task handed off twice", measurement, bench.pool)

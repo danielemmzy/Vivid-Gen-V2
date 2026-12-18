@@ -158,7 +158,7 @@ def recording_pool(monkeypatch):
 async def test_generation_submission_handoff_has_stable_job_id(recording_pool):
     await queue.enqueue_generation_submission("gen-1")
     await queue.enqueue_generation_finalize("gen-1")
-    await queue.enqueue_production_task("run_scene_task", "task-1")
+    await queue.enqueue_production_task("run_scene_task", "task-1", dispatch_id="dispatch-1")
 
     assert [(job, entity) for job, entity, _ in recording_pool.calls] == [
         ("submit_generation", "gen-1"),
@@ -168,7 +168,10 @@ async def test_generation_submission_handoff_has_stable_job_id(recording_pool):
     assert [kwargs for _, _, kwargs in recording_pool.calls] == [
         {"_expires": 3600, "_job_id": "generation-submission:gen-1"},
         {"_expires": 3600, "_job_id": "generation-finalize:gen-1"},
-        {"_expires": settings.movie_assembly_max_seconds},
+        {
+            "_expires": settings.movie_assembly_max_seconds,
+            "_job_id": "production-task:task-1:dispatch-1",
+        },
     ]
 
 
@@ -593,12 +596,7 @@ async def test_invariant_duplicate_settlement_refunds_exactly_once():
 
 
 class _CommitOnlySession:
-    """Models the observable part of `refresh(FOR UPDATE)` for one row.
-
-    `shared` is the committed row state. The first starter refreshes READY
-    and commits RUNNING; the second starter's refresh reads that committed
-    state, so `enqueue_task`'s re-check skips it.
-    """
+    """Models committed status and dispatch identity across row-lock refreshes."""
 
     def __init__(self, task=None, shared: dict | None = None) -> None:
         self.task = task
@@ -608,42 +606,42 @@ class _CommitOnlySession:
     async def refresh(self, task, *, with_for_update: bool = False) -> None:
         if self.shared is not None:
             task.status = self.shared["status"]
+            task.output_json = self.shared.get("output_json")
 
     async def commit(self) -> None:
         self.commits += 1
         if self.shared is not None and self.task is not None:
             self.shared["status"] = self.task.status
+            self.shared["output_json"] = self.task.output_json
 
 
 @pytest.mark.asyncio
-async def test_two_starters_enqueue_a_ready_task_once(monkeypatch):
-    """G4 fixed: the READY re-check happens under the row lock.
+async def test_two_starters_reuse_dispatch_identity_across_replays(monkeypatch):
+    enqueued: list[tuple[str, str, str]] = []
 
-    Both starters originally read READY before either committed. With
-    `refresh(FOR UPDATE)`, the second starter reloads the committed RUNNING
-    state and returns instead of handing off the same task twice.
-    """
-    enqueued: list[tuple[str, str]] = []
-
-    async def fake_enqueue(job_name, task_id):
-        enqueued.append((job_name, task_id))
+    async def fake_enqueue(job_name, task_id, *, dispatch_id):
+        enqueued.append((job_name, task_id, dispatch_id))
 
     monkeypatch.setattr(queue, "enqueue_production_task", fake_enqueue)
 
-    shared = {"status": ProductionTaskStatus.READY}
+    shared = {"status": ProductionTaskStatus.READY, "output_json": None}
     first = SimpleNamespace(
         id="task-1", type="scene", status=ProductionTaskStatus.READY, started_at=None,
+        output_json=None,
     )
     second = SimpleNamespace(
         id="task-1", type="scene", status=ProductionTaskStatus.READY, started_at=None,
+        output_json=None,
     )
 
     await scheduler.enqueue_task(_CommitOnlySession(first, shared), first)
     await scheduler.enqueue_task(_CommitOnlySession(second, shared), second)
 
-    assert first.status == ProductionTaskStatus.RUNNING
-    assert second.status == ProductionTaskStatus.RUNNING
-    assert enqueued == [("run_scene_task", "task-1")]
+    assert first.status == ProductionTaskStatus.QUEUED
+    assert second.status == ProductionTaskStatus.QUEUED
+    assert len(enqueued) == 2
+    assert enqueued[0][:2] == enqueued[1][:2] == ("run_scene_task", "task-1")
+    assert enqueued[0][2] == enqueued[1][2]
 
 
 @pytest.mark.asyncio
@@ -651,7 +649,7 @@ async def test_enqueue_task_skips_a_task_that_is_already_running(monkeypatch):
     """The guard does work when the second reader sees the committed status."""
     enqueued: list[tuple[str, str]] = []
 
-    async def fake_enqueue(job_name, task_id):
+    async def fake_enqueue(job_name, task_id, *, dispatch_id):
         enqueued.append((job_name, task_id))
 
     monkeypatch.setattr(queue, "enqueue_production_task", fake_enqueue)
@@ -681,6 +679,13 @@ class _SceneSession:
             return SimpleNamespace(id=identifier, user_id="user-t11b")
         raise AssertionError(f"unexpected model {name}")
 
+    async def execute(self, _statement):
+        class Result:
+            def scalar_one_or_none(inner_self):
+                return self.task
+
+        return Result()
+
     async def commit(self) -> None:
         self.commits += 1
 
@@ -695,6 +700,7 @@ def scene_dispatch(monkeypatch):
         shot_id="shot-1",
         production_id="prod-1",
         started_at=None,
+        output_json=None,
     )
 
     class FakeMovieService:

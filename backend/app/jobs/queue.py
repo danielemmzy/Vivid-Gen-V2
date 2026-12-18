@@ -1,10 +1,9 @@
 """Enqueue helper shared by the webhook handler and the movie service.
 Kept separate from workers/worker.py so the API process (which enqueues)
 doesn't need to import worker startup config."""
+import asyncio
 from collections import OrderedDict
 from time import time
-
-import asyncio
 
 from arq import create_pool
 from arq.connections import RedisSettings
@@ -114,14 +113,20 @@ async def enqueue_provider_cancellation(generation_id: str) -> None:
     )
 
 
-async def enqueue_production_task(job_name: str, task_id: str) -> None:
+async def enqueue_production_task(job_name: str, task_id: str, *, dispatch_id: str) -> None:
     """gap-closure (0007): the DAG scheduler's actual dispatch mechanism
     — orchestration/scheduler.py::enqueue_task calls this with whichever
     of the six jobs/production.py job names matches the task's type.
     Replaces `enqueue_movie_assembly` (the old flat "assemble everything"
     trigger, removed this round along with jobs/media.py)."""
     pool = await get_queue()
-    await _enqueue(pool, job_name, task_id, expires=settings.movie_assembly_max_seconds)
+    await _enqueue(
+        pool,
+        job_name,
+        task_id,
+        expires=settings.movie_assembly_max_seconds,
+        job_id=f"production-task:{task_id}:{dispatch_id}",
+    )
 
 
 async def enqueue_preview_render(render_job_id: str, *, attempt: int = 1) -> None:

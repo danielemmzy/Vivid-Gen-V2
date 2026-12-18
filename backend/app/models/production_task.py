@@ -32,7 +32,8 @@ class ProductionTask(Base, TimestampMixin):
     # type: app.core.constants.ProductionTaskType
     type: Mapped[str] = mapped_column(String(128))
     scene_number: Mapped[int | None] = mapped_column(Integer)
-    # status: app.core.constants.ProductionTaskStatus (BLOCKED/READY/RUNNING/COMPLETED/FAILED/SKIPPED)
+    # status: app.core.constants.ProductionTaskStatus, including the durable
+    # DISPATCHING/QUEUED handoff before a worker records RUNNING.
     status: Mapped[str] = mapped_column(String(128), default="blocked")
     shot_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("shot.id", ondelete="SET NULL"))
     render_job_id: Mapped[str | None] = mapped_column(String(128), ForeignKey("render_job.id", ondelete="SET NULL"))

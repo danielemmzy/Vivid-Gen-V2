@@ -27,6 +27,8 @@ import hashlib
 import tempfile
 from datetime import datetime, timezone
 
+from sqlalchemy import select
+
 from app.core.constants import ProductionTaskStatus, ProductionTaskType
 from app.core.database import system_session
 from app.core.logging import get_logger
@@ -56,11 +58,25 @@ def _scene_idempotency_key(task) -> str:
 
 
 async def _load_running_task(session, task_id: str) -> ProductionTask | None:
-    task = await session.get(ProductionTask, task_id)
+    task = (await session.execute(
+        select(ProductionTask)
+        .where(ProductionTask.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )).scalar_one_or_none()
     if not task:
         logger.error("task_missing", task_id=task_id)
         return None
-    if task.status != ProductionTaskStatus.RUNNING:
+    if task.status in (ProductionTaskStatus.DISPATCHING, ProductionTaskStatus.QUEUED):
+        # Queue admission and worker execution are separate persisted states.
+        # Only the registered worker records actual execution start.
+        task.status = ProductionTaskStatus.RUNNING
+        task.started_at = datetime.now(timezone.utc)
+        output = dict(task.output_json or {})
+        output.pop("_queue_dispatch", None)
+        task.output_json = output or None
+        await session.commit()
+    elif task.status != ProductionTaskStatus.RUNNING:
         # Cancelled/already-handled by a race — see module docstring.
         logger.info("task_skip_not_running", task_id=task_id, status=task.status)
         return None
@@ -207,8 +223,9 @@ async def run_render_task(ctx, task_id: str) -> None:
     before the manifest is assembled, the output key is immutable per job, and
     only a completed, newer master render promotes `Project.output_s3_key`.
     A failed or superseded render leaves the previous master untouched."""
-    from sqlalchemy import select
     from uuid import uuid4
+
+    from sqlalchemy import select
 
     from app.core.constants import ProductionStatus, ProjectStatus, RenderJobStatus
     from app.models.asset import Asset

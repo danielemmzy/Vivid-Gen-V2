@@ -5,7 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.constants import ProductionTaskStatus, ProductionTaskType
@@ -15,6 +15,7 @@ from app.models.production_task import ProductionTask
 from app.models.production_task_dependency import ProductionTaskDependency
 from app.models.project import Project, Shot
 from app.scheduler import tasks
+
 from .conftest import new_id
 
 pytestmark = pytest.mark.integration
@@ -99,7 +100,7 @@ async def test_completed_generation_recovery_advances_scene_and_downstream_once(
 ):
     seeded = await _seed_pending_completion(db_engine, as_system)
     user_id, project_id, production_id, shot_id, generation_id, scene_task_id, voice_task_id = seeded
-    enqueued: list[tuple[str, str]] = []
+    enqueued: list[tuple[str, str, str]] = []
 
     @asynccontextmanager
     async def system_session():
@@ -107,8 +108,8 @@ async def test_completed_generation_recovery_advances_scene_and_downstream_once(
             await as_system(session)
             yield session
 
-    async def enqueue(job_name: str, task_id: str) -> None:
-        enqueued.append((job_name, task_id))
+    async def enqueue(job_name: str, task_id: str, *, dispatch_id: str) -> None:
+        enqueued.append((job_name, task_id, dispatch_id))
 
     monkeypatch.setattr(tasks, "system_session", system_session)
     monkeypatch.setattr("app.jobs.queue.enqueue_production_task", enqueue)
@@ -131,8 +132,10 @@ async def test_completed_generation_recovery_advances_scene_and_downstream_once(
     assert generation.metadata_json["production_progression"]["status"] == "completed"
     assert shot.status == "completed"
     assert scene.status == "completed"
-    assert voice.status == "running"
-    assert enqueued.count(("run_voice_task", voice_task_id)) == 1
+    assert voice.status == "queued"
+    dispatches = [entry for entry in enqueued if entry[:2] == ("run_voice_task", voice_task_id)]
+    assert dispatches
+    assert len({entry[2] for entry in dispatches}) == 1
     assert generation.project_id == project_id
     assert generation.production_id == production_id
 
@@ -155,7 +158,7 @@ async def test_refunded_generation_recovery_fails_scene_without_unblocking_work(
             await as_system(session)
             yield session
 
-    async def enqueue(job_name: str, task_id: str) -> None:
+    async def enqueue(job_name: str, task_id: str, *, dispatch_id: str) -> None:
         enqueued.append((job_name, task_id))
 
     monkeypatch.setattr(tasks, "system_session", system_session)

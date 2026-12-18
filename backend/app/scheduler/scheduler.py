@@ -14,6 +14,7 @@ from app.jobs.cleanup import (
     purge_old_webhook_events,
 )
 from app.jobs.storage_inventory import reconcile_stored_file_sizes
+from app.orchestration.scheduler import recover_pending_production_task_dispatches
 from app.scheduler.tasks import replay_pending_fal_callbacks, sweep_stuck_generations
 
 logger = get_logger(__name__)
@@ -51,6 +52,12 @@ async def run_scheduler_loop(
             logger.warning("scheduler_sweep_stopped", reason="leadership_lost")
             return
         try:
+            try:
+                task_dispatches = await recover_pending_production_task_dispatches()
+                if task_dispatches:
+                    logger.info("production_task_dispatches_recovered", count=task_dispatches)
+            except Exception as exc:  # noqa: BLE001 - recovery must not starve unrelated schedulers
+                logger.error("production_task_dispatch_recovery_failed", error_type=type(exc).__name__)
             await sweep_stuck_generations()
             callbacks = await replay_pending_fal_callbacks()
             if callbacks:

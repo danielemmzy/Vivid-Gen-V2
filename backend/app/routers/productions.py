@@ -31,8 +31,6 @@ from app.mappers.project import public_workflow_error_message
 from app.models.generation import Generation
 from app.models.production import Production
 from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
-from app.models.production_task import ProductionTask
-from app.models.production_task_dependency import ProductionTaskDependency
 from app.models.project import Project, Shot
 from app.orchestration import dag, executor
 from app.orchestration.plan_validator import validate_plan
@@ -62,10 +60,14 @@ def _production_dict(production: Production) -> dict:
 
 
 def _task_dict(task) -> dict:
+    output = task.output_json
+    if isinstance(output, dict) and "_queue_dispatch" in output:
+        output = {key: value for key, value in output.items() if key != "_queue_dispatch"}
+        output = output or None
     return {
         "id": task.id, "type": task.type, "scene_number": task.scene_number, "status": task.status,
         "shot_id": task.shot_id, "render_job_id": task.render_job_id, "error": public_workflow_error_message(task.error),
-        "output_json": task.output_json, "started_at": task.started_at, "completed_at": task.completed_at,
+        "output_json": output, "started_at": task.started_at, "completed_at": task.completed_at,
     }
 
 

@@ -44,6 +44,7 @@ from app.models.production_task import ProductionTask
 from app.models.project import Project
 from app.orchestration import dag, scheduler
 from tests.query_counter import QueryLog, capture_queries
+
 from .conftest import new_id
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -98,7 +99,7 @@ def enqueued(monkeypatch):
     service name, so leaving it unpatched would hang on connect."""
     calls: list[tuple[str, str]] = []
 
-    async def _fake(job_name: str, task_id: str) -> None:
+    async def _fake(job_name: str, task_id: str, *, dispatch_id: str) -> None:
         calls.append((job_name, task_id))
 
     monkeypatch.setattr("app.jobs.queue.enqueue_production_task", _fake)
@@ -289,8 +290,10 @@ async def test_scene_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # direct downstream, one grouped readiness aggregate for those downstream
     # tasks, UPDATE the newly-ready task, UPDATE the enqueued task, and one
     # bounded "did anything fail?" probe. Nothing may return a row per task.
-    assert small.total == large.total == 7, f"{small.summary()}\n{large.summary()}"
-    assert small.total_rows == large.total_rows == 8, (
+    # Durable dispatch adds a locked refresh, a prepared-intent commit, and a
+    # post-admission refresh/commit. The count remains independent of DAG size.
+    assert small.total == large.total == 9, f"{small.summary()}\n{large.summary()}"
+    assert small.total_rows == large.total_rows == 10, (
         f"completion rows touched grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
     )
@@ -300,9 +303,9 @@ async def test_scene_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # Behaviour: only VOICE unlocks; CAPTIONS/RENDER still wait on it.
     assert small_enqueues == [("run_voice_task", small_seed.rows["voice"].id)]
     voice = await _task(db_session, large_seed, "voice")
-    # READY -> RUNNING in the same call: enqueue_task marks it RUNNING *before*
-    # dispatching, so a duplicate delivery sees a non-READY task and no-ops.
-    assert voice.status == ProductionTaskStatus.RUNNING
+    # READY -> QUEUED follows durable intent and queue admission. Only the
+    # registered ARQ worker may move it to RUNNING.
+    assert voice.status == ProductionTaskStatus.QUEUED
     assert (await _task(db_session, large_seed, "captions")).status == ProductionTaskStatus.BLOCKED
     assert (await _task(db_session, large_seed, "render")).status == ProductionTaskStatus.BLOCKED
     assert enqueued == [("run_voice_task", large_seed.rows["voice"].id)]
@@ -315,12 +318,13 @@ async def test_voice_completion_query_shape_does_not_grow(db_session: AsyncSessi
     enqueued.clear()
     large, _ = await _complete_voice(db_session, large_seed)
 
-    assert small.total == large.total == 7, f"{small.summary()}\n{large.summary()}"
-    assert small.total_rows == large.total_rows == 8, f"{small.summary()}\n{large.summary()}"
+    # Durable dispatch adds the same fixed two-query handoff on completion.
+    assert small.total == large.total == 9, f"{small.summary()}\n{large.summary()}"
+    assert small.total_rows == large.total_rows == 10, f"{small.summary()}\n{large.summary()}"
     # CAPTIONS unlocks; RENDER still has the (READY, not terminal) CAPTIONS
     # outstanding, so exactly one task is dispatched.
     captions = await _task(db_session, large_seed, "captions")
-    assert captions.status == ProductionTaskStatus.RUNNING
+    assert captions.status == ProductionTaskStatus.QUEUED
     assert (await _task(db_session, large_seed, "render")).status == ProductionTaskStatus.BLOCKED
     assert enqueued == [("run_captions_task", captions.id)]
 
@@ -474,8 +478,9 @@ async def test_duplicate_completion_is_idempotent(db_session: AsyncSession, enqu
     assert first_enqueues == [("run_voice_task", seeded.rows["voice"].id)]
     assert enqueued == []  # nothing is dispatched twice
     voice = await _task(db_session, seeded, "voice")
-    # enqueue_task marked it RUNNING; the duplicate must not reset it.
-    assert voice.status == ProductionTaskStatus.RUNNING
+    # Concurrent replays retain one dispatch identity; queue dedupe prevents a
+    # second logical worker job while the row stays durably queued.
+    assert voice.status == ProductionTaskStatus.QUEUED
 
 
 async def test_unlock_pass_after_materialize_is_one_aggregate(

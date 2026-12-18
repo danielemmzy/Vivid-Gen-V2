@@ -11,6 +11,8 @@ import { cn } from "~/lib/utils";
 const STATUS_CLASS: Record<string, string> = {
   blocked: "text-muted-foreground",
   ready: "text-foreground",
+  dispatching: "text-warning",
+  queued: "text-warning",
   running: "text-warning",
   completed: "text-success",
   failed: "text-destructive",
@@ -20,6 +22,8 @@ const STATUS_CLASS: Record<string, string> = {
 const STATUS_ORDER = [
   "failed",
   "running",
+  "dispatching",
+  "queued",
   "ready",
   "blocked",
   "completed",
