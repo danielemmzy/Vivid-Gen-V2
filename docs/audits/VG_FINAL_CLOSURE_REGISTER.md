@@ -1,6 +1,6 @@
 # Vivid Gen V2 — Final Closure Register
 
-Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa50c922365f7cdfea457f` (2026-12-16). The integration branch matched `origin` at inspection. This register consolidates the Campaign III work; it does not claim completion or Kevin acceptance.
+Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa50c922365f7cdfea457f` (2026-12-16). VG-OPS-001 correction committed as `a8a05cd`. The integration branch matched `origin` at inspection. This register consolidates the Campaign III work; it does not claim completion or Kevin acceptance.
 
 ## Six release groups
 
@@ -27,7 +27,7 @@ Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa
 ## Current execution checkpoint
 
 - The saved Stitch mapping reports 58 artifacts: 35 launch scope, 23 approved out of scope; its last recorded launch statuses are 1 complete, 27 in progress, 4 backend blocked and 3 product-decision blocked. These are carried as the prior checklist state, not a fresh browser acceptance count.
-- Current candidate before this closure batch: `831f924711cd371994fa50c922365f7cdfea457f`; VG-OPS-001 changes are currently uncommitted.
+- Current implementation commit: `a8a05cd3d87d468acf15848296b16e28f48d1f5b`; the prior candidate baseline was `831f924711cd371994fa50c922365f7cdfea457f`.
 - Host browser verification is rejected by the upgraded preflight because active Docker host-port mappings are absent. Existing Echo commit `e809eab` is a design reference only; its launcher still requires host-port reachability and its browser build still invokes Prisma install scripts.
 - VG-OPS-001 has a contained PostgreSQL/Redis/registered-worker regression covering queue acceptance with a lost acknowledgement, the real stale-dispatch recovery sweep, stable ARQ job identity, one persisted voice result, and downstream render admission. The API and worker were inert: voiceover was disabled, with no provider or storage call.
 - Next implementation slice: continue the generation/financial lifecycle findings with current refund authority (VG-FIN-006), then admin provider transition/cancellation safeguards (VG-ADM-005/006). No new container/image or migration operation is included in the VG-OPS-001 source slice.
@@ -52,7 +52,7 @@ Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa
 
 **Verification:** Local unit command `./.venv/Scripts/python.exe -m pytest backend/tests/test_production_task_dispatch.py backend/tests/test_worker_claims.py backend/tests/test_scheduler_enqueue_volume.py backend/tests/test_scheduler_sweep.py -q --tb=short` — 67 passed. Isolated-container command executed from `/tmp/vg-c3`: `PYTHONPATH=/tmp/vg-c3:/app pytest tests/integration/test_scheduler_query_counts.py tests/integration_recovered/test_generation_completion_handoff_recovered.py tests/integration_recovered/test_production_task_dispatch_e2e_recovered.py -q --tb=short` — 11 passed. The e2e test used the isolated PostgreSQL role/database and Redis database 15, and the real `WorkerSettings.functions` registration with the actual `run_voice_task` handler. Unit tests add coverage for worker claiming, scheduler-loop error isolation, and private-metadata redaction. No live provider, S3, payment, or database migration was used.
 
-**Limits:** This establishes one contained voice-task handoff and one downstream admission; it does not prove provider generation, paid settlement, render execution, worker crash after transition to RUNNING, or browser access. The host Docker-port guard remains fail-closed. Full queue/browser candidate verification remains open. This correction has no commit SHA until the batch is synchronized.
+**Limits:** This establishes one contained voice-task handoff and one downstream admission; it does not prove provider generation, paid settlement, render execution, worker crash after transition to RUNNING, or browser access. The host Docker-port guard remains fail-closed. Full queue/browser candidate verification remains open. Implementation commit: `a8a05cd3d87d468acf15848296b16e28f48d1f5b` (CORRECTION REPORTED; Kevin acceptance remains open).
 
 ## Acceptance rule
 
