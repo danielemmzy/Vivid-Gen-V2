@@ -110,16 +110,33 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
         if render_state.is_terminal(render_job.status):
             return
 
-        project = await session.get(Project, render_job.project_id)
+        project = (
+            await session.execute(
+                select(Project)
+                .where(Project.id == render_job.project_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
         if project is None:
             _fail_render_job(render_job, "Project not found")
             await session.commit()
             return
         production = (
-            await session.get(Production, project.current_production_id)
-            if project.current_production_id else None
-        )
-        if production is None or production.project_id != project.id:
+            await session.execute(
+                select(Production)
+                .where(
+                    Production.id == project.current_production_id,
+                    Production.project_id == project.id,
+                    Production.user_id == render_job.user_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none() if project.current_production_id else None
+        if (
+            production is None
+            or production.id != render_job.production_id
+            or project.user_id != render_job.user_id
+        ):
             _fail_render_job(render_job, "No production is available to preview")
             await session.commit()
             return
@@ -135,7 +152,11 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
         # while queued, reject the job instead of rendering newer edits under
         # an older preview request.
         project_shots = (
-            await session.execute(select(Shot).where(Shot.project_id == project.id))
+            await session.execute(
+                select(Shot)
+                .where(Shot.project_id == project.id)
+                .with_for_update()
+            )
         ).scalars().all()
         if _reject_superseded_preview(
             render_job, project, project_shots, when="before"
@@ -185,6 +206,28 @@ async def run_preview_render(ctx, render_job_id: str) -> None:
             ).scalar_one_or_none()
             if project is None:
                 _fail_render_job(render_job, "The project is no longer available for preview rendering.")
+                await session.commit()
+                return
+            current_production = (
+                await session.execute(
+                    select(Production)
+                    .where(
+                        Production.id == project.current_production_id,
+                        Production.project_id == project.id,
+                        Production.user_id == render_job.user_id,
+                    )
+                    .with_for_update()
+                )
+            ).scalar_one_or_none() if project.current_production_id else None
+            if (
+                project.user_id != render_job.user_id
+                or project.current_production_id != render_job.production_id
+                or current_production is None
+            ):
+                _fail_render_job(
+                    render_job,
+                    "The project production changed during preview rendering. Request a new preview.",
+                )
                 await session.commit()
                 return
             current_shots = (

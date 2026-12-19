@@ -7,13 +7,15 @@ while still exercising the real builder, snapshot, promotion, and job paths.
 """
 from __future__ import annotations
 
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
 from app.core.config import settings as app_settings
@@ -159,15 +161,39 @@ async def _model_id(session: AsyncSession) -> str:
 async def _seed(
     session: AsyncSession,
     *,
+    suffix: str = "p2_test",
     timeline: dict | None = None,
     project_status: str = "ready",
     output_s3_key: str | None = None,
     rendered_render_job_id: str | None = None,
     rendered_revision: int | None = None,
 ) -> tuple[Project, Production, list[Shot], ProductionTask]:
+    legacy_ids = {
+        "proj": "proj_p2_test",
+        "prod": "prod_p2_test",
+        "ppr": "ppr_p2_test",
+        "asset_music": "asset_p2_music",
+        "asset_image": "asset_p2_image",
+        "task_captions": "task_p2_captions",
+        "task_music": "task_p2_music",
+        "task_render": "task_p2_render",
+    }
+
+    def entity_id(prefix: str) -> str:
+        if suffix == "p2_test":
+            if prefix in legacy_ids:
+                return legacy_ids[prefix]
+            index = prefix.removeprefix("gen").removeprefix("shot").removeprefix("task_scene")
+            if prefix.startswith("gen"):
+                return f"gen_p2_{index}"
+            if prefix.startswith("shot"):
+                return f"shot_p2_{index}"
+            if prefix.startswith("task_scene"):
+                return f"task_p2_scene_{index}"
+        return f"{prefix}_{suffix}"
     model_id = await _model_id(session)
     project = Project(
-        id="proj_p2_test",
+        id=entity_id("proj"),
         user_id=USER_ID,
         title="Phase 2 render",
         status=project_status,
@@ -180,7 +206,7 @@ async def _seed(
     await session.flush()
 
     production = Production(
-        id="prod_p2_test",
+        id=entity_id("prod"),
         project_id=project.id,
         user_id=USER_ID,
         status="completed",
@@ -193,7 +219,7 @@ async def _seed(
 
     session.add(
         ProductionPlanRecord(
-            id="ppr_p2_test",
+            id=entity_id("ppr"),
             production_id=production.id,
             project_id=project.id,
             user_id=USER_ID,
@@ -214,7 +240,7 @@ async def _seed(
 
     shots: list[Shot] = []
     for index in (1, 2):
-        generation_id = f"gen_p2_{index}"
+        generation_id = entity_id(f"gen{index}")
         session.add(
             Generation(
                 id=generation_id,
@@ -227,7 +253,7 @@ async def _seed(
             )
         )
         shot = Shot(
-            id=f"shot_p2_{index}",
+            id=entity_id(f"shot{index}"),
             project_id=project.id,
             order_index=index,
             status="completed",
@@ -245,7 +271,7 @@ async def _seed(
         await session.flush()
         session.add(
             ProductionTask(
-                id=f"task_p2_scene_{index}",
+                id=entity_id(f"task_scene{index}"),
                 production_id=production.id,
                 project_id=project.id,
                 user_id=USER_ID,
@@ -259,22 +285,22 @@ async def _seed(
 
     session.add_all([
         Asset(
-            id="asset_p2_music", project_id=project.id, user_id=USER_ID, type="audio",
+            id=entity_id("asset_music"), project_id=project.id, user_id=USER_ID, type="audio",
             source="upload", s3_key=f"uploads/{USER_ID}/music.mp3", mime_type="audio/mpeg",
         ),
         Asset(
-            id="asset_p2_image", project_id=project.id, user_id=USER_ID, type="image",
+            id=entity_id("asset_image"), project_id=project.id, user_id=USER_ID, type="image",
             source="upload", s3_key=f"uploads/{USER_ID}/badge.png", mime_type="image/png",
         ),
     ])
     session.add_all([
         ProductionTask(
-            id="task_p2_captions", production_id=production.id, project_id=project.id,
+            id=entity_id("task_captions"), production_id=production.id, project_id=project.id,
             user_id=USER_ID, type="captions", status="completed",
-            output_json={"asset_id": "asset_p2_captions", "s3_key": f"generations/{USER_ID}/captions.srt"},
+            output_json={"asset_id": entity_id("asset_captions"), "s3_key": f"generations/{USER_ID}/captions.srt"},
         ),
         ProductionTask(
-            id="task_p2_music", production_id=production.id, project_id=project.id,
+            id=entity_id("task_music"), production_id=production.id, project_id=project.id,
             user_id=USER_ID, type="music", status="completed",
             output_json={"tracks": [{
                 "asset_id": "dag_music", "s3_key": f"generations/{USER_ID}/dag_music.mp3",
@@ -282,13 +308,13 @@ async def _seed(
             }]},
         ),
         ProductionTask(
-            id="task_p2_render", production_id=production.id, project_id=project.id,
+            id=entity_id("task_render"), production_id=production.id, project_id=project.id,
             user_id=USER_ID, type="render", status="running",
             started_at=datetime.now(UTC),
         ),
     ])
     await session.flush()
-    render_task = await session.get(ProductionTask, "task_p2_render")
+    render_task = await session.get(ProductionTask, entity_id("task_render"))
     return project, production, shots, render_task
 
 
@@ -713,6 +739,120 @@ async def test_superseded_preview_is_not_added_to_storage_inventory(db_session, 
     assert refreshed_job.output_s3_key is None
     assert registered == []
     assert inventory == []
+
+
+async def test_late_production_switch_during_render_keeps_prior_preview(db_engine, monkeypatch):
+    suffix = uuid4().hex[:10]
+    session_factory = async_sessionmaker(db_engine, expire_on_commit=False)
+    render_entered = asyncio.Event()
+    allow_render_to_finish = asyncio.Event()
+    project_id = f"proj_{suffix}"
+    preview_id = f"rjob_{suffix}"
+    previous_id = f"prior_{suffix}"
+    alternate_production_id = f"alt_{suffix}"
+    previous_key = f"previews/{USER_ID}/projects/{project_id}/previous.mp4"
+
+    async with session_factory() as setup:
+        project, production, shots, _task = await _seed(
+            setup,
+            suffix=suffix,
+            timeline=_timeline(),
+            output_s3_key="generations/previous/master.mp4",
+        )
+        for clip, shot in zip(project.metadata_json["editor_timeline"]["clips"], shots):
+            clip["shotId"] = shot.id
+        project.metadata_json["editor_timeline"]["audioLayers"][0]["assetId"] = f"asset_music_{suffix}"
+        project.metadata_json["editor_timeline"]["assetLayers"][0]["assetId"] = f"asset_image_{suffix}"
+        await setup.flush()
+        alternate = Production(
+            id=alternate_production_id,
+            project_id=project.id,
+            user_id=USER_ID,
+            status="completed",
+            planning_status="completed",
+            execution_status="completed",
+        )
+        previous = RenderJob(
+            id=previous_id,
+            project_id=project.id,
+            production_id=production.id,
+            user_id=USER_ID,
+            status="completed",
+            render_purpose="preview",
+            timeline_revision=3,
+            shot_versions_json={shot.id: shot.generation_id for shot in shots},
+            output_s3_key=previous_key,
+        )
+        current = RenderJob(
+            id=preview_id,
+            project_id=project.id,
+            production_id=production.id,
+            user_id=USER_ID,
+            status="queued",
+            render_purpose="preview",
+            timeline_revision=3,
+            shot_versions_json={shot.id: shot.generation_id for shot in shots},
+        )
+        setup.add_all([alternate, previous, current])
+        setup.add(StoredFile(
+            id=f"sf_{suffix}", user_id=USER_ID, project_id=project.id,
+            storage_key=previous_key, category="preview", source_record_type="render_job",
+            source_record_id=previous_id, content_type="video/mp4", status="available",
+        ))
+        await setup.commit()
+
+    @asynccontextmanager
+    async def _worker_session():
+        async with session_factory() as session:
+            await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
+            yield session
+
+    async def _pause_during_render(manifest):
+        render_entered.set()
+        await allow_render_to_finish.wait()
+        return manifest.output_s3_key
+
+    monkeypatch.setattr(preview_jobs, "system_session", _worker_session)
+    monkeypatch.setattr(preview_jobs, "render_manifest_to_file", _pause_during_render)
+    monkeypatch.setattr(preview_jobs, "_ensure_preview_available", lambda _key: asyncio.sleep(0))
+    monkeypatch.setattr(preview_jobs, "object_size", lambda _key: 1024)
+
+    worker = asyncio.create_task(preview_jobs.run_preview_render(None, preview_id))
+    await asyncio.wait_for(render_entered.wait(), timeout=10)
+    try:
+        async with session_factory() as editor:
+            project = await editor.get(Project, project_id)
+            project.current_production_id = alternate_production_id
+            await editor.commit()
+    finally:
+        allow_render_to_finish.set()
+    await worker
+
+    async with session_factory() as readback:
+        current = await readback.get(RenderJob, preview_id)
+        previous = await readback.get(RenderJob, previous_id)
+        prior_file = (await readback.execute(
+            select(StoredFile).where(StoredFile.source_record_id == previous_id)
+        )).scalar_one()
+        project = await readback.get(Project, project_id)
+        assert current.status == "failed"
+        assert current.output_s3_key is None
+        assert previous.status == "completed"
+        assert previous.output_s3_key == previous_key
+        assert prior_file.status == "available"
+        assert project.output_s3_key == "generations/previous/master.mp4"
+
+    async with session_factory() as cleanup:
+        await cleanup.execute(StoredFile.__table__.delete().where(StoredFile.project_id == project_id))
+        await cleanup.execute(RenderJob.__table__.delete().where(RenderJob.project_id == project_id))
+        await cleanup.execute(ProductionTask.__table__.delete().where(ProductionTask.project_id == project_id))
+        await cleanup.execute(Asset.__table__.delete().where(Asset.project_id == project_id))
+        await cleanup.execute(Shot.__table__.delete().where(Shot.project_id == project_id))
+        await cleanup.execute(ProductionPlanRecord.__table__.delete().where(ProductionPlanRecord.project_id == project_id))
+        await cleanup.execute(Production.__table__.delete().where(Production.project_id == project_id))
+        await cleanup.execute(Project.__table__.delete().where(Project.id == project_id))
+        await cleanup.execute(Generation.__table__.delete().where(Generation.user_id == USER_ID, Generation.id.like(f"gen%_{suffix}")))
+        await cleanup.commit()
 
 
 async def test_preview_retries_one_confirmed_storage_transport_failure(db_session, monkeypatch):

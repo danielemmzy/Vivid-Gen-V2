@@ -325,6 +325,29 @@ void test("serialization enforces the 500 KB server limit", () => {
   );
 });
 
+void test("saved timeline JSON keeps clip order and trim points", () => {
+  const document = timeline({
+    clips: [
+      clip({ id: "second", shotId: "shot_b", trimStart: 1, trimEnd: 0.5 }),
+      clip({ id: "first", shotId: "shot_a", trimStart: 0.25, trimEnd: 1 }),
+    ],
+  });
+
+  const restored = normalizeTimeline(JSON.parse(serializeTimeline(document)));
+  assert.deepEqual(
+    restored.clips.map(({ id, shotId, trimStart, trimEnd }) => ({
+      id,
+      shotId,
+      trimStart,
+      trimEnd,
+    })),
+    [
+      { id: "second", shotId: "shot_b", trimStart: 1, trimEnd: 0.5 },
+      { id: "first", shotId: "shot_a", trimStart: 0.25, trimEnd: 1 },
+    ],
+  );
+});
+
 
 void test("clip windows place fades on the output timeline", () => {
   const clips = [

@@ -33,6 +33,10 @@ import { TimelinePanel } from "./timeline-panel";
 import type { ClipTrimPatch } from "./timeline-panel";
 import { ProductionBudgetPanel } from "~/components/projects/production-budget-panel";
 import { ProductionDagPanel } from "~/components/projects/production-dag-panel";
+import {
+  getEditorKeyboardAction,
+  nextEditorPlayhead,
+} from "./keyboard-shortcuts";
 import type {
   EditorAssetLayerV2,
   EditorClipV2,
@@ -1057,6 +1061,47 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
     if (!playing && playhead >= duration - 0.01) setPlayhead(0);
     setPlaying((value) => !value);
   }
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const element = event.target instanceof Element ? event.target : null;
+      const action = getEditorKeyboardAction(
+        event.key,
+        element
+          ? {
+              tagName: element.tagName,
+              role: element.getAttribute("role"),
+              isContentEditable: (element as HTMLElement).isContentEditable,
+              isInsideInteractiveControl: Boolean(
+                element.closest(
+                  'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="slider"], [role="textbox"]',
+                ),
+              ),
+            }
+          : null,
+        event,
+      );
+      if (!action || (action === "toggle-play" && event.repeat)) return;
+
+      event.preventDefault();
+      if (action === "toggle-play") {
+        setPlaying((current) => {
+          if (!current && playheadRef.current >= duration - 0.01) {
+            setPlayhead(0);
+          }
+          return !current;
+        });
+      } else {
+        setPlaying(false);
+        setPlayhead((current) =>
+          nextEditorPlayhead(action, current, duration),
+        );
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [duration]);
 
   // --- render actions -----------------------------------------------------------
 

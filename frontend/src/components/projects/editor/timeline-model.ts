@@ -26,6 +26,9 @@ export const MAX_FADE_SECONDS = 0.5;
 export const DEFAULT_FADE_SECONDS = 0.3;
 export const MAX_FADE_NEIGHBOUR_RATIO = 0.45;
 export const MAX_TIMELINE_SECONDS = 3600;
+// Mirrors backend/app/core/config.py. The accepted preview response replaces
+// this fallback if the server is configured with a different cap.
+export const DEFAULT_PREVIEW_MAX_SECONDS = 30;
 export const MAX_CLIPS = 300;
 export const MAX_TEXT_LAYERS = 500;
 export const MAX_AUDIO_LAYERS = 100;
