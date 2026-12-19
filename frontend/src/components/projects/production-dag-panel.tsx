@@ -7,6 +7,7 @@ import type {
   ProductionTaskResult,
 } from "~/actions/productions";
 import { cn } from "~/lib/utils";
+import { getPollingDelay } from "~/lib/polling-control";
 
 const STATUS_CLASS: Record<string, string> = {
   blocked: "text-muted-foreground",
@@ -56,27 +57,42 @@ export function ProductionDagPanel({
   const [tasks, setTasks] = useState<ProductionTaskResult[]>([]);
   const [edges, setEdges] = useState<ProductionTaskEdge[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [visible, setVisible] = useState(
+    () => typeof document === "undefined" || !document.hidden,
+  );
+
+  useEffect(() => {
+    const onVisibilityChange = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let errorCount = 0;
+    let inFlight = false;
 
     async function poll() {
+      if (!visible || inFlight) return;
+      inFlight = true;
       try {
         const result = await getProductionDag(productionId);
+        errorCount = 0;
         if (!cancelled) {
           setTasks(result.tasks);
           setEdges(result.edges);
         }
       } catch {
-        // best-effort; try again next tick
+        errorCount += 1;
       } finally {
+        inFlight = false;
         if (!cancelled) setLoaded(true);
       }
       if (!cancelled && active) {
         timer = setTimeout(() => {
           void poll();
-        }, 4000);
+        }, getPollingDelay(errorCount));
       }
     }
     void poll();
@@ -85,7 +101,7 @@ export function ProductionDagPanel({
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [productionId, active]);
+  }, [productionId, active, visible]);
 
   if (!loaded || tasks.length === 0) return null;
 
