@@ -1,0 +1,12 @@
+# Terraform artifacts — never commit state, plans, or variable files.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+crash.log
+crash.*.log
+terraform.tfvars
+*.auto.tfvars
+!*.tfvars.example
+backend.hcl

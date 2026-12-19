@@ -36,3 +36,17 @@
 
 - Update `docs/PRODUCTION_ROADMAP.md` only when an item has implementation and verification evidence. Separate code presence, local verification, hosted-provider verification, and production readiness.
 - Report exact files/areas changed, commands and results, database target, remaining gates, and external inputs. Never label V2 production-ready while an applicable release gate is unverified.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `danielemmzy/Vivid-Gen-V2` are the source of ticket state; use `gh` for issue operations. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the repository's default five triage labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This is a single-context repository using root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
