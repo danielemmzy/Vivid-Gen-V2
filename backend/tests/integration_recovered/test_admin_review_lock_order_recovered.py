@@ -17,6 +17,7 @@ from app.core.security import InternalPrincipal
 from app.models.admin_review import AdminReviewCase
 from app.models.credit import CreditTransaction
 from app.models.generation import Generation
+from app.models.generation_attempt import GenerationAttempt
 from app.models.production import Production
 from app.models.production_budget import ProductionBudget, ProductionBudgetLedger
 from app.models.project import Project
@@ -39,6 +40,7 @@ async def _seed(engine, as_system, *, status="processing", reason="provider_subm
     generation_id = "gen_lockrace_" + uuid4().hex
     case_id = "review_lockrace_" + uuid4().hex
     request_id = "fal_lockrace_" + uuid4().hex
+    attempt_id = "attempt_lockrace_" + uuid4().hex
     evidence = {
         "provider_request_id": request_id,
         "verified_provider_observation": {
@@ -47,6 +49,8 @@ async def _seed(engine, as_system, *, status="processing", reason="provider_subm
             "provider_request_id": request_id,
             "model_id": "flux-2",
             "provider_model_id": "fal-ai/flux-2",
+            "attempt_id": attempt_id,
+            "attempt_number": 1,
             "outcome": "provider_terminal_failure",
         },
     }
@@ -90,6 +94,17 @@ async def _seed(engine, as_system, *, status="processing", reason="provider_subm
         ), {"gid": generation_id, "uid": user_id, "status": status, "rid": request_id,
             "meta": json.dumps(metadata), "created": datetime(1900, 1, 1, tzinfo=UTC),
             "pid": project_id, "prodid": production_id})
+        session.add(GenerationAttempt(
+            id=attempt_id,
+            generation_id=generation_id,
+            production_id=production_id,
+            user_id=user_id,
+            attempt_number=1,
+            provider="fal",
+            model_id="flux-2",
+            status="succeeded",
+            response_metadata={"provider_request_id": request_id},
+        ))
         session.add_all([
             CreditTransaction(
                 id="credit_lockrace_" + uuid4().hex,

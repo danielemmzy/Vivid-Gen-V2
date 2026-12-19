@@ -27,6 +27,7 @@ from app.models.admin_review import AdminReviewCase, AdminReviewEvent
 from app.models.ai_model import AIModel
 from app.models.credit_correction import CreditCorrectionCase, CreditCorrectionEvent
 from app.models.generation import Generation
+from app.models.generation_attempt import GenerationAttempt
 from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.models.user_entitlement import UserEntitlement
 from app.repository.generations import GenerationRepository
@@ -80,6 +81,41 @@ def _fal_status_observation(status, *, expected_request_id: str) -> tuple[str, s
             details={"code": "UNSUPPORTED_PROVIDER_STATUS"},
         ) from exc
     return observation.status, observation.outcome
+
+
+async def _current_provider_attempt(session: AsyncSession, generation_id: str):
+    return (
+        await session.execute(
+            select(GenerationAttempt)
+            .where(GenerationAttempt.generation_id == generation_id)
+            .order_by(GenerationAttempt.attempt_number.desc())
+            .limit(1)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
+def _attempt_matches_provider_request(
+    attempt: GenerationAttempt | None,
+    *,
+    model_id: str,
+    provider_request_id: str,
+) -> bool:
+    return bool(
+        attempt
+        and attempt.status == "succeeded"
+        and attempt.provider == "fal"
+        and attempt.model_id == model_id
+        and (attempt.response_metadata or {}).get("provider_request_id") == provider_request_id
+    )
+
+
+def _reviewable_provider_generation_state(generation: Generation | None) -> bool:
+    return bool(
+        generation
+        and generation.status
+        in {GenerationStatus.PROCESSING, GenerationStatus.CANCELLATION_REQUESTED}
+    )
 
 
 async def _lock_generation_then_review_case(
@@ -149,13 +185,14 @@ async def observe_review_case_provider_status(
     generation = (await session.execute(
         select(Generation).where(Generation.id == case.generation_id)
     )).scalar_one_or_none()
-    if not generation or GenerationStatus(generation.status).is_terminal:
+    if not _reviewable_provider_generation_state(generation):
         raise InvalidGenerationParamsError(
             "Generation is no longer awaiting outcome review"
         )
     model = await session.get(AIModel, generation.model_id)
     if not model or model.provider != "fal":
         raise InvalidGenerationParamsError("The generation is not linked to a Fal model")
+    attempt = await _current_provider_attempt(session, generation.id)
     provider_model_id = model.provider_model_id
     reconciliation = (generation.metadata_json or {}).get("reconciliation") or {}
     evidence_request_id = (
@@ -179,6 +216,17 @@ async def observe_review_case_provider_status(
             details={"code": "PROVIDER_REQUEST_IDENTITY_UNVERIFIED"},
         )
     provider_request_id = recorded_ids.pop()
+    if not _attempt_matches_provider_request(
+        attempt,
+        model_id=generation.model_id,
+        provider_request_id=provider_request_id,
+    ):
+        raise InvalidGenerationParamsError(
+            "The current Fal attempt is not verified for this generation",
+            details={"code": "CURRENT_PROVIDER_ATTEMPT_UNVERIFIED"},
+        )
+    attempt_id = attempt.id
+    attempt_number = attempt.attempt_number
     model_id = generation.model_id
 
     # End the read transaction before waiting on the provider. No database row
@@ -212,7 +260,7 @@ async def observe_review_case_provider_status(
         )).scalar_one_or_none()
     if (
         not case or case.status not in ("open", "in_review", "escalated")
-        or not generation or GenerationStatus(generation.status).is_terminal
+        or not _reviewable_provider_generation_state(generation)
         or not current_model or current_model.provider != "fal"
         or current_model.provider_model_id != provider_model_id
         or generation.model_id != model_id
@@ -227,6 +275,22 @@ async def observe_review_case_provider_status(
             details={"code": "REVIEW_CASE_CHANGED"},
         )
 
+    current_attempt = await _current_provider_attempt(session, generation.id)
+    if (
+        not current_attempt
+        or current_attempt.id != attempt_id
+        or current_attempt.attempt_number != attempt_number
+        or not _attempt_matches_provider_request(
+            current_attempt,
+            model_id=generation.model_id,
+            provider_request_id=provider_request_id,
+        )
+    ):
+        raise InvalidGenerationParamsError(
+            "The provider attempt changed during reconciliation; no evidence was recorded",
+            details={"code": "PROVIDER_ATTEMPT_CHANGED"},
+        )
+
     observed_at = datetime.now(UTC)
     observation = {
         "verification": "provider_adapter_authenticated",
@@ -234,6 +298,8 @@ async def observe_review_case_provider_status(
         "provider_request_id": provider_request_id,
         "model_id": model_id,
         "provider_model_id": provider_model_id,
+        "attempt_id": attempt_id,
+        "attempt_number": attempt_number,
         "outcome": outcome,
         "source": "fal_client.status",
     }
@@ -406,7 +472,7 @@ async def resolve_review_case(
         raise InvalidGenerationParamsError("Review case not found", details={"case_id": case_id})
     if case.status not in ("open", "in_review", "escalated"):
         raise InvalidGenerationParamsError("Review case is already resolved")
-    if not generation or GenerationStatus(generation.status).is_terminal:
+    if not _reviewable_provider_generation_state(generation):
         raise InvalidGenerationParamsError("Generation is no longer awaiting outcome review")
     model = await session.get(AIModel, generation.model_id)
     if not model or model.provider != "fal":
@@ -415,12 +481,25 @@ async def resolve_review_case(
     if reconciliation.get("status") != "required":
         raise InvalidGenerationParamsError("Generation is not marked as requiring outcome reconciliation")
 
+    current_attempt = await _current_provider_attempt(session, generation.id)
+    if not _attempt_matches_provider_request(
+        current_attempt,
+        model_id=generation.model_id,
+        provider_request_id=body.provider_request_id or "",
+    ):
+        raise InvalidGenerationParamsError(
+            "The recorded observation is not bound to the current provider attempt",
+            details={"code": "CURRENT_PROVIDER_ATTEMPT_UNVERIFIED"},
+        )
+
     if not has_verified_provider_outcome(
         case.evidence_json,
         decision=body.decision,
         provider_request_id=body.provider_request_id,
         model_id=generation.model_id,
         provider_model_id=model.provider_model_id,
+        current_attempt_id=current_attempt.id,
+        current_attempt_number=current_attempt.attempt_number,
     ):
         raise InvalidGenerationParamsError(
             "A verified provider observation bound to this request and model is required",
@@ -428,6 +507,7 @@ async def resolve_review_case(
         )
 
     refund_amount = 0
+    cancellation_dispatch_required = False
     if body.decision == "provider_not_accepted":
         dispatch_intent = (generation.metadata_json or {}).get("dispatch_intent") or {}
         if body.provider_request_id or generation.provider_request_id or dispatch_intent.get("provider_request_id"):
@@ -465,7 +545,23 @@ async def resolve_review_case(
         if generation.provider_request_id and generation.provider_request_id != body.provider_request_id:
             raise InvalidGenerationParamsError("Provider request ID does not match the generation")
         generation.provider_request_id = body.provider_request_id
-        generation.status = GenerationStatus.PROCESSING
+        if generation.status == GenerationStatus.CANCELLATION_REQUESTED:
+            cancellation = dict((generation.metadata_json or {}).get("cancellation") or {})
+            cancellation.update(
+                {
+                    "status": cancellation.get("status") or "requested",
+                    "provider_contacted": True,
+                    "provider_request_id": body.provider_request_id,
+                    "accepted_after_cancellation_request": True,
+                }
+            )
+            generation.metadata_json = {
+                **(generation.metadata_json or {}),
+                "cancellation": cancellation,
+            }
+            cancellation_dispatch_required = True
+        else:
+            generation.status = GenerationStatus.PROCESSING
         generation.error_code = None
         generation.error_message = None
 
@@ -494,7 +590,12 @@ async def resolve_review_case(
     session.add(AdminReviewEvent(
         id="revent_" + uuid4().hex, case_id=case.id,
         actor_id=principal.user_id, actor_role=principal.role, action="case_resolved",
-        details_json={"decision": body.decision, "reason": body.reason, "provider_request_id": body.provider_request_id},
+        details_json={
+            "decision": body.decision,
+            "reason": body.reason,
+            "provider_request_id": body.provider_request_id,
+            "cancellation_preserved": cancellation_dispatch_required,
+        },
     ))
     if body.decision in {"provider_not_accepted", "provider_failed"} and generation.production_id and refund_amount > 0:
         from app.services.production.budget_service import ProductionBudgetService
@@ -502,6 +603,23 @@ async def resolve_review_case(
             generation.production_id, generation_id=generation.id, amount=refund_amount,
         )
     await session.commit()
+    if cancellation_dispatch_required:
+        from app.jobs.queue import enqueue_provider_cancellation
+
+        try:
+            await enqueue_provider_cancellation(generation.id)
+        except Exception as exc:  # noqa: BLE001 - persisted cancellation remains retryable
+            logger.warning(
+                "admin_recovered_cancellation_enqueue_failed",
+                extra={"generation_id": generation.id, "error_type": type(exc).__name__},
+            )
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The cancellation remains active, but its provider request could not be "
+                    "queued. Retry cancellation from the generation."
+                ),
+            ) from exc
     return {"case_id": case.id, "generation_id": generation.id, "status": case.status, "decision": case.decision}
 
 

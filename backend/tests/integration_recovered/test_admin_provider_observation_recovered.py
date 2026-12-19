@@ -35,6 +35,7 @@ async def _seed_uncertain_case(engine, as_system, *, provider="fal", request_id=
     user_id = new_id("user")
     generation_id = new_id("gen")
     case_id = new_id("review")
+    attempt_id = new_id("attempt")
     request_id = f"{request_id}_{generation_id}"
     async with _factory(engine)() as session:
         await as_system(session)
@@ -68,6 +69,19 @@ async def _seed_uncertain_case(engine, as_system, *, provider="fal", request_id=
                 "uid": user_id,
                 "request_id": request_id,
                 "metadata": json.dumps(metadata),
+            },
+        )
+        await session.execute(
+            text(
+                "INSERT INTO core.generation_attempt "
+                "(id, generation_id, user_id, attempt_number, provider, model_id, status, response_metadata) "
+                "VALUES (:aid, :gid, :uid, 1, 'fal', 'flux-2', 'succeeded', CAST(:response AS json))"
+            ),
+            {
+                "aid": attempt_id,
+                "gid": generation_id,
+                "uid": user_id,
+                "response": json.dumps({"provider_request_id": request_id}),
             },
         )
         await session.execute(
@@ -126,7 +140,13 @@ async def test_admin_observation_persists_verified_fal_status_without_settling(
     assert result["resolution_eligible"] is True
     assert case.status == "open"
     assert generation.status == "processing"
-    assert case.evidence_json["verified_provider_observation"] == {
+    observation = case.evidence_json["verified_provider_observation"]
+    observation_without_attempt_identity = {
+        key: value
+        for key, value in observation.items()
+        if key not in {"attempt_id", "attempt_number"}
+    }
+    assert observation_without_attempt_identity == {
         "verification": "provider_adapter_authenticated",
         "provider": "fal",
         "provider_request_id": request_id,
@@ -135,7 +155,72 @@ async def test_admin_observation_persists_verified_fal_status_without_settling(
         "outcome": "processing",
         "source": "fal_client.status",
     }
+    assert observation["attempt_id"]
+    assert observation["attempt_number"] == 1
     assert len(events) == 1 and events[0][0] == "provider_status_observed"
+
+
+@pytest.mark.asyncio
+async def test_admin_acceptance_preserves_committed_cancellation_and_dispatches_cancel(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        generation = await session.get(Generation, generation_id)
+        generation.status = "cancellation_requested"
+        generation.metadata_json = {
+            **generation.metadata_json,
+            "cancellation": {
+                "status": "requested",
+                "source": "user",
+                "requested_at": "2026-12-18T10:00:00+00:00",
+                "provider_contacted": False,
+                "provider_request_id": None,
+            },
+        }
+        await session.commit()
+
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status",
+        lambda *_args, **_kwargs: SimpleNamespace(status="IN_PROGRESS"),
+        raising=False,
+    )
+    queued_cancellations = []
+
+    async def queue_cancel(target_generation_id):
+        queued_cancellations.append(target_generation_id)
+
+    monkeypatch.setattr(
+        "app.jobs.queue.enqueue_provider_cancellation", queue_cancel, raising=False
+    )
+    principal = InternalPrincipal(user_id="admin_test", role="admin")
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await observe_review_case_provider_status(case_id, principal, session)
+        await resolve_review_case(
+            case_id,
+            ResolveReviewRequest(
+                decision="provider_accepted",
+                reason="Provider accepted the request after the user asked to cancel",
+                provider_request_id=request_id,
+            ),
+            principal,
+            session,
+        )
+        generation = await session.get(Generation, generation_id)
+        case = await session.get(AdminReviewCase, case_id)
+
+    cancellation = generation.metadata_json["cancellation"]
+    assert case.status == "resolved"
+    assert generation.status == "cancellation_requested"
+    assert cancellation["status"] == "requested"
+    assert cancellation["provider_request_id"] == request_id
+    assert cancellation["provider_contacted"] is True
+    assert queued_cancellations == [generation_id]
 
 
 @pytest.mark.asyncio
@@ -458,6 +543,177 @@ async def test_case_changed_during_fal_lookup_is_refreshed_before_recording(
         await as_system(session)
         case = await session.get(AdminReviewCase, case_id)
     assert case.status == "resolved"
+    assert "verified_provider_observation" not in case.evidence_json
+
+
+@pytest.mark.asyncio
+async def test_newer_attempt_invalidates_status_observed_for_previous_attempt(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+
+    async def insert_newer_attempt():
+        async with _factory(db_engine)() as concurrent_session:
+            await as_system(concurrent_session)
+            user_id = (
+                await concurrent_session.execute(
+                    text("SELECT user_id FROM core.generation WHERE id = :gid"),
+                    {"gid": generation_id},
+                )
+            ).scalar_one()
+            await concurrent_session.execute(
+                text(
+                    "INSERT INTO core.generation_attempt "
+                    "(id, generation_id, user_id, attempt_number, provider, model_id, status, response_metadata) "
+                    "VALUES (:aid, :gid, :uid, "
+                    "2, 'fal', 'flux-2', 'succeeded', CAST(:response AS json))"
+                ),
+                {
+                    "aid": new_id("attempt"),
+                    "gid": generation_id,
+                    "uid": user_id,
+                    "response": json.dumps({"provider_request_id": request_id}),
+                },
+            )
+            await concurrent_session.commit()
+
+    def fake_status(*_args, **_kwargs):
+        asyncio.run(insert_newer_attempt())
+        return SimpleNamespace(status="IN_PROGRESS")
+
+    monkeypatch.setattr("app.routers.admin.fal_client.status", fake_status, raising=False)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError) as error:
+            await observe_review_case_provider_status(
+                case_id,
+                InternalPrincipal(user_id="admin_test", role="admin"),
+                session,
+            )
+        assert error.value.details["code"] == "PROVIDER_ATTEMPT_CHANGED"
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await session.get(AdminReviewCase, case_id)
+    assert "verified_provider_observation" not in case.evidence_json
+
+
+@pytest.mark.asyncio
+async def test_resolution_rejects_observation_after_a_new_attempt_is_recorded(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+    monkeypatch.setattr(
+        "app.routers.admin.fal_client.status",
+        lambda *_args, **_kwargs: SimpleNamespace(status="IN_PROGRESS"),
+        raising=False,
+    )
+    principal = InternalPrincipal(user_id="admin_test", role="admin")
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        await observe_review_case_provider_status(case_id, principal, session)
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        user_id = (
+            await session.execute(
+                text("SELECT user_id FROM core.generation WHERE id = :gid"),
+                {"gid": generation_id},
+            )
+        ).scalar_one()
+        await session.execute(
+            text(
+                "INSERT INTO core.generation_attempt "
+                "(id, generation_id, user_id, attempt_number, provider, model_id, status, response_metadata) "
+                "VALUES (:aid, :gid, :uid, 2, 'fal', 'flux-2', 'succeeded', CAST(:response AS json))"
+            ),
+            {
+                "aid": new_id("attempt"),
+                "gid": generation_id,
+                "uid": user_id,
+                "response": json.dumps({"provider_request_id": request_id}),
+            },
+        )
+        await session.commit()
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError) as error:
+            await resolve_review_case(
+                case_id,
+                ResolveReviewRequest(
+                    decision="provider_accepted",
+                    reason="This older provider observation must not authorize the newer attempt",
+                    provider_request_id=request_id,
+                ),
+                principal,
+                session,
+            )
+        assert error.value.details["code"] == "VERIFIED_PROVIDER_EVIDENCE_REQUIRED"
+        case = await session.get(AdminReviewCase, case_id)
+        generation = await session.get(Generation, generation_id)
+        balance = (
+            await session.execute(
+                text('SELECT credits FROM auth."user" WHERE id = :uid'),
+                {"uid": generation.user_id},
+            )
+        ).scalar_one()
+
+    assert case.status == "open"
+    assert generation.status == "processing"
+    assert generation.metadata_json["reconciliation"]["status"] == "required"
+    assert balance == 90
+
+
+@pytest.mark.asyncio
+async def test_provider_observation_cannot_replace_adopted_result_state(
+    db_engine, as_system, monkeypatch,
+):
+    case_id, generation_id, _request_id = await _seed_uncertain_case(db_engine, as_system)
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(settings, "fal_key", "isolated-test-key")
+
+    async def adopt_output_while_status_is_queried():
+        async with _factory(db_engine)() as concurrent_session:
+            await as_system(concurrent_session)
+            generation = await concurrent_session.get(Generation, generation_id)
+            generation.status = "postprocessing"
+            generation.metadata_json = {
+                **generation.metadata_json,
+                "provider_output_url": "https://provider.test/output.mp4",
+                "reconciliation": {
+                    **generation.metadata_json["reconciliation"],
+                    "status": "required",
+                    "reason": "provider_result_unavailable",
+                },
+            }
+            await concurrent_session.commit()
+
+    def fake_status(*_args, **_kwargs):
+        asyncio.run(adopt_output_while_status_is_queried())
+        return SimpleNamespace(status="IN_PROGRESS")
+
+    monkeypatch.setattr("app.routers.admin.fal_client.status", fake_status, raising=False)
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        with pytest.raises(InvalidGenerationParamsError) as error:
+            await observe_review_case_provider_status(
+                case_id,
+                InternalPrincipal(user_id="admin_test", role="admin"),
+                session,
+            )
+        assert error.value.details["code"] == "REVIEW_CASE_CHANGED"
+
+    async with _factory(db_engine)() as session:
+        await as_system(session)
+        case = await session.get(AdminReviewCase, case_id)
+        generation = await session.get(Generation, generation_id)
+    assert generation.status == "postprocessing"
+    assert generation.metadata_json["provider_output_url"] == "https://provider.test/output.mp4"
     assert "verified_provider_observation" not in case.evidence_json
 
 

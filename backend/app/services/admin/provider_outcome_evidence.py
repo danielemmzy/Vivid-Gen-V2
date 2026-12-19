@@ -8,6 +8,8 @@ def has_verified_provider_outcome(
     provider_request_id: str | None,
     model_id: str,
     provider_model_id: str | None = None,
+    current_attempt_id: str,
+    current_attempt_number: int,
 ) -> bool:
     """Accept only a server-recorded provider observation bound to this call.
 
@@ -26,6 +28,10 @@ def has_verified_provider_outcome(
     if provider_model_id is not None and observation.get("provider_model_id") != provider_model_id:
         return False
     if observation.get("provider_request_id") != provider_request_id:
+        return False
+    if observation.get("attempt_id") != current_attempt_id:
+        return False
+    if observation.get("attempt_number") != current_attempt_number:
         return False
     outcome = observation.get("outcome")
     if decision == "provider_accepted":
