@@ -2,9 +2,11 @@
 
 **Purpose:** transfer the current engineering state to the Linux VPS successor. This is not a release approval, deployment instruction, or claim of product completion.
 
-**Repository:** `https://github.com/danielemmzy/Vivid-Gen-V2`  
-**Integration branch:** `codex/performance-integration-clean`  
-**Integration source snapshot before this handover record:** `dc6c3d7474f01ea8bd65dc4fb7e6caa92629f0d6`  
+**Repository:** `https://github.com/danielemmzy/Vivid-Gen-V2`
+
+**Integration branch:** `codex/performance-integration-clean`
+
+**Integration source snapshot before this handover record:** `dc6c3d7474f01ea8bd65dc4fb7e6caa92629f0d6`
 **Candidate change:** no deployment, merge to `main`, production migration, live payment, provider call, S3 mutation, or infrastructure change was performed for this handover.
 
 ## Synchronization result
