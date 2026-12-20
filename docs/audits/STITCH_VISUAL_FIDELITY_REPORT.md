@@ -215,3 +215,88 @@ Measured mean channel delta, same fixtures and viewports before → after:
 Deliberate non-reproduction (recorded, not hidden): status-tab counts (no
 account-wide aggregate contract), ⌘K removed in favour of a real shortcut only,
 card thumbnails (no media in fixtures), sample balances/prices/telemetry.
+
+---
+
+## Appendix — Batches B–H (frame grammar), candidate `4e56a22`
+
+Producer implementation checkpoint by FreePi. **No visual measurement was
+executed for this batch on the shared VPS**: `next dev` capture needs the
+isolated PostgreSQL + FastAPI + browser runtime that this host cannot provide
+(`HERMES_CONTINUATION.md`, infrastructure boundary). What is verified here is
+`tsc --noEmit` (exit 0), changed-file ESLint (0 errors; one inherited
+`exhaustive-deps` warning) and `npm run test:unit` (108 passed). The measurements
+in §3 and the Batch A appendix remain the last measured evidence; they were not
+re-run and are not restated as if they had been.
+
+### What was implemented (frame-derived, no invented layouts)
+
+| Batch | Frames | Implementation |
+| --- | --- | --- |
+| B | `create_studio`, `text_to_video_studio_create_text_to_video`, `mobile_ingest_upload_transfer_progress` | `/create` is now the approved workbench: mode tab rail, cinematic viewport with overlay pills and telemetry footer, prompt panel with mono parameter groups, cost readout and generate action, 320 px rail of real in-flight jobs / recent renders / guided workflows. `/create/text-to-video` and `/create/image-to-video` use the approved 12-column studio page (script + presets + storyboard / planner + output). The ingest frame is implemented from real upload bytes and stage (`components/create/upload-transfer-progress.tsx`). |
+| C | `project_storyboard_ai_director`, `project_storyboard_empty_ai_director_brief_state` | Project workspace: production header bar, view tab row with real scene search, 8-column grouped scene-card grid (16:9 media, status badges, duration) and 4-column rail (master output, bound budget, characters, exports). The empty state is the approved Director brief form driving the existing planning job. Plan review adopts the same header. |
+| D | — (no approved launch frame) | No artifact was invented for article/Dubbing. VG-UI-007 source identity and VG-FIN-007 immutable Dubbing intent are untouched. |
+| E | `generations_library`, `generation_detail_view_*` | Gallery grammar (mono status filter tabs, gallery search/sort, 16:10 media cards, chips, hover play) and detail frame (workspace header, 8-column media card, 4-column details rail). |
+| F | `multi_track_video_timeline_*` | Editor becomes asset browser │ preview canvas │ inspector with the timeline under the canvas and an editor top bar carrying the real save state. Timeline model, revisioned save, preview/render authority unchanged. |
+| G | `credits_billing_minimalist`, `studio_settings_*` | 3-up metric cards driven by real balance/usage/entitlement, ledger below, settings section row on storage and brand kits. |
+| H | mobile frames | Mobile variants follow from the responsive rules of the same components (56 px header retained); no desktop layout was shrunk and no generic mobile layout substituted. |
+
+### Frame elements deliberately not fabricated
+
+Sample balances, credit prices, engine/latency/GPU telemetry, per-item costs,
+"Pro tier" labels and transfer-rate/ETA readouts have no V2 contract. They are
+not rendered; the equivalent slot shows the real model, duration, resolution,
+status, byte counts or stage.
+
+### 35-artifact disposition (exactly one primary disposition each)
+
+| # | Artifact | Disposition |
+| --- | --- | --- |
+| 1 | `studio_dashboard` | Shared corpus converged (measured §3) |
+| 2 | `studio_dashboard_empty_state` | Shared corpus converged (measured §3) |
+| 3 | `studio_dashboard_generating_state` | Shared corpus converged (measured §3) |
+| 4 | `projects_library_1` | Shared corpus converged + Batch A cards (measured) |
+| 5 | `projects_library_2` | Shared corpus converged (measured) |
+| 6 | `projects_library_no_search_results_state` | Shared corpus converged (measured) |
+| 7 | `mobile_projects_library` | Shared corpus converged; mobile layout from component rules — unmeasured |
+| 8 | `mobile_projects_vault_empty_states` | Shared corpus converged — unmeasured |
+| 9 | `create_studio` | **Frame grammar implemented this batch** — unmeasured |
+| 10 | `mobile_studio_quick_create` | Shared corpus converged; workbench stacks below `xl` — unmeasured |
+| 11 | `text_to_video_studio_create_text_to_video` | **Frame grammar implemented this batch** — unmeasured |
+| 12 | `mobile_ingest_upload_transfer_progress` | **Frame grammar implemented this batch** — unmeasured |
+| 13 | `generations_library` | **Frame grammar implemented this batch** — unmeasured |
+| 14 | `generation_detail_view_generations_id` | **Frame grammar implemented this batch** — unmeasured |
+| 15 | `generation_detail_view_in_flight_processing_state` | Same view, processing branch — unmeasured |
+| 16 | `generation_detail_view_failed_recovery_state` | Same view, failed branch — unmeasured |
+| 17 | `project_storyboard_ai_director` | **Frame grammar implemented this batch** — unmeasured |
+| 18 | `project_storyboard_empty_ai_director_brief_state` | **Frame grammar implemented this batch** — unmeasured |
+| 19 | `multi_track_video_timeline_empty_assembly_state` | Same editor layout, empty timeline — unmeasured |
+| 20 | `multi_track_video_timeline_sequence_editor` | **Frame grammar implemented this batch** — unmeasured |
+| 21 | `multi_track_video_timeline_master_render_processing_state` | Same editor layout, render panel state — unmeasured |
+| 22 | `project_storyboard_master_cut_export_modal_state` | Partially converged — export quote/approval contract still gated |
+| 23 | `mobile_shot_detail_version_picker` | Partially converged — sheet not rebuilt to the frame |
+| 24 | `render_monitoring_mobile` | Partially converged — inherits workspace grammar only |
+| 25 | `render_monitoring_minimal_mobile` | Partially converged — inherits workspace grammar only |
+| 26 | `credits_billing_minimalist` | **Frame grammar implemented this batch** — unmeasured |
+| 27 | `credit_packs_invoicing` | Partially converged — pack prices/currency/Polar ids unresolved |
+| 28 | `mobile_account_credits_top_up` | Same page, mobile branch — unmeasured |
+| 29 | `credits_ledger_settlement` | Partially converged — admin settlement table not restyled |
+| 30 | `brand_kit_editor_modal` | Partially converged — modal internals unchanged |
+| 31 | `studio_settings_brand_kits` | **Settings section row implemented this batch** — unmeasured |
+| 32 | `studio_settings_brand_kits_empty_state` | Same list, empty branch — unmeasured |
+| 33 | `mobile_asset_vault` | Shared corpus converged; storage panels unchanged — unmeasured |
+| 34 | `studio_settings_workspace_defaults` | **Settings section row implemented this batch** — unmeasured |
+| 35 | `studio_settings_transfer_ownership_archive_modal` | Partially converged — archive/ownership contract absent |
+
+**Counts:** 13 frame-grammar implementations (unmeasured), 10 shared-corpus
+entries (7 measured previously, 3 unmeasured mobile variants), 12 partially
+converged, 0 missing references. All 23 exclusions remain excluded. No artifact
+is claimed visually accepted.
+
+### Pending visual execution
+
+Recapture/measure every artifact on the PC lane with
+`capture.mjs` → `compare.mjs` → `geometry.mjs` → `audit-overflow.mjs`. The two
+Batch A recapture items (`studio_settings_brand_kits_empty_state` and
+`mobile_account_credits_top_up`) are included in that run; their screens were
+changed again in this batch, so recapture is required rather than cosmetic.
