@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { ImageIcon, Wand2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { startPlanJob } from "~/actions/director";
 import { createCharacter, createProject } from "~/actions/projects";
 import { FileDropInput } from "~/components/file-drop-input";
-import { Button } from "~/components/ui/button";
-import { Textarea } from "~/components/ui/textarea";
+import { UploadTransferProgress } from "~/components/create/upload-transfer-progress";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
 import {
   beginIdempotentAction,
@@ -98,160 +98,172 @@ export function ImageToVideoForm() {
 
   const busy = submitting || uploading;
   return (
-    <div className="space-y-5">
-      <section className="border-border/80 bg-card rounded-2xl border p-4 shadow-sm sm:p-6">
-        <div className="mb-4 flex items-start gap-3">
-          <span className="bg-primary/10 text-primary flex size-10 shrink-0 items-center justify-center rounded-xl">
-            ✦
-          </span>
-          <div>
-            <h2 className="font-display text-lg font-semibold">
-              Start with a visual reference
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm leading-relaxed">
-              Your image becomes a saved reference for the storyboard. You can
-              edit scenes, narration, captions, sound and branding before you
-              approve production.
-            </p>
-          </div>
-        </div>
-        <FileDropInput
-          accept="image/png,image/jpeg,image/webp"
-          label="Drop a JPG, PNG or WebP image, or click to browse"
-          preview="image"
-          onFile={setFile}
-          disabled={busy}
-        />
-        {uploading && progress && (
-          <div className="mt-3 space-y-1.5" role="status" aria-live="polite">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span>
-                {stage === "validating"
-                  ? "Checking uploaded file…"
-                  : "Uploading source image…"}
-              </span>
-              <span className="text-muted-foreground tabular-nums">
-                {stage === "validating" ? "Checking" : `${progress.percent}%`}
-              </span>
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void onSubmit();
+      }}
+    >
+      <div className="studio-studio-grid">
+        <div className="studio-studio-main">
+          <section className="studio-card">
+            <div className="studio-card-head">
+              <h2 className="studio-card-title">
+                <ImageIcon aria-hidden="true" className="size-[18px]" />
+                Source image
+                <span className="studio-card-badge">reference</span>
+              </h2>
             </div>
-            <div
-              className="bg-muted h-1.5 overflow-hidden rounded-full"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progress.percent}
-              aria-label={
-                stage === "validating"
-                  ? "Validating uploaded image"
-                  : "Uploading image"
-              }
-            >
-              <div
-                className="bg-primary h-full rounded-full transition-[width]"
-                style={{ width: `${progress.percent}%` }}
+            <FileDropInput
+              accept="image/png,image/jpeg,image/webp"
+              label="Drop a JPG, PNG or WebP image, or click to browse"
+              preview="image"
+              onFile={setFile}
+              disabled={busy}
+            />
+            {uploading && progress ? (
+              <UploadTransferProgress
+                fileName={file?.name ?? "reference image"}
+                fileKind="image"
+                progress={progress}
+                stage={stage}
               />
+            ) : null}
+            <p className="studio-card-sub">
+              Your image becomes a saved reference for the storyboard. You can edit
+              scenes, narration, captions, sound and branding before you approve
+              production.
+            </p>
+          </section>
+
+          <section className="studio-card">
+            <div className="studio-card-head">
+              <h2 className="studio-card-title">
+                <Wand2 aria-hidden="true" className="size-[18px]" />
+                Motion brief
+                <span className="studio-card-badge">director</span>
+              </h2>
+              <div className="studio-inline-actions">
+                <button
+                  type="button"
+                  onClick={() => setPrompt("")}
+                  className="studio-inline-btn is-danger"
+                  disabled={!prompt || busy}
+                >
+                  Clear
+                </button>
+              </div>
             </div>
+            <div className="studio-field">
+              <label htmlFor="i2v-prompt" className="sr-only">
+                Motion brief
+              </label>
+              <textarea
+                id="i2v-prompt"
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                placeholder="Describe the story and movement: a slow cinematic push-in, then reveal the city skyline as the character turns toward the sunrise…"
+                rows={6}
+                maxLength={5000}
+                disabled={busy}
+              />
+              <div className="studio-field-meta">
+                <span>Include subject, motion, setting, tone and ending</span>
+                <span>{prompt.length.toLocaleString()} / 5,000</span>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <aside className="studio-studio-aside">
+          <section className="studio-card is-tight">
+            <div className="studio-card-head">
+              <h2 className="studio-card-title">Output</h2>
+              <span className="studio-card-badge">{resolution}</span>
+            </div>
+            <div className="studio-field">
+              <label htmlFor="i2v-duration" className="studio-param-label">
+                Finished movie
+              </label>
+              <select
+                id="i2v-duration"
+                value={duration}
+                disabled={busy}
+                onChange={(event) => setDuration(Number(event.target.value))}
+              >
+                {DURATIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value} seconds
+                  </option>
+                ))}
+              </select>
+              <span className="studio-field-note">
+                The planner creates multiple editable scenes to reach the target
+                timeline.
+              </span>
+            </div>
+            <div>
+              <span className="studio-param-label">Aspect ratio</span>
+              <div className="studio-option-grid">
+                {ASPECTS.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={aspectRatio === value}
+                    disabled={busy}
+                    onClick={() => setAspectRatio(value)}
+                    className={`studio-option${aspectRatio === value ? " is-active" : ""}`}
+                  >
+                    <span className="studio-option-label">{value}</span>
+                    <span className="studio-option-note">
+                      {value === "9:16"
+                        ? "vertical"
+                        : value === "1:1"
+                          ? "square"
+                          : value === "4:5"
+                            ? "portrait"
+                            : "landscape"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <span className="studio-param-label">Resolution</span>
+              <div className="studio-option-grid">
+                {["420p", "720p"].map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={resolution === value}
+                    disabled={busy}
+                    onClick={() => setResolution(value)}
+                    className={`studio-option${resolution === value ? " is-active" : ""}`}
+                  >
+                    <span className="studio-option-label">{value}</span>
+                    <span className="studio-option-note">
+                      {value === "420p" ? "economy" : "hd"}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          <div className="studio-submit-row">
+            <p className="studio-submit-note">
+              No video generation starts here. Review the shared storyboard and
+              estimate, then approve shots and start production from the project
+              workspace.
+            </p>
+            <button type="submit" disabled={busy} className="studio-generate-btn">
+              <Wand2 aria-hidden="true" className="size-[18px]" />
+              {uploading ? "Uploading…" : submitting ? "Starting…" : "Create storyboard"}
+            </button>
           </div>
-        )}
-        <Textarea
-          value={prompt}
-          onChange={(event) => setPrompt(event.target.value)}
-          placeholder="Describe the story and movement: a slow cinematic push-in, then reveal the city skyline as the character turns toward the sunrise…"
-          rows={4}
-          maxLength={5000}
-          disabled={busy}
-          className="bg-background mt-4 rounded-xl text-sm leading-relaxed"
-        />
-        <p className="text-muted-foreground mt-2 text-right text-[11px]">
-          {prompt.length.toLocaleString()} / 5,000
-        </p>
-      </section>
-
-      <section className="border-border/80 bg-card grid gap-4 rounded-2xl border p-4 sm:grid-cols-3 sm:p-5">
-        <label className="space-y-2 text-xs font-semibold">
-          <span className="text-muted-foreground tracking-[0.12em] uppercase">
-            Finished movie
-          </span>
-          <select
-            value={duration}
-            disabled={busy}
-            onChange={(event) => setDuration(Number(event.target.value))}
-            className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
-          >
-            {DURATIONS.map((value) => (
-              <option key={value} value={value}>
-                {value} seconds
-              </option>
-            ))}
-          </select>
-          <span className="text-muted-foreground block leading-relaxed font-normal">
-            The planner creates multiple editable scenes to reach the target
-            timeline.
-          </span>
-        </label>
-        <label className="space-y-2 text-xs font-semibold">
-          <span className="text-muted-foreground tracking-[0.12em] uppercase">
-            Aspect ratio
-          </span>
-          <select
-            value={aspectRatio}
-            disabled={busy}
-            onChange={(event) => setAspectRatio(event.target.value)}
-            className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
-          >
-            {ASPECTS.map((value) => (
-              <option key={value} value={value}>
-                {value}
-                {value === "9:16"
-                  ? " · vertical"
-                  : value === "16:9"
-                    ? " · landscape"
-                    : ""}
-              </option>
-            ))}
-          </select>
-          <span className="text-muted-foreground block leading-relaxed font-normal">
-            Choose framing for the intended destination.
-          </span>
-        </label>
-        <label className="space-y-2 text-xs font-semibold">
-          <span className="text-muted-foreground tracking-[0.12em] uppercase">
-            Output resolution
-          </span>
-          <select
-            value={resolution}
-            disabled={busy}
-            onChange={(event) => setResolution(event.target.value)}
-            className="border-border bg-background h-11 w-full rounded-xl border px-3 text-sm font-medium"
-          >
-            <option value="420p">420p · Economy output</option>
-            <option value="720p">720p · HD</option>
-          </select>
-          <span className="text-muted-foreground block leading-relaxed font-normal">
-            Final availability depends on the selected provider and render
-            configuration.
-          </span>
-        </label>
-      </section>
-
-      <div className="border-border flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-muted-foreground max-w-lg text-xs leading-relaxed">
-          No video generation starts here. First you review the shared
-          storyboard and estimate, then approve shots and start production from
-          the project workspace.
-        </p>
-        <Button
-          onClick={() => void onSubmit()}
-          disabled={busy}
-          className="bg-primary text-primary-foreground hover:bg-primary/90 h-11 rounded-xl px-5 font-semibold shadow-[0_8px_20px_-12px_rgba(215,46,60,0.8)]"
-        >
-          {uploading
-            ? "Uploading reference…"
-            : submitting
-              ? "Starting."
-              : "Create editable storyboard"}
-        </Button>
+        </aside>
       </div>
-    </div>
+    </form>
   );
 }
