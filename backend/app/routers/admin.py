@@ -617,7 +617,7 @@ async def resolve_review_case(
                 status_code=503,
                 detail=(
                     "The cancellation remains active, but its provider request could not be "
-                    "queued. Retry cancellation from the generation."
+                    "queued. Automatic recovery will retry; you can also retry cancellation from the generation."
                 ),
             ) from exc
     return {"case_id": case.id, "generation_id": generation.id, "status": case.status, "decision": case.decision}

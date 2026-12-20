@@ -147,7 +147,7 @@ async def enqueue_task(session: AsyncSession, task: ProductionTask) -> bool:
 
 
 async def recover_pending_production_task_dispatches(*, batch_size: int = 100) -> int:
-    """Replay durable ready/admission intents through the existing ARQ queue.
+    """Replay terminal handoffs and durable admission intents.
 
     The five-minute quiet period avoids repeatedly probing a healthy queue.
     Replays keep the original task job ID, so an already admitted or executing
@@ -172,6 +172,17 @@ async def recover_pending_production_task_dispatches(*, batch_size: int = 100) -
                         )),
                         ProductionTask.updated_at <= stale_before,
                     ),
+                    and_(
+                        ProductionTask.status.in_((
+                            ProductionTaskStatus.COMPLETED,
+                            ProductionTaskStatus.SKIPPED,
+                            ProductionTaskStatus.FAILED,
+                        )),
+                        or_(
+                            ProductionTask.output_json["_task_progression"].as_string().is_(None),
+                            ProductionTask.output_json["_task_progression"].as_string() != "complete",
+                        ),
+                    ),
                 ),
             )
             .order_by(ProductionTask.updated_at.asc(), ProductionTask.id.asc())
@@ -185,12 +196,21 @@ async def recover_pending_production_task_dispatches(*, batch_size: int = 100) -
             if task is None:
                 continue
             try:
-                recovered += int(await enqueue_task(session, task))
+                if ProductionTaskStatus(task.status).is_terminal:
+                    # The committed outcome is the durable intent. Replay only
+                    # dependency propagation, never the parent's provider work.
+                    await on_task_completed(
+                        session, task_id,
+                        success=task.status != ProductionTaskStatus.FAILED,
+                    )
+                    recovered += 1
+                else:
+                    recovered += int(await enqueue_task(session, task))
             except Exception as exc:  # noqa: BLE001 - leave intent for the next bounded sweep
                 await session.rollback()
                 logger.warning(
                     "production_task_dispatch_recovery_failed",
-                    task_id=task.id,
+                    task_id=task_id,
                     error_type=type(exc).__name__,
                 )
     return recovered
@@ -246,6 +266,7 @@ async def on_task_completed(
             reason=f"upstream task {task_id} failed",
         )
         await _maybe_finalize_production(session, task.production_id, failed=True, error=task.error)
+        await _mark_task_progression_complete(session, task)
         return
 
     downstream = await dag.get_downstream_tasks(session, task_id)
@@ -280,6 +301,17 @@ async def on_task_completed(
         # RENDER has no downstream (always true) and nothing else would
         # ever call _maybe_finalize_production for a clean success.
         await _maybe_finalize_production(session, task.production_id, failed=False)
+
+    await _mark_task_progression_complete(session, task)
+
+
+async def _mark_task_progression_complete(session: AsyncSession, task: ProductionTask) -> None:
+    # enqueue_task/finalization can commit. Refresh before merging metadata so
+    # replay never overwrites newer output or a concurrently resumed task.
+    await session.refresh(task, with_for_update=True)
+    if ProductionTaskStatus(task.status).is_terminal:
+        task.output_json = {**(task.output_json or {}), "_task_progression": "complete"}
+        await session.commit()
 
 
 async def _fail_downstream(

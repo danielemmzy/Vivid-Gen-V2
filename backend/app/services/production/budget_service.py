@@ -165,14 +165,23 @@ class ProductionBudgetService:
             return
         budget = await self._get_for_production_for_update(production_id)
         if not budget:
-            return
-        existing = await self.session.execute(select(ProductionBudgetLedger.id).where(
+            raise ProductionBudgetNotFoundError(
+                "No budget exists for the production refund",
+                details={"production_id": production_id},
+            )
+        existing = await self.session.execute(select(ProductionBudgetLedger).where(
             ProductionBudgetLedger.production_id == production_id,
             ProductionBudgetLedger.type == ProductionBudgetLedgerType.REFUND,
             ProductionBudgetLedger.reference_type == "generation",
             ProductionBudgetLedger.reference_id == generation_id,
-        ).limit(1))
-        if existing.scalar_one_or_none():
+        ))
+        entry = existing.scalar_one_or_none()
+        if entry:
+            if entry.amount != amount or entry.budget_id != budget.id or entry.user_id != budget.user_id:
+                raise InvalidGenerationParamsError(
+                    "The production refund conflicts with its recorded ledger entry",
+                    details={"code": "PRODUCTION_REFUND_MIRROR_CONFLICT", "production_id": production_id},
+                )
             return
         budget.refunded_credits += amount
         await self._append_ledger(budget, type_=ProductionBudgetLedgerType.REFUND, amount=amount, reference_type="generation", reference_id=generation_id)

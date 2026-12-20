@@ -846,6 +846,51 @@ async def test_recent_cancellation_is_not_settled_by_reconciliation(monkeypatch)
     assert result == {"stuck": 1, "recovered": 0, "repaired": 0}
 
 
+@pytest.mark.parametrize("provider_cancel_status", [None, "requesting", "unknown"])
+async def test_recovered_cancellation_is_automatically_readmitted(monkeypatch, provider_cancel_status):
+    row = _row(
+        GenerationStatus.CANCELLATION_REQUESTED, provider_request_id="current-request",
+        metadata_json={
+            "reconciliation": {"status": "resolved", "decision": "provider_accepted"},
+            "cancellation": {
+                "requested_at": (FIXED_NOW - timedelta(minutes=31)).isoformat(),
+                "provider_contacted": True, "provider_request_id": "current-request",
+                "provider_cancel_status": provider_cancel_status,
+            },
+        },
+    )
+    dispatches = []
+
+    async def enqueue(generation_id):
+        dispatches.append(generation_id)
+
+    monkeypatch.setattr("app.jobs.queue.enqueue_provider_cancellation", enqueue)
+    result, harness = await _run(monkeypatch, [row])
+    assert dispatches == [row.id]
+    assert row.status == GenerationStatus.CANCELLATION_REQUESTED
+    assert row.provider_request_id == "current-request"
+    assert harness.refunds == []
+    assert result["recovered"] == 1
+
+
+async def test_cancellation_recovery_enqueue_failure_does_not_starve_later_entry(monkeypatch):
+    cancellation = _row(
+        GenerationStatus.CANCELLATION_REQUESTED, provider_request_id="current-request",
+        metadata_json={"cancellation": {"requested_at": (FIXED_NOW - timedelta(minutes=31)).isoformat()}},
+    )
+    finalizing = _row(GenerationStatus.POSTPROCESSING)
+
+    async def fail_enqueue(_id):
+        raise TimeoutError("contained cancellation queue failure")
+
+    monkeypatch.setattr("app.jobs.queue.enqueue_provider_cancellation", fail_enqueue)
+    result, harness = await _run(monkeypatch, [cancellation, finalizing])
+    assert harness.finalize == [finalizing.id]
+    assert harness.refunds == []
+    assert cancellation.status == GenerationStatus.CANCELLATION_REQUESTED
+    assert result["recovered"] == 1
+
+
 async def test_mixed_batch_reports_recovered_and_repaired_separately(monkeypatch):
     postprocessing = _row(GenerationStatus.POSTPROCESSING, provider_request_id="fal_pp")
     queued = _row(GenerationStatus.QUEUED)

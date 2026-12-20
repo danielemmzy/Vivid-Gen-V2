@@ -116,9 +116,130 @@ def test_production_api_hides_dispatch_identity():
         shot_id=None,
         render_job_id=None,
         error=None,
-        output_json={"_queue_dispatch": {"id": "private-id"}, "result": "safe"},
+        output_json={"_queue_dispatch": {"id": "private-id"}, "_task_progression": "complete", "result": "safe"},
         started_at=None,
         completed_at=None,
     )
 
     assert _task_dict(task)["output_json"] == {"result": "safe"}
+
+
+@pytest.mark.asyncio
+async def test_dispatch_recovery_continues_after_rollback_expires_first_task(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    attempts = []
+
+    class ExpiringTask:
+        expired = False
+        status = ProductionTaskStatus.READY
+
+        @property
+        def id(self):
+            if self.expired:
+                raise AssertionError("ORM access after rollback")
+            return "first"
+
+    first = ExpiringTask()
+    second = SimpleNamespace(id="second", status=ProductionTaskStatus.READY)
+
+    class Result:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return ["first", "second"]
+
+    class Session:
+        async def execute(self, _statement):
+            return Result()
+
+        async def get(self, _model, task_id):
+            return first if task_id == "first" else second
+
+        async def rollback(self):
+            first.expired = True
+
+    @asynccontextmanager
+    async def system_session():
+        yield Session()
+
+    async def enqueue(_session, task):
+        attempts.append(task.id)
+        if task is first:
+            raise TimeoutError("contained queue failure")
+        return True
+
+    monkeypatch.setattr("app.core.database.system_session", system_session)
+    monkeypatch.setattr(scheduler, "enqueue_task", enqueue)
+    assert await scheduler.recover_pending_production_task_dispatches() == 1
+    assert attempts == ["first", "second"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [ProductionTaskStatus.COMPLETED, ProductionTaskStatus.SKIPPED, ProductionTaskStatus.FAILED])
+async def test_recovery_replays_terminal_outcome_without_readmitting_parent(monkeypatch, status):
+    from contextlib import asynccontextmanager
+
+    task = SimpleNamespace(id="terminal-parent", status=status)
+    propagated = []
+
+    class Result:
+        def scalars(self):
+            return self
+
+        def all(self):
+            return [task.id]
+
+    class Session:
+        async def execute(self, statement):
+            from sqlalchemy.dialects import postgresql
+
+            sql = str(statement.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+            assert "_task_progression" in sql
+            return Result()
+
+        async def get(self, _model, _id):
+            return task
+
+    @asynccontextmanager
+    async def system_session():
+        yield Session()
+
+    async def propagate(_session, task_id, *, success):
+        propagated.append((task_id, success))
+
+    async def forbidden_enqueue(*_args, **_kwargs):
+        pytest.fail("terminal parent provider work must not be readmitted")
+
+    monkeypatch.setattr("app.core.database.system_session", system_session)
+    monkeypatch.setattr(scheduler, "on_task_completed", propagate)
+    monkeypatch.setattr(scheduler, "enqueue_task", forbidden_enqueue)
+    assert await scheduler.recover_pending_production_task_dispatches() == 1
+    assert propagated == [(task.id, status != ProductionTaskStatus.FAILED)]
+
+
+@pytest.mark.asyncio
+async def test_propagation_marker_commits_only_after_downstream_handoff(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    parent = SimpleNamespace(
+        id="parent", production_id="production", type=ProductionTaskType.VOICE,
+        status=ProductionTaskStatus.SKIPPED, output_json={"segments": []},
+    )
+    child = SimpleNamespace(id="child", status=ProductionTaskStatus.BLOCKED)
+    session = SimpleNamespace(
+        get=AsyncMock(return_value=parent), commit=AsyncMock(), refresh=AsyncMock(),
+    )
+    monkeypatch.setattr(scheduler.dag, "get_downstream_tasks", AsyncMock(return_value=[child]))
+    monkeypatch.setattr(scheduler, "evaluate_and_unlock_many", AsyncMock(return_value=[child]))
+    monkeypatch.setattr(scheduler.dag, "get_first_failed_task", AsyncMock(return_value=None))
+    enqueue = AsyncMock(side_effect=TimeoutError("handoff interrupted"))
+    monkeypatch.setattr(scheduler, "enqueue_task", enqueue)
+    with pytest.raises(TimeoutError):
+        await scheduler.on_task_completed(session, parent.id, success=True)
+    assert parent.output_json == {"segments": []}
+    enqueue.side_effect = None
+    await scheduler.on_task_completed(session, parent.id, success=True)
+    assert parent.output_json == {"segments": [], "_task_progression": "complete"}
+    session.refresh.assert_awaited_once_with(parent, with_for_update=True)

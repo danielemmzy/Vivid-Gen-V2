@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 from uuid import uuid4
 
 import pytest
@@ -30,8 +30,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("interrupt_before_propagation", [False, True])
 async def test_lost_queue_ack_replays_one_registered_worker_execution(
-    db_engine, as_system, monkeypatch
+    db_engine, as_system, monkeypatch, interrupt_before_propagation
 ):
     """An accepted-but-unacknowledged job keeps its dispatch ID through replay."""
     user_id = new_id("user")
@@ -102,7 +103,7 @@ async def test_lost_queue_ack_replays_one_registered_worker_execution(
                     production_id=production_id,
                     project_id=project_id,
                     user_id=user_id,
-                    type=ProductionTaskType.RENDER,
+                    type=ProductionTaskType.CAPTIONS if interrupt_before_propagation else ProductionTaskType.RENDER,
                     status=ProductionTaskStatus.BLOCKED,
                 ),
                 ProductionTaskDependency(
@@ -136,6 +137,17 @@ async def test_lost_queue_ack_replays_one_registered_worker_execution(
             raise TimeoutError("simulated lost Redis acknowledgement")
 
     monkeypatch.setattr(queue, "enqueue_production_task", accept_then_lose_ack)
+    real_propagate = scheduler.on_task_completed
+    interrupted = False
+
+    async def interrupt_after_terminal_commit(session, current_task_id, **kwargs):
+        nonlocal interrupted
+        if interrupt_before_propagation and current_task_id == task_id and not interrupted:
+            interrupted = True
+            raise RuntimeError("contained interruption after terminal parent commit")
+        await real_propagate(session, current_task_id, **kwargs)
+
+    monkeypatch.setattr(scheduler, "on_task_completed", interrupt_after_terminal_commit)
     try:
         async with factory() as session:
             await as_system(session)
@@ -177,16 +189,44 @@ async def test_lost_queue_ack_replays_one_registered_worker_execution(
         )
         await asyncio.wait_for(worker.async_run(), timeout=20)
 
+        if interrupt_before_propagation:
+            async with factory() as session:
+                await as_system(session)
+                task = await session.get(ProductionTask, task_id)
+                child = await session.get(ProductionTask, render_task_id)
+                assert task.status == ProductionTaskStatus.SKIPPED
+                assert task.output_json == {"segments": []}
+                assert child.status == ProductionTaskStatus.BLOCKED
+                task.updated_at = datetime(2000, 1, 1, tzinfo=UTC)
+                await session.commit()
+            assert await scheduler.recover_pending_production_task_dispatches(batch_size=1) == 1
+
         async with factory() as session:
             await as_system(session)
             task = await session.get(ProductionTask, task_id)
             render_task = await session.get(ProductionTask, render_task_id)
             production = await session.get(Production, production_id)
             assert task.status == ProductionTaskStatus.SKIPPED
-            assert task.output_json == {"segments": []}
+            assert task.output_json == {"segments": [], "_task_progression": "complete"}
             assert "_queue_dispatch" not in (task.output_json or {})
             assert render_task.status == ProductionTaskStatus.QUEUED
             assert production.status == "running"
+
+        if interrupt_before_propagation:
+            child_worker = Worker(
+                functions=WorkerSettings.functions,
+                redis_settings=RedisSettings.from_dsn(settings.redis_url),
+                queue_name=queue_name, burst=True, max_burst_jobs=1, handle_signals=False,
+            )
+            await asyncio.wait_for(child_worker.async_run(), timeout=20)
+            async with factory() as session:
+                await as_system(session)
+                parent = await session.get(ProductionTask, task_id)
+                child = await session.get(ProductionTask, render_task_id)
+                assert parent.status == ProductionTaskStatus.SKIPPED
+                assert child.status == ProductionTaskStatus.SKIPPED
+                assert parent.output_json == {"segments": [], "_task_progression": "complete"}
+            assert len([item for item in dispatches if item[1] == render_task_id]) == 1
 
     finally:
         # Remove only this test's unique queue, job, result and dispatch keys.

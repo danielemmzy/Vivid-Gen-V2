@@ -61,8 +61,8 @@ def _production_dict(production: Production) -> dict:
 
 def _task_dict(task) -> dict:
     output = task.output_json
-    if isinstance(output, dict) and "_queue_dispatch" in output:
-        output = {key: value for key, value in output.items() if key != "_queue_dispatch"}
+    if isinstance(output, dict):
+        output = {key: value for key, value in output.items() if key not in {"_queue_dispatch", "_task_progression"}}
         output = output or None
     return {
         "id": task.id, "type": task.type, "scene_number": task.scene_number, "status": task.status,

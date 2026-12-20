@@ -407,6 +407,26 @@ async def sweep_stuck_generations() -> dict[str, int]:
 
         for row in stuck:
             if row.status == GenerationStatus.CANCELLATION_REQUESTED:
+                cancellation = (row.metadata_json or {}).get("cancellation") or {}
+                reconciliation = (row.metadata_json or {}).get("reconciliation") or {}
+                if (
+                    row.provider_request_id
+                    and reconciliation.get("status") != "required"
+                    and cancellation.get("provider_cancel_status") not in {"accepted", "rejected", "unsupported"}
+                ):
+                    # The persisted cancellation is the outbox intent. Admin
+                    # resolution may commit before Redis admission; replay the
+                    # same stable job without reopening the resolved case.
+                    from app.jobs.queue import enqueue_provider_cancellation
+
+                    try:
+                        await enqueue_provider_cancellation(row.id)
+                        recovered += 1
+                    except Exception as exc:  # noqa: BLE001 - next scan retries the persisted intent
+                        logger.warning(
+                            "reconciliation_cancellation_enqueue_failed",
+                            generation_id=row.id, error_type=type(exc).__name__,
+                        )
                 await _queue_unresolved_cancellation_review(row.id)
                 expiry_minutes = max(
                     60,
