@@ -120,3 +120,208 @@ void test("unavailable browser persistence prevents remote generation submission
   );
   assert.equal(h.requests.length, 0);
 });
+
+void test("an authoritative no-admission refusal allows a corrected new intent", async () => {
+  const h = harness();
+  let unlocked = false;
+  const dependencies = {
+    ...h.dependencies,
+    create: async () => ({
+      admission: "refused" as const,
+      idempotencyKey: "stable-dubbing-key",
+      generationCreated: false as const,
+      reservationCreated: false as const,
+      message: "Correct the request before submitting again.",
+    }),
+  };
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file,
+      settings,
+      ...h,
+      dependencies,
+      onRefused: () => {
+        unlocked = true;
+      },
+    }),
+    /Correct the request/,
+  );
+  assert.equal(unlocked, true);
+  assert.equal(readDubbingSubmission("owner", h.storage), null);
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file,
+      settings: { ...settings, target_language: "fr" },
+      ...h,
+    }),
+    /response lost/,
+  );
+  assert.equal(
+    readDubbingSubmission("owner", h.storage)?.request.target_language,
+    "fr",
+  );
+});
+
+void test("lost first response then definitive retry refusal preserves the original identity", async () => {
+  const h = harness();
+  await assert.rejects(
+    submitDubbing({ ownerId: "owner", file, settings, ...h }),
+    /response lost/,
+  );
+  assert.equal(readDubbingSubmission("owner", h.storage)?.dispatched, true);
+  let unlocked = false;
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file: null,
+      settings,
+      ...h,
+      dependencies: {
+        ...h.dependencies,
+        create: async (_request, key) => {
+          h.requests.push({ request: _request, key });
+          return {
+            admission: "refused" as const,
+            idempotencyKey: key,
+            generationCreated: false as const,
+            reservationCreated: false as const,
+            message: "correct the input",
+          };
+        },
+      },
+      onRefused: () => {
+        unlocked = true;
+      },
+    }),
+    /earlier dubbing submission/i,
+  );
+  assert.equal(unlocked, false);
+  const pending = readDubbingSubmission("owner", h.storage);
+  assert.equal(pending?.idempotencyKey, "stable-dubbing-key");
+  assert.deepEqual(h.requests[0], h.requests[1]);
+});
+
+void test("dispatch marker is persisted before the request and survives a reload", async () => {
+  const h = harness();
+  let seenBeforeResponse: string | null = null;
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file,
+      settings,
+      storage: h.storage,
+      dependencies: {
+        ...h.dependencies,
+        create: async () => {
+          seenBeforeResponse = h.storage.getItem(
+            "vivid:dubbing-submission:owner",
+          );
+          throw new Error("interrupted before response");
+        },
+      },
+    }),
+    /interrupted before response/,
+  );
+  const stored = JSON.parse(seenBeforeResponse ?? "{}") as { dispatched?: boolean };
+  assert.equal(stored.dispatched, true);
+  // Fresh in-memory state over the same browser storage models a reload.
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file: null,
+      settings,
+      storage: h.storage,
+      dependencies: {
+        ...h.dependencies,
+        create: async (_request, key) => ({
+          admission: "refused" as const,
+          idempotencyKey: key,
+          generationCreated: false as const,
+          reservationCreated: false as const,
+          message: "refused",
+        }),
+      },
+    }),
+    /earlier dubbing submission/i,
+  );
+  assert.ok(readDubbingSubmission("owner", h.storage));
+});
+
+void test("authoritative recovery clears the pending identity for a new intent", async () => {
+  const h = harness();
+  await assert.rejects(
+    submitDubbing({ ownerId: "owner", file, settings, ...h }),
+    /response lost/,
+  );
+  const recovered = await submitDubbing({
+    ownerId: "owner",
+    file: null,
+    settings,
+    ...h,
+  });
+  assert.deepEqual(recovered, { id: "one-generation" });
+  assert.equal(readDubbingSubmission("owner", h.storage), null);
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file,
+      settings: { ...settings, target_language: "fr" },
+      storage: h.storage,
+      dependencies: {
+        ...h.dependencies,
+        create: async (_request, key) => {
+          h.requests.push({ request: _request, key });
+          throw new Error("new intent response lost");
+        },
+      },
+    }),
+    /new intent response lost/,
+  );
+  assert.equal(h.uploadCount(), 2);
+  assert.equal(
+    readDubbingSubmission("owner", h.storage)?.request.target_language,
+    "fr",
+  );
+});
+
+void test("a plain 400 or a mismatched refusal cannot erase an uncertain identity", async () => {
+  const h = harness();
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file,
+      settings,
+      ...h,
+      dependencies: {
+        ...h.dependencies,
+        create: async () => {
+          throw Object.assign(new Error("unconfirmed"), { status: 400 });
+        },
+      },
+    }),
+    /unconfirmed/,
+  );
+  assert.ok(readDubbingSubmission("owner", h.storage));
+  await assert.rejects(
+    submitDubbing({
+      ownerId: "owner",
+      file: null,
+      settings,
+      ...h,
+      dependencies: {
+        ...h.dependencies,
+        create: async () => ({
+          admission: "refused" as const,
+          idempotencyKey: "another-action",
+          generationCreated: false as const,
+          reservationCreated: false as const,
+          message: "wrong action",
+        }),
+      },
+    }),
+    /unconfirmed/i,
+  );
+  assert.ok(readDubbingSubmission("owner", h.storage));
+});

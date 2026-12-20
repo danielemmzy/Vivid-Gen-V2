@@ -3,7 +3,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "~/lib/auth";
-import { backendFetch } from "~/lib/backend";
+import { BackendError, backendFetch } from "~/lib/backend";
+import type { DubbingRefusal } from "~/lib/dubbing-submission";
 import type { ProductionPlan } from "~/actions/director";
 import type { GenerationResult } from "~/actions/generation";
 
@@ -161,15 +162,38 @@ export async function repurposeAsShorts(projectId: string, maxClips?: number) {
 // POST /workflows/dubbing — submits directly to the existing, already-working
 // video-translation generation (see backend/app/workflows/dubbing.py for why
 // this deliberately doesn't build a new pipeline).
-export async function createDubbingWorkflow(input: {
-  source_video_s3_key: string;
-  target_language: string;
-  lip_sync?: boolean;
-}, idempotencyKey: string) {
+export async function createDubbingWorkflow(
+  input: {
+    source_video_s3_key: string;
+    target_language: string;
+    lip_sync?: boolean;
+  },
+  idempotencyKey: string,
+) {
   const uid = await userId();
-  return backendFetch<GenerationResult>(uid, "/workflows/dubbing", {
-    method: "POST",
-    headers: { "Idempotency-Key": idempotencyKey },
-    body: JSON.stringify(input),
-  });
+  try {
+    return await backendFetch<GenerationResult>(uid, "/workflows/dubbing", {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      body: JSON.stringify(input),
+    });
+  } catch (error) {
+    // Framework request validation precedes the generation handler. A generic
+    // 400/409/500 or transport failure is NOT evidence of no admission.
+    if (
+      error instanceof BackendError &&
+      error.status === 422 &&
+      error.code === "REQUEST_VALIDATION_ERROR"
+    ) {
+      return {
+        admission: "refused",
+        idempotencyKey,
+        generationCreated: false,
+        reservationCreated: false,
+        message:
+          "The request was refused before generation. Correct the source video or language and submit again.",
+      } satisfies DubbingRefusal;
+    }
+    throw error;
+  }
 }

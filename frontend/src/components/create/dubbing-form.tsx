@@ -92,6 +92,10 @@ export function DubbingForm({ ownerId }: { ownerId: string }) {
           setPending(saved);
           setFile(null);
         },
+        onRefused: () => {
+          setPending(null);
+          setFile(file);
+        },
       });
       setPending(null);
       setResult(generation);

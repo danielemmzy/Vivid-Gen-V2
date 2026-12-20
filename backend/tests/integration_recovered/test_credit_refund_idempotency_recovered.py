@@ -20,7 +20,7 @@ insert would raise instead of deduplicating).
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -217,7 +217,7 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
 ):
     """Real scheduler authority and both ledgers; only provider I/O is contained."""
     from app.core.config import settings
-    from app.core.exceptions import InvalidGenerationParamsError, ProductionBudgetNotFoundError
+
     from app.scheduler import tasks
     from app.services.generation.service import GenerationService
 
@@ -227,6 +227,8 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
     production_id = new_id("prod")
     model_id = "seedream-v4"
     provider_request_id = f"fal_{new_id('attempt')}"
+    legitimate_id, legitimate_production, legitimate_project = new_id("gen"), new_id("prod"), new_id("proj")
+    legitimate_request = f"fal_{new_id('attempt')}"
 
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -352,7 +354,7 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
         await session.commit()
 
     def contained_status(_model, request_id, *, with_logs=False):
-        if request_id != provider_request_id:
+        if request_id not in {provider_request_id, legitimate_request}:
             raise RuntimeError("no contained evidence for another fixture")
         return {"status": "ERROR", "request_id": request_id}
 
@@ -362,12 +364,42 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
     monkeypatch.setattr(settings, "generation_provider", "fal")
     monkeypatch.setattr(tasks.fal_client, "status", contained_status)
     monkeypatch.setattr(tasks.fal_client, "result", forbidden_provider_result)
-    if mirror_state == "valid":
-        await tasks.sweep_stuck_generations()
-    else:
-        expected = ProductionBudgetNotFoundError if mirror_state == "missing" else InvalidGenerationParamsError
-        with pytest.raises(expected):
-            await tasks.sweep_stuck_generations()
+    if mirror_state != "valid":
+        # A later independent production in the SAME bounded sweep proves
+        # refusal rollback does not starve a legitimate mirrored refund.
+        async with _factory(db_engine)() as session:
+            await as_system(session)
+            session.add(Project(id=legitimate_project, user_id=user_id, title="Later eligible refund", status="generating"))
+            await session.flush()
+            session.add(Production(id=legitimate_production, project_id=legitimate_project,
+                user_id=user_id, status="running", execution_status="running", production_type="movie"))
+            await session.flush()
+            budget_id = new_id("pbud")
+            session.add(ProductionBudget(id=budget_id, production_id=legitimate_production,
+                project_id=legitimate_project, user_id=user_id, estimated_credits=4,
+                reserved_credits=4, consumed_credits=0, refunded_credits=0, status="executing"))
+            session.add(Generation(id=legitimate_id, user_id=user_id, type="text_to_image",
+                status="processing", model_id=model_id, provider_request_id=legitimate_request,
+                production_id=legitimate_production, estimated_provider_cost_usd=0.01,
+                credits_reserved=4, credits_charged=0,
+                created_at=datetime(2000, 1, 1, tzinfo=UTC) + timedelta(seconds=1),
+                metadata_json={"model_snapshot": {"provider": "fal"},
+                    "dispatch_intent": {"status": "admitted", "provider_request_id": legitimate_request}}))
+            await session.flush()
+            session.add_all([
+                GenerationAttempt(id=new_id("attempt"), generation_id=legitimate_id,
+                    production_id=legitimate_production, user_id=user_id, attempt_number=1,
+                    provider="fal", model_id=model_id, status="succeeded",
+                    response_metadata={"provider_request_id": legitimate_request}),
+                CreditTransaction(id=new_id("reserve"), user_id=user_id, generation_id=legitimate_id,
+                    type=CreditTransactionType.GENERATION_RESERVATION, amount=-4,
+                    balance_before=96, balance_after=92, description="Later eligible refund"),
+                ProductionBudgetLedger(id=new_id("pbl"), production_id=legitimate_production,
+                    budget_id=budget_id, user_id=user_id, type="reserve", amount=4),
+            ])
+            await session.execute(text('UPDATE auth."user" SET credits=92 WHERE id=:uid'), {"uid": user_id})
+            await session.commit()
+    await tasks.sweep_stuck_generations()
 
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -409,12 +441,31 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
         assert balance == 96
         assert refund_rows == []
         assert generation.status == "processing"
+        assert generation.metadata_json["reconciliation"]["reason"] == "financial_settlement_refused"
         if mirror_state == "missing":
             assert budget is None
             assert budget_refunds == []
         else:
             assert budget.refunded_credits == 3
             assert len(budget_refunds) == 1
+        for _ in range(2):
+            await tasks.sweep_stuck_generations()
+            async with _factory(db_engine)() as session:
+                await as_system(session)
+                assert await CreditService(session).balance(user_id) == 96
+                assert (await session.get(Generation, legitimate_id)).status == "refunded"
+                assert (await session.execute(select(CreditTransaction.amount).where(
+                    CreditTransaction.generation_id == legitimate_id,
+                    CreditTransaction.type == CreditTransactionType.GENERATION_REFUND,
+                ))).scalars().all() == [4]
+                assert (await session.execute(select(ProductionBudgetLedger.amount).where(
+                    ProductionBudgetLedger.production_id == legitimate_production,
+                    ProductionBudgetLedger.type == "refund",
+                    ProductionBudgetLedger.reference_id == legitimate_id,
+                ))).scalars().all() == [4]
+                assert (await session.execute(select(ProductionBudget.refunded_credits).where(
+                    ProductionBudget.production_id == legitimate_production,
+                ))).scalar_one() == 4
         return
 
     assert balance == 100

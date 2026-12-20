@@ -58,6 +58,14 @@ const emailTransport = createEmailTransport({
   from: env.SES_FROM_EMAIL,
   configurationSet: env.SES_CONFIGURATION_SET,
   logger: (event) => console.info(JSON.stringify(event)),
+  testEnvironment: {
+    APP_ENV: process.env.APP_ENV,
+    VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED:
+      process.env.VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED,
+    VIVIDGEN_TEST_INSTANCE_ID: process.env.VIVIDGEN_TEST_INSTANCE_ID,
+    VIVIDGEN_EXPECTED_TEST_INSTANCE_ID:
+      process.env.VIVIDGEN_EXPECTED_TEST_INSTANCE_ID,
+  },
 });
 
 export const auth = betterAuth({

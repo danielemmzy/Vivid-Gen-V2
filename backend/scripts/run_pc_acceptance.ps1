@@ -1,0 +1,626 @@
+#requires -Version 5.1
+<#
+.SYNOPSIS
+    Fail-closed Windows PC acceptance runner for the isolated V2 test runtime.
+
+.DESCRIPTION
+    Runs the Docker/PostgreSQL/Redis/production-Next.js acceptance stack for a
+    clean, published candidate and drives the host Playwright browser suite.
+    Every phase writes sanitized evidence to a timestamped directory. The
+    runner refuses pre-existing project resources and non-loopback targets.
+
+    Requires on the PC: Docker Desktop/engine, Python 3.10+, Node 18+/npm,
+    Git, frontend/node_modules installed, and Playwright Chromium installed.
+
+.PARAMETER EvidenceRoot
+    Optional directory under which the timestamped evidence folder is created.
+    Defaults to $env:TEMP\vividgen-pc-acceptance.
+
+.PARAMETER KeepRuntime
+    Leave the isolated Compose project running for inspection. The generated
+    ignored backend/.env.pc-test is retained so `docker compose ... down` can
+    still interpolate its values. Default behavior removes only this project.
+
+.PARAMETER SkipBrowser
+    Run migrations, live identity checks, readbacks and backend recovered
+    tests, but skip seeding and the host Playwright browser journey.
+#>
+[CmdletBinding()]
+param(
+    [string]$EvidenceRoot = "",
+    [switch]$KeepRuntime,
+    [switch]$SkipBrowser
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$script:PhaseResults = @()
+$script:CleanupNotes = @()
+$script:LogFile = $null
+$script:LastOutput = @()
+$script:ProcessEnvBackup = @{}
+$script:FinalStatus = "failed"
+$script:FinalError = $null
+
+function Write-Log {
+    param([string]$Message)
+    $line = "{0} {1}" -f (Get-Date).ToUniversalTime().ToString("o"), $Message
+    Write-Host $line
+    if ($script:LogFile) {
+        Add-Content -LiteralPath $script:LogFile -Value $line -Encoding UTF8
+    }
+}
+
+function Set-HostEnv {
+    param([string]$Name, [string]$Value)
+    if (-not $script:ProcessEnvBackup.ContainsKey($Name)) {
+        $script:ProcessEnvBackup[$Name] = [Environment]::GetEnvironmentVariable($Name, "Process")
+    }
+    [Environment]::SetEnvironmentVariable($Name, $Value, "Process")
+}
+
+function Restore-HostEnv {
+    foreach ($name in @($script:ProcessEnvBackup.Keys)) {
+        [Environment]::SetEnvironmentVariable($name, $script:ProcessEnvBackup[$name], "Process")
+    }
+    $script:ProcessEnvBackup.Clear()
+}
+
+function Resolve-Executable {
+    param([string]$Name)
+    $command = Get-Command $Name -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) {
+        throw "Required command not found: $Name"
+    }
+    if ($command.Path) { return $command.Path }
+    if ($command.Source) { return $command.Source }
+    return $Name
+}
+
+function Invoke-Checked {
+    param(
+        [string]$Label,
+        [string]$FilePath,
+        [string[]]$Arguments = @(),
+        [hashtable]$EnvOverrides = @{}
+    )
+    Write-Log ("RUN [{0}]: {1} {2}" -f $Label, $FilePath, ($Arguments -join " "))
+    $savedOverrides = @{}
+    foreach ($key in @($EnvOverrides.Keys)) {
+        $savedOverrides[$key] = [Environment]::GetEnvironmentVariable($key, "Process")
+        [Environment]::SetEnvironmentVariable($key, [string]$EnvOverrides[$key], "Process")
+    }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $code = 0
+    try {
+        & $FilePath @Arguments 2>&1 | ForEach-Object {
+            $text = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { [string]$_ }
+            $lines.Add($text)
+            Write-Log ("  " + $text)
+        }
+        $nativeCode = $LASTEXITCODE
+        if ($null -ne $nativeCode) { $code = [int]$nativeCode }
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+        foreach ($key in @($savedOverrides.Keys)) {
+            [Environment]::SetEnvironmentVariable($key, $savedOverrides[$key], "Process")
+        }
+    }
+    $script:LastOutput = $lines.ToArray()
+    $script:PhaseResults += [pscustomobject]@{ label = $Label; exit_code = $code }
+    if ($code -ne 0) {
+        throw "Command failed [$Label] with exit code $code"
+    }
+}
+
+function Invoke-ContainerPsql {
+    param(
+        [string]$Label,
+        [string]$ContainerId,
+        [string]$Sql
+    )
+    Write-Log ("RUN [{0}]: docker exec psql readback" -f $Label)
+    $lines = New-Object System.Collections.Generic.List[string]
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $code = 0
+    try {
+        $Sql | & $script:DockerExe exec -i $ContainerId psql -X -v ON_ERROR_STOP=1 -U vividgen_test -d vividgen_p0_test -At -F "|" 2>&1 | ForEach-Object {
+            $text = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { [string]$_ }
+            $lines.Add($text)
+            Write-Log ("  " + $text)
+        }
+        $nativeCode = $LASTEXITCODE
+        if ($null -ne $nativeCode) { $code = [int]$nativeCode }
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    $script:LastOutput = @($lines.ToArray() | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $script:PhaseResults += [pscustomobject]@{ label = $Label; exit_code = $code }
+    if ($code -ne 0) {
+        throw "Database readback failed [$Label] with exit code $code"
+    }
+}
+
+function Get-ProjectContainerId {
+    param([string]$Service)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $output = & $script:DockerExe ps -q `
+            --filter "label=com.docker.compose.project=$script:ProjectName" `
+            --filter "label=com.docker.compose.service=$Service" 2>$null
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Could not query the isolated container for $Service" }
+    $ids = @($output | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($ids.Count -ne 1) {
+        throw "Expected exactly one running container for $Service, found $($ids.Count)"
+    }
+    return $ids[0]
+}
+
+function Wait-ServiceHealthy {
+    param([string]$Service, [int]$TimeoutSeconds = 240)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $containerId = Get-ProjectContainerId $Service
+            $previousPreference = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $status = (& $script:DockerExe inspect `
+                    --format "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" `
+                    $containerId 2>$null | Select-Object -First 1)
+                $statusCode = $LASTEXITCODE
+            }
+            finally {
+                $ErrorActionPreference = $previousPreference
+            }
+            if ($statusCode -eq 0 -and $status) {
+                $health = ([string]$status).Trim()
+                if ($health -eq "healthy") {
+                    Write-Log "Service healthy: $Service"
+                    return
+                }
+                if ($health -in @("unhealthy", "exited", "dead")) {
+                    throw "Service $Service reported state $health"
+                }
+            }
+        }
+        catch {
+            if ($_.Exception.Message -like "Service * reported state *") { throw }
+        }
+        Start-Sleep -Seconds 2
+    }
+    throw "Timed out waiting for $Service health after $TimeoutSeconds seconds"
+}
+
+function Wait-ServiceRunning {
+    param([string]$Service, [int]$TimeoutSeconds = 60)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        try {
+            $containerId = Get-ProjectContainerId $Service
+            $previousPreference = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                $running = (& $script:DockerExe inspect --format "{{.State.Running}}" $containerId 2>$null | Select-Object -First 1)
+                $code = $LASTEXITCODE
+            }
+            finally {
+                $ErrorActionPreference = $previousPreference
+            }
+            if ($code -eq 0 -and ([string]$running).Trim() -eq "true") {
+                Write-Log "Service running: $Service"
+                return
+            }
+        }
+        catch {
+            # Container may not be created yet.
+        }
+        Start-Sleep -Seconds 1
+    }
+    throw "Timed out waiting for $Service to be running"
+}
+
+function Assert-Readback {
+    param([string]$Label, [string]$Actual, [string]$Expected)
+    if ($Actual -ne $Expected) {
+        throw "Readback failed [$Label]: expected '$Expected', got '$Actual'"
+    }
+}
+
+function New-HexSecret {
+    param([int]$ByteCount = 32)
+    $bytes = New-Object byte[] $ByteCount
+    $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $generator.GetBytes($bytes)
+    }
+    finally {
+        $generator.Dispose()
+    }
+    return ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
+}
+
+$script:ProjectName = "vividgen-p0-test"
+$script:DockerExe = Resolve-Executable "docker"
+$pythonExe = Resolve-Executable "python"
+$nodeExe = Resolve-Executable "node"
+$gitExe = Resolve-Executable "git"
+$npmExe = Resolve-Executable "npm"
+
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$backendDir = Split-Path -Parent $scriptDir
+$repoRoot = Split-Path -Parent $backendDir
+$frontendDir = Join-Path $repoRoot "frontend"
+$composeFile = Join-Path $backendDir "docker-compose.test.yml"
+$verifierPath = Join-Path $backendDir "scripts\verify_isolated_test_runtime.py"
+$envFile = Join-Path $backendDir ".env.pc-test"
+$seedScript = Join-Path $frontendDir "e2e\seed-editor.mjs"
+
+if (-not $EvidenceRoot) {
+    $EvidenceRoot = Join-Path ([System.IO.Path]::GetTempPath()) "vividgen-pc-acceptance"
+}
+$stamp = (Get-Date).ToUniversalTime().ToString("yyyyMMddTHHmmssZ")
+$evidenceDir = Join-Path $EvidenceRoot ("run-" + $stamp)
+New-Item -ItemType Directory -Path $evidenceDir -Force | Out-Null
+$script:LogFile = Join-Path $evidenceDir "runner.log"
+Write-Log "Windows PC acceptance runner started"
+Write-Log "Evidence directory: $evidenceDir"
+
+$envFileCreated = $false
+$fixtureSeedAttempted = $false
+$fixtureCleanSucceeded = $false
+$branch = $null
+$headSha = $null
+$remoteSha = $null
+$tools = [ordered]@{}
+$instanceId = $null
+
+try {
+    Write-Log "PHASE preflight"
+
+    if (-not (Test-Path -LiteralPath $composeFile)) { throw "Missing compose file: $composeFile" }
+    if (-not (Test-Path -LiteralPath $verifierPath)) { throw "Missing isolation verifier: $verifierPath" }
+    if (-not (Test-Path -LiteralPath $frontendDir)) { throw "Missing frontend directory: $frontendDir" }
+    if (-not (Test-Path -LiteralPath (Join-Path $frontendDir "node_modules"))) {
+        throw "frontend/node_modules is missing; run npm ci in frontend before acceptance"
+    }
+
+    Invoke-Checked "docker version" $script:DockerExe @("version", "--format", "{{.Server.Version}}")
+    $tools["docker_server"] = ($script:LastOutput -join " ").Trim()
+    Invoke-Checked "docker compose version" $script:DockerExe @("compose", "version")
+    $tools["docker_compose"] = ($script:LastOutput -join " ").Trim()
+    Invoke-Checked "python version" $pythonExe @("--version")
+    $pythonVersionText = ($script:LastOutput -join " ").Trim()
+    $tools["python"] = $pythonVersionText
+    if ($pythonVersionText -notmatch "Python (\d+)\.(\d+)") {
+        throw "Could not determine Python version from: $pythonVersionText"
+    }
+    if (([int]$Matches[1] -lt 3) -or (([int]$Matches[1] -eq 3) -and ([int]$Matches[2] -lt 10))) {
+        throw "Python 3.10+ is required for the host verifier"
+    }
+    Invoke-Checked "node version" $nodeExe @("--version")
+    $tools["node"] = ($script:LastOutput -join " ").Trim()
+    Invoke-Checked "npm version" $npmExe @("--version")
+    $tools["npm"] = ($script:LastOutput -join " ").Trim()
+    Invoke-Checked "git version" $gitExe @("--version")
+    $tools["git"] = ($script:LastOutput -join " ").Trim()
+
+    $branch = (& $gitExe -C $repoRoot rev-parse --abbrev-ref HEAD 2>&1 | Select-Object -First 1).ToString().Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $branch -or $branch -eq "HEAD") {
+        throw "Acceptance must run from a named git branch"
+    }
+    $dirty = @(& $gitExe -C $repoRoot status --porcelain 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Could not read git status" }
+    if (@($dirty | Where-Object { $_.ToString().Trim() }).Count -ne 0) {
+        throw "Candidate worktree has uncommitted/untracked changes; commit and publish before PC acceptance"
+    }
+    $headSha = (& $gitExe -C $repoRoot rev-parse HEAD 2>&1 | Select-Object -First 1).ToString().Trim()
+    if ($LASTEXITCODE -ne 0 -or $headSha -notmatch "^[0-9a-f]{40}$") {
+        throw "Could not resolve candidate HEAD SHA"
+    }
+    $remoteOutput = @(& $gitExe -C $repoRoot ls-remote --heads origin $branch 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify the published branch tip on origin" }
+    $remoteLine = @($remoteOutput | Where-Object { $_.ToString().Trim() } | Select-Object -First 1)
+    if ($remoteLine.Count -eq 0) { throw "Origin does not have branch $branch" }
+    $remoteSha = ($remoteLine[0].ToString().Trim() -split "\s+")[0]
+    if ($remoteSha -ne $headSha) {
+        throw "Candidate HEAD $headSha is not the published origin/$branch tip $remoteSha"
+    }
+    Write-Log "Candidate verified clean and published: $headSha ($branch)"
+
+    $existing = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Could not inspect existing Docker containers" }
+    if (@($existing | Where-Object { $_.ToString().Trim() }).Count -ne 0) {
+        throw "Pre-existing containers belong to $($script:ProjectName); refusing to reuse or delete them"
+    }
+    foreach ($volumeName in @("vividgen_p0_test_pgdata", "vividgen_p0_test_redisdata")) {
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & $script:DockerExe volume inspect $volumeName *> $null
+            $exists = ($LASTEXITCODE -eq 0)
+        }
+        finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($exists) {
+            throw "Pre-existing dedicated test volume exists: $volumeName; refusing to reuse or delete it"
+        }
+    }
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $script:DockerExe network inspect "vividgen-p0-test-isolated" *> $null
+        $networkExists = ($LASTEXITCODE -eq 0)
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($networkExists) {
+        throw "Pre-existing isolated test network exists; refusing to reuse or delete it"
+    }
+    $reservedPorts = @(55432, 56479, 58001, 13001)
+    $tcpCommand = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
+    if ($tcpCommand) {
+        $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | Where-Object { $reservedPorts -contains [int]$_.LocalPort })
+        if ($listeners.Count -gt 0) {
+            $busy = ($listeners | ForEach-Object { [string]$_.LocalPort } | Sort-Object -Unique) -join ", "
+            throw "Reserved acceptance port(s) already listening: $busy"
+        }
+    }
+    else {
+        $netstat = @(& netstat -ano 2>&1)
+        if ($LASTEXITCODE -ne 0) { throw "Could not verify reserved ports are free" }
+        foreach ($port in $reservedPorts) {
+            foreach ($line in $netstat) {
+                if (([string]$line) -match ("^\s*TCP\s+\S+:" + $port + "\s+\S+\s+LISTENING\s+")) {
+                    throw "Reserved acceptance port already listening: $port"
+                }
+            }
+        }
+    }
+
+    $instanceId = [guid]::NewGuid().ToString("d")
+    $passwords = @{
+        postgres = New-HexSecret 32
+        app = New-HexSecret 32
+        migrate = New-HexSecret 32
+        redis = New-HexSecret 32
+    }
+    if (@($passwords.Values | Sort-Object -Unique).Count -ne $passwords.Count) {
+        throw "Generated synthetic credentials were not distinct"
+    }
+    $envLines = @(
+        "VIVIDGEN_TEST_INSTANCE_ID=$instanceId",
+        "VIVIDGEN_TEST_DB_PASSWORD=$($passwords.postgres)",
+        "VIVIDGEN_TEST_APP_PASSWORD=$($passwords.app)",
+        "VIVIDGEN_TEST_MIGRATE_PASSWORD=$($passwords.migrate)",
+        "VIVIDGEN_TEST_REDIS_PASSWORD=$($passwords.redis)"
+    )
+    [System.IO.File]::WriteAllLines($envFile, $envLines, (New-Object System.Text.UTF8Encoding($false)))
+    $envFileCreated = $true
+    Write-Log "Generated ignored synthetic runtime env: $envFile"
+
+    # Override any stale host VIVIDGEN_TEST_* values so Compose interpolation
+    # and host verification use the same freshly generated synthetic secrets.
+    Set-HostEnv "VIVIDGEN_TEST_DB_PASSWORD" $passwords.postgres
+    Set-HostEnv "VIVIDGEN_TEST_APP_PASSWORD" $passwords.app
+    Set-HostEnv "VIVIDGEN_TEST_MIGRATE_PASSWORD" $passwords.migrate
+    Set-HostEnv "VIVIDGEN_TEST_REDIS_PASSWORD" $passwords.redis
+    Set-HostEnv "APP_ENV" "test"
+    Set-HostEnv "VIVIDGEN_TEST_INSTANCE_ID" $instanceId
+    Set-HostEnv "VIVIDGEN_EXPECTED_TEST_INSTANCE_ID" $instanceId
+    Set-HostEnv "VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED" "true"
+    Set-HostEnv "VIVIDGEN_TEST_PYTHON" $pythonExe
+    Set-HostEnv "PLAYWRIGHT_BASE_URL" "http://127.0.0.1:13001"
+    Set-HostEnv "PLAYWRIGHT_E2E" "1"
+    Set-HostEnv "E2E_EDITOR_PROJECT_ID" "proj_e2e_editor_fixture"
+    Set-HostEnv "E2E_EDITOR_EMAIL" "e2e.editor@example.test"
+    Set-HostEnv "E2E_EDITOR_PASSWORD" "e2e-editor-pass-2026"
+
+    $composeBase = @("compose", "-p", $script:ProjectName, "-f", $composeFile, "--env-file", $envFile, "--profile", "test-runner")
+    Invoke-Checked "compose config validation" $script:DockerExe ($composeBase + @("config", "--quiet"))
+
+    Write-Log "PHASE build production/test images"
+    Invoke-Checked "build backend and frontend production-mode images" $script:DockerExe ($composeBase + @("build", "test-api", "test-migrate-auth", "test-frontend"))
+
+    Write-Log "PHASE start isolated infrastructure"
+    Invoke-Checked "start supervised postgres/redis" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "test-postgres", "test-redis"))
+    Wait-ServiceHealthy "test-postgres" 180
+    Wait-ServiceHealthy "test-redis" 120
+    Invoke-Checked "verify infrastructure isolation" $pythonExe @($verifierPath, "--infrastructure-only")
+
+    Write-Log "PHASE migrations and authority readback"
+    Invoke-Checked "apply Alembic core migrations" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-core"))
+    Invoke-Checked "apply Prisma auth migrations" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-auth"))
+    Invoke-Checked "read Alembic heads" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-core", "alembic", "heads"))
+    $expectedHeads = @()
+    foreach ($line in $script:LastOutput) {
+        $match = [regex]::Match(([string]$line).Trim(), "^([^\s]+)\s+\(head\)")
+        if ($match.Success) { $expectedHeads += $match.Groups[1].Value }
+    }
+    if ($expectedHeads.Count -eq 0) { throw "Could not parse Alembic head revision" }
+    Invoke-Checked "read Prisma migration status" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-auth", "node", "node_modules/prisma/build/index.js", "migrate", "status"))
+    $prismaStatus = ($script:LastOutput -join " ")
+    if ($prismaStatus -notmatch "up to date") {
+        throw "Prisma migrate status did not report the schema up to date"
+    }
+
+    $postgresId = Get-ProjectContainerId "test-postgres"
+    Invoke-ContainerPsql "readback roles" $postgresId "SELECT rolname || '|' || rolsuper::text || '|' || rolcreatedb::text || '|' || rolcreaterole::text || '|' || rolreplication::text || '|' || rolcanlogin::text FROM pg_roles WHERE rolname IN ('vividgen_migrate','vividgen_app') ORDER BY rolname;"
+    $roleRows = @($script:LastOutput)
+    if ($roleRows.Count -ne 2) { throw "Expected two isolated authority roles, found $($roleRows.Count)" }
+    foreach ($row in $roleRows) {
+        $parts = ([string]$row) -split "\|"
+        if ($parts.Count -ne 6 -or $parts[1] -ne "false" -or $parts[2] -ne "false" -or $parts[3] -ne "false" -or $parts[4] -ne "false" -or $parts[5] -ne "true") {
+            throw "Role attributes are not contained non-superuser LOGIN roles: $row"
+        }
+    }
+    Invoke-ContainerPsql "readback database owners" $postgresId "SELECT d.datname || '|' || pg_get_userbyid(d.datdba) FROM pg_database d WHERE d.datname = 'vividgen_p0_test'; SELECT n.nspname || '|' || pg_get_userbyid(n.nspowner) FROM pg_namespace n WHERE n.nspname IN ('core','auth') ORDER BY n.nspname;"
+    $ownerRows = @($script:LastOutput)
+    Assert-Readback "database owner" $ownerRows[0] "vividgen_p0_test|vividgen_migrate"
+    Assert-Readback "auth schema owner" $ownerRows[1] "auth|vividgen_migrate"
+    Assert-Readback "core schema owner" $ownerRows[2] "core|vividgen_migrate"
+    Invoke-ContainerPsql "readback app privileges" $postgresId "SELECT has_database_privilege('vividgen_app','vividgen_p0_test','CREATE')::text || '|' || has_schema_privilege('vividgen_app','core','CREATE')::text || '|' || has_schema_privilege('vividgen_app','auth','CREATE')::text || '|' || has_schema_privilege('vividgen_app','core','USAGE')::text || '|' || has_schema_privilege('vividgen_app','auth','USAGE')::text || '|' || has_table_privilege('vividgen_app','core.project','SELECT')::text || '|' || has_table_privilege('vividgen_app','core.project','INSERT')::text || '|' || has_table_privilege('vividgen_app','auth.`"user`"','SELECT')::text || '|' || has_table_privilege('vividgen_app','auth.`"user`"','INSERT')::text || '|' || has_table_privilege('vividgen_app','auth.`"user`"','UPDATE')::text || '|' || has_table_privilege('vividgen_app','core.project','TRUNCATE')::text;"
+    Assert-Readback "app privileges" (@($script:LastOutput) -join "") "false|false|false|true|true|true|true|true|true|true|false"
+    Invoke-ContainerPsql "readback table owner" $postgresId "SELECT tablename || '|' || tableowner FROM pg_tables WHERE schemaname = 'auth' AND tablename = 'user';"
+    Assert-Readback "auth.user owner" (@($script:LastOutput) -join "") "user|vividgen_migrate"
+    Invoke-ContainerPsql "readback core alembic revision" $postgresId "SELECT version_num FROM core.alembic_version ORDER BY version_num;"
+    $appliedHeads = @($script:LastOutput | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Sort-Object)
+    $sortedExpectedHeads = @($expectedHeads | Sort-Object -Unique)
+    if (($appliedHeads -join ",") -ne ($sortedExpectedHeads -join ",")) {
+        throw "Core Alembic readback mismatch: expected '$($sortedExpectedHeads -join ',')', got '$($appliedHeads -join ',')'"
+    }
+    Invoke-ContainerPsql "readback prisma migrations" $postgresId "SELECT count(*)::text FROM auth._prisma_migrations; SELECT count(*)::text FROM auth._prisma_migrations WHERE finished_at IS NULL OR rolled_back_at IS NOT NULL; SELECT (to_regclass('auth.`"user`"') IS NOT NULL)::text;"
+    $prismaRows = @($script:LastOutput)
+    if ([int]$prismaRows[0] -le 0) { throw "No Prisma auth migrations were recorded" }
+    Assert-Readback "prisma failed migrations" $prismaRows[1] "0"
+    Assert-Readback "auth.user exists" $prismaRows[2] "true"
+
+    Write-Log "PHASE start production-mode app runtime"
+    Invoke-Checked "start api/worker/frontend" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "--no-deps", "test-api", "test-worker", "test-frontend"))
+    Wait-ServiceHealthy "test-api" 180
+    Wait-ServiceHealthy "test-frontend" 240
+    Wait-ServiceRunning "test-worker" 60
+    Invoke-Checked "verify full docker isolation topology" $pythonExe @($verifierPath)
+
+    try {
+        $live = Invoke-RestMethod -Uri "http://127.0.0.1:58001/health/live" -Method Get -TimeoutSec 15
+        $liveJson = $live | ConvertTo-Json -Compress
+        Write-Log "Backend health/live response: $liveJson"
+    }
+    catch {
+        throw "Backend /health/live did not respond on its approved loopback target"
+    }
+    try {
+        $isolation = Invoke-RestMethod -Uri "http://127.0.0.1:13001/api/test-isolation" -Method Get -TimeoutSec 20
+    }
+    catch {
+        throw "Frontend /api/test-isolation did not respond on its approved loopback target"
+    }
+    if (-not $isolation.isolated -or $isolation.instance_id -ne $instanceId) {
+        throw "Frontend/backend live database isolation identity did not match the generated instance"
+    }
+    $script:PhaseResults += [pscustomobject]@{ label = "live isolation endpoint identity"; exit_code = 0 }
+    Write-Log "Frontend/backend live database isolation identity confirmed"
+
+    Write-Log "PHASE recovered backend tests"
+    $runnerTestArgs = @(
+        "tests/integration_recovered",
+        "tests/test_scheduler_refund_fairness.py",
+        "tests/test_scheduler_sweep.py",
+        "tests/test_provider_cancellation_job.py",
+        "tests/test_dubbing_admission_refusal.py",
+        "tests/test_isolated_test_environment.py"
+    )
+    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q") + $runnerTestArgs
+    Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
+
+    if (-not $SkipBrowser) {
+        Write-Log "PHASE seed editor browser fixture"
+        $fixtureSeedAttempted = $true
+        Invoke-Checked "seed isolated editor fixture" $nodeExe @("--experimental-strip-types", $seedScript)
+
+        Write-Log "PHASE host Playwright acceptance"
+        Push-Location $frontendDir
+        try {
+            Invoke-Checked "host Playwright browser suite" $npmExe @("run", "test:e2e")
+        }
+        finally {
+            Pop-Location
+        }
+    }
+    else {
+        Write-Log "Browser phase skipped by -SkipBrowser"
+    }
+
+    $script:FinalStatus = "passed"
+    Write-Log "Acceptance runner completed successfully"
+}
+catch {
+    $script:FinalStatus = "failed"
+    $script:FinalError = $_.Exception.Message
+    Write-Log ("FAILED: " + $script:FinalError)
+}
+finally {
+    Write-Log "PHASE cleanup"
+
+    if ($fixtureSeedAttempted -and -not $fixtureCleanSucceeded) {
+        try {
+            Invoke-Checked "clean isolated editor fixture" $nodeExe @("--experimental-strip-types", $seedScript, "--clean")
+            $fixtureCleanSucceeded = $true
+        }
+        catch {
+            $script:CleanupNotes += ("fixture cleanup failed: " + $_.Exception.Message)
+            Write-Log ("CLEANUP WARNING: " + $_.Exception.Message)
+        }
+    }
+
+    if ($envFileCreated -and -not $KeepRuntime) {
+        $composeBase = @("compose", "-p", $script:ProjectName, "-f", $composeFile, "--env-file", $envFile, "--profile", "test-runner")
+        try {
+            Invoke-Checked "remove owned isolated runtime" $script:DockerExe ($composeBase + @("down", "--volumes", "--remove-orphans"))
+        }
+        catch {
+            $script:CleanupNotes += ("runtime cleanup failed: " + $_.Exception.Message)
+            Write-Log ("CLEANUP WARNING: " + $_.Exception.Message)
+        }
+    }
+    elseif ($KeepRuntime) {
+        Write-Log "-KeepRuntime set; isolated project left running and $envFile retained"
+    }
+
+    Restore-HostEnv
+
+    if ($envFileCreated -and -not $KeepRuntime) {
+        Remove-Item -LiteralPath $envFile -Force -ErrorAction SilentlyContinue
+    }
+
+    try {
+        $summary = [ordered]@{
+            generated_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+            status = $script:FinalStatus
+            error = $script:FinalError
+            evidence_directory = $evidenceDir
+            candidate = [ordered]@{
+                branch = $branch
+                head_sha = $headSha
+                remote_sha = $remoteSha
+                clean_worktree = $true
+            }
+            tools = $tools
+            phases = $script:PhaseResults
+            cleanup_notes = $script:CleanupNotes
+            browser_phase = (-not $SkipBrowser)
+            kept_runtime = [bool]$KeepRuntime
+            generated_env_file = $(if ($KeepRuntime -and $envFileCreated) { $envFile } else { $null })
+        }
+        $summaryPath = Join-Path $evidenceDir "summary.json"
+        [System.IO.File]::WriteAllText(
+            $summaryPath,
+            ($summary | ConvertTo-Json -Depth 8),
+            (New-Object System.Text.UTF8Encoding($false))
+        )
+        Write-Log "Evidence summary written: $summaryPath"
+    }
+    catch {
+        Write-Host ("Failed to write evidence summary: " + $_.Exception.Message)
+    }
+}
+
+if ($script:FinalStatus -ne "passed") {
+    exit 1
+}
+exit 0

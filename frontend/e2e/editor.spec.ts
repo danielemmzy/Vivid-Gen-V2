@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { isolatedPostgresContainer } from "./test-db-container";
+import { runFixtureQuery } from "./test-database";
 
 import { expect, test } from "@playwright/test";
+import type { APIRequestContext, Page } from "@playwright/test";
 
 /**
  * Phase 3-4 editor journey against a local seeded project.
@@ -21,6 +22,7 @@ const email = process.env.E2E_EDITOR_EMAIL;
 const password = process.env.E2E_EDITOR_PASSWORD;
 const dbContainer = isolatedPostgresContainer();
 const enabled = Boolean(projectId && email && password);
+const fixtureProjectId = projectId ?? "";
 
 test.skip(
   !enabled,
@@ -32,60 +34,51 @@ test.describe.configure({ mode: "serial" });
 // wait for the worker's terminal state instead of the 30 s default.
 test.setTimeout(300_000);
 
-function sql(query: string): string[][] {
-  const output = execFileSync(
-    "docker",
-    [
-      "exec",
-      dbContainer,
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "vividgen",
-      "-t",
-      "-A",
-      "-F",
-      "|",
-      "-c",
-      query,
-    ],
-    { encoding: "utf8" },
+function sql(
+  query: string,
+  values: Record<string, string> = {},
+): string[][] {
+  return runFixtureQuery(
+    query,
+    { project_id: fixtureProjectId, ...values },
+    process.env,
+    dbContainer,
   );
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.split("|"));
 }
 
-function firstRow(query: string): string[] {
-  const row = sql(query)[0];
-  if (!row) throw new Error(`query returned no rows: ${query}`);
+function firstRow(
+  query: string,
+  values: Record<string, string> = {},
+): string[] {
+  const row = sql(query, values)[0];
+  if (!row) throw new Error("fixture query returned no rows");
   return row;
 }
 
-function scalar(query: string): string {
-  const value = firstRow(query)[0];
-  if (value === undefined) throw new Error(`query returned no value: ${query}`);
+function scalar(
+  query: string,
+  values: Record<string, string> = {},
+): string {
+  const value = firstRow(query, values)[0];
+  if (value === undefined) throw new Error("fixture query returned no value");
   return value;
 }
 
 function projectSnapshot() {
   const row = firstRow(
-    `select status, coalesce(output_s3_key, ''), coalesce(rendered_render_job_id, ''), coalesce(rendered_revision::text, ''), coalesce((select credits::text from auth.user where id = (select user_id from core.project where id = '${projectId}')), '') from core.project where id = '${projectId}'`,
+    `select status, coalesce(output_s3_key, ''), coalesce(rendered_render_job_id, ''), coalesce(rendered_revision::text, ''), coalesce((select credits::text from auth.user where id = (select user_id from core.project where id = :'project_id')), '') from core.project where id = :'project_id'`,
   );
   const [status = "", outputKey = "", renderedJobId = "", renderedRevision = "", credits = ""] = row;
   return { status, outputKey, renderedJobId, renderedRevision, credits };
 }
 
-async function waitForSavedBeyond(page: import("@playwright/test").Page, previous: number) {
+async function waitForSavedBeyond(page: Page, previous: number) {
   const status = page.getByTestId("editor-save-status");
   await expect
     .poll(
       async () => {
         const text = await status.innerText();
-        const match = text.match(/rev (\d+)/);
+        const match = /rev (\d+)/.exec(text);
         return {
           saved: text.includes("All changes saved"),
           revision: match ? Number(match[1]) : -1,
@@ -98,7 +91,7 @@ async function waitForSavedBeyond(page: import("@playwright/test").Page, previou
     .poll(
       async () => {
         const text = await status.innerText();
-        const match = text.match(/rev (\d+)/);
+        const match = /rev (\d+)/.exec(text);
         return match ? Number(match[1]) : -1;
       },
       { timeout: 20_000 },
@@ -107,7 +100,7 @@ async function waitForSavedBeyond(page: import("@playwright/test").Page, previou
 }
 
 async function signIn(
-  request: import("@playwright/test").APIRequestContext,
+  request: APIRequestContext,
   origin: string,
 ) {
   // Better Auth rate-limits /sign-in/email per window. The suite signs in once
@@ -163,7 +156,7 @@ test("edits autosave and survive a reload", async ({ page }) => {
   await expect(page.locator('[data-testid^="timeline-clip-"]')).toHaveCount(2);
 
   const before = Number(
-    ((await page.getByTestId("editor-save-status").innerText()).match(/rev (\d+)/) ?? [])[1] ?? 0,
+    (/rev (\d+)/.exec(await page.getByTestId("editor-save-status").innerText()) ?? [])[1] ?? 0,
   );
 
   const firstClip = page.locator('[data-testid^="timeline-clip-"]').first();
@@ -191,7 +184,7 @@ test("edits autosave and survive a reload", async ({ page }) => {
   await expect(page.getByTestId("preview-canvas").getByText("Launch day")).toBeVisible();
 
   const savedText = await page.getByTestId("editor-save-status").innerText();
-  const savedRevision = Number((savedText.match(/rev (\d+)/) ?? [])[1] ?? -1);
+  const savedRevision = Number((/rev (\d+)/.exec(savedText) ?? [])[1] ?? -1);
   expect(savedRevision).toBeGreaterThan(before);
 
   await page.reload();
@@ -210,12 +203,12 @@ test("preview render reports real status and never changes the master", async ({
   const before = projectSnapshot();
   const masterJobsBefore = Number(
     scalar(
-      `select count(*) from core.render_job where project_id = '${projectId}' and render_purpose = 'master'`,
+      `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'master'`,
     ),
   );
   const previewJobsBefore = Number(
     scalar(
-      `select count(*) from core.render_job where project_id = '${projectId}' and render_purpose = 'preview'`,
+      `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'preview'`,
     ),
   );
 
@@ -243,10 +236,10 @@ test("preview render reports real status and never changes the master", async ({
   }
 
   const preview = scalar(
-    `select status from core.render_job where project_id = '${projectId}' and render_purpose = 'preview' order by created_at desc limit 1`,
+    `select status from core.render_job where project_id = :'project_id' and render_purpose = 'preview' order by created_at desc limit 1`,
   );
   const [latestPreviewError = ""] = firstRow(
-    `select coalesce(error, '') from core.render_job where project_id = '${projectId}' and render_purpose = 'preview' order by created_at desc limit 1`,
+    `select coalesce(error, '') from core.render_job where project_id = :'project_id' and render_purpose = 'preview' order by created_at desc limit 1`,
   );
   expect(["completed", "failed"]).toContain(preview);
   if (preview === "failed") {
@@ -259,14 +252,14 @@ test("preview render reports real status and never changes the master", async ({
   expect(
     Number(
       scalar(
-        `select count(*) from core.render_job where project_id = '${projectId}' and render_purpose = 'master'`,
+        `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'master'`,
       ),
     ),
   ).toBe(masterJobsBefore);
   expect(
     Number(
       scalar(
-        `select count(*) from core.render_job where project_id = '${projectId}' and render_purpose = 'preview'`,
+        `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'preview'`,
       ),
     ),
   ).toBe(previewJobsBefore + 1);
@@ -282,9 +275,10 @@ test("preview render reports real status and never changes the master", async ({
 test("the built-in catalog lists images, filters locally, and keeps sounds out of the overlay picker", async ({
   page,
 }) => {
-  const [userId = ""] = firstRow(`select user_id from core.project where id = '${projectId}'`);
+  const [userId = ""] = firstRow(`select user_id from core.project where id = :'project_id'`);
   sql(
-    `delete from core.asset where project_id = '${projectId}' and s3_key like 'uploads/${userId}/e2e/%'`,
+    `delete from core.asset where project_id = :'project_id' and s3_key like :'upload_prefix'`,
+    { upload_prefix: `uploads/${userId}/e2e/%` },
   );
 
   await page.goto(`/projects/${projectId}?view=edit`);
@@ -345,7 +339,7 @@ test("a title plate inserts with a paired, editable text layer", async ({ page }
         set metadata_json = jsonb_set(
               jsonb_set(metadata_json::jsonb, '{editor_timeline,assetLayers}', '[]'::jsonb),
               '{editor_timeline,textLayers}', '[]'::jsonb)::json
-      where id = '${projectId}'`,
+      where id = :'project_id'`,
   );
 
   await page.goto(`/projects/${projectId}?view=edit`);
@@ -390,7 +384,7 @@ test("a catalog sound becomes an audio track, not an image overlay", async ({ pa
               jsonb_set(metadata_json::jsonb, '{editor_timeline,audioLayers}', '[]'::jsonb),
               '{editor_timeline,assetLayers}', '[]'::jsonb
             )::json
-      where id = '${projectId}'`,
+      where id = :'project_id'`,
   );
 
   await page.goto(`/projects/${projectId}?view=edit`);
@@ -423,32 +417,38 @@ test("a catalog sound becomes an audio track, not an image overlay", async ({ pa
 
   // The reference persists as the manifest id, never as an object key.
   const stored = scalar(
-    `select metadata_json::jsonb #>> '{editor_timeline,audioLayers,0,assetId}' from core.project where id = '${projectId}'`,
+    `select metadata_json::jsonb #>> '{editor_timeline,audioLayers,0,assetId}' from core.project where id = :'project_id'`,
   );
   expect(stored).toBe("lib_sfx_whoosh_01");
 });
 
 test("image overlays insert, edit, reorder, persist, and remove", async ({ page }) => {
   const [userId = ""] = firstRow(
-    `select user_id from core.project where id = '${projectId}'`,
+    `select user_id from core.project where id = :'project_id'`,
   );
   const overlayFiles = ["e2e-overlay-a.png", "e2e-overlay-b.png"];
   sql(
-    `delete from core.asset where project_id = '${projectId}' and s3_key like 'uploads/${userId}/e2e/%'`,
+    `delete from core.asset where project_id = :'project_id' and s3_key like :'upload_prefix'`,
+    { upload_prefix: `uploads/${userId}/e2e/%` },
   );
   // Start from a clean overlay stack so a previous failed attempt cannot skew
   // the counts this test asserts on.
   sql(
     `update core.project
         set metadata_json = jsonb_set(metadata_json::jsonb, '{editor_timeline,assetLayers}', '[]'::jsonb)::json
-      where id = '${projectId}'`,
+      where id = :'project_id'`,
   );
   for (const [index, fileName] of overlayFiles.entries()) {
     sql(
       `insert into core.asset (id, project_id, user_id, type, source, s3_key, mime_type, asset_metadata)
-       values ('asset_e2e_overlay_${index}', '${projectId}', '${userId}', 'image', 'upload',
-               'uploads/${userId}/e2e/${fileName}', 'image/png',
-               '{"file_name": "${fileName}"}'::jsonb)`,
+       values (:'asset_id', :'project_id', :'user_id', 'image', 'upload',
+               :'s3_key', 'image/png', :'asset_metadata'::jsonb)`,
+      {
+        asset_id: `asset_e2e_overlay_${index}`,
+        user_id: userId,
+        s3_key: `uploads/${userId}/e2e/${fileName}`,
+        asset_metadata: JSON.stringify({ file_name: fileName }),
+      },
     );
   }
 
@@ -471,11 +471,10 @@ test("image overlays insert, edit, reorder, persist, and remove", async ({ page 
     const input = element as HTMLInputElement;
     // React tracks the previous value, so assign through the native setter and
     // dispatch the same input event a pointer drag would.
-    const setter = Object.getOwnPropertyDescriptor(
+    Object.getOwnPropertyDescriptor(
       window.HTMLInputElement.prototype,
       "value",
-    )?.set;
-    setter?.call(input, "0.5");
+    )?.set?.call(input, "0.5");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await expect(page.getByText("Opacity — 50%")).toBeVisible();
@@ -526,12 +525,12 @@ test("image overlays insert, edit, reorder, persist, and remove", async ({ page 
     .toBe(true);
 
   const [stored] = firstRow(
-    `select coalesce((metadata_json -> 'editor_timeline' -> 'assetLayers')::text, '[]') from core.project where id = '${projectId}'`,
+    `select coalesce((metadata_json -> 'editor_timeline' -> 'assetLayers')::text, '[]') from core.project where id = :'project_id'`,
   );
   expect(JSON.parse(stored ?? "[]")).toEqual([]);
 
   sql(
-    `delete from core.asset where id in ('asset_e2e_overlay_0', 'asset_e2e_overlay_1') and project_id = '${projectId}'`,
+    `delete from core.asset where id in ('asset_e2e_overlay_0', 'asset_e2e_overlay_1') and project_id = :'project_id'`,
   );
 });
 
@@ -573,10 +572,11 @@ test("a failed master render keeps the previous video and status", async ({ page
   // production task stays satisfied, so the request is accepted and the
   // failure is the renderer's, not a client-side block.
   const productionId = scalar(
-    `select current_production_id from core.project where id = '${projectId}'`,
+    `select current_production_id from core.project where id = :'project_id'`,
   );
   sql(
-    `update core.production_task set shot_id = null, output_json = '{}'::json where production_id = '${productionId}' and type = 'scene'`,
+    `update core.production_task set shot_id = null, output_json = '{}'::json where production_id = :'production_id' and type = 'scene'`,
+    { production_id: productionId },
   );
 
   await page.getByRole("button", { name: /Re-render edited video/ }).click();
@@ -591,13 +591,14 @@ test("a failed master render keeps the previous video and status", async ({ page
   expect(after).toEqual(before);
 
   const [latestStatus = "", latestError = ""] = firstRow(
-    `select status, coalesce(error, '') from core.render_job where project_id = '${projectId}' and render_purpose = 'master' order by created_at desc limit 1`,
+    `select status, coalesce(error, '') from core.render_job where project_id = :'project_id' and render_purpose = 'master' order by created_at desc limit 1`,
   );
   expect(latestStatus).toBe("failed");
   expect(latestError).toContain("not ready to render");
   expect(
     scalar(
-      `select status from core.render_job where id = '${before.renderedJobId}' and project_id = '${projectId}'`,
+      `select status from core.render_job where id = :'render_job_id' and project_id = :'project_id'`,
+      { render_job_id: before.renderedJobId },
     ),
   ).toBe("completed");
 });
@@ -610,7 +611,7 @@ test("brand kit music is referenced by kit, validated by the server, and removab
   sql(
     `update core.project
         set metadata_json = jsonb_set(metadata_json::jsonb, '{editor_timeline,audioLayers}', '[]'::jsonb)::json
-      where id = '${projectId}'`,
+      where id = :'project_id'`,
   );
 
   await page.goto(`/projects/${projectId}?view=edit`);
@@ -641,7 +642,7 @@ test("brand kit music is referenced by kit, validated by the server, and removab
     .toBe(true);
 
   const [stored = "[]"] = firstRow(
-    `select coalesce((metadata_json -> 'editor_timeline' -> 'audioLayers')::text, '[]') from core.project where id = '${projectId}'`,
+    `select coalesce((metadata_json -> 'editor_timeline' -> 'audioLayers')::text, '[]') from core.project where id = :'project_id'`,
   );
   const layers = JSON.parse(stored) as Array<Record<string, unknown>>;
   expect(layers).toHaveLength(1);
@@ -676,21 +677,21 @@ test("paid regeneration remains unavailable until an approved quote contract exi
   await page.locator('[data-testid^="timeline-clip-"]').first().click();
 
   const generationsBefore = Number(
-    scalar(`select count(*) from core.generation where project_id = '${projectId}'`),
+    scalar(`select count(*) from core.generation where project_id = :'project_id'`),
   );
   const creditsBefore = scalar(
-    `select credits::text from auth.user where id = (select user_id from core.project where id = '${projectId}')`,
+    `select credits::text from auth.user where id = (select user_id from core.project where id = :'project_id')`,
   );
 
   await expect(page.getByRole("button", { name: "Regenerate", exact: true })).toHaveCount(0);
   await expect(page.getByText(/New clip attempts are paused until Vivid can issue and lock a confirmed credit quote/)).toBeVisible();
 
   expect(
-    Number(scalar(`select count(*) from core.generation where project_id = '${projectId}'`)),
+    Number(scalar(`select count(*) from core.generation where project_id = :'project_id'`)),
   ).toBe(generationsBefore);
   expect(
     scalar(
-      `select credits::text from auth.user where id = (select user_id from core.project where id = '${projectId}')`,
+      `select credits::text from auth.user where id = (select user_id from core.project where id = :'project_id')`,
     ),
   ).toBe(creditsBefore);
 });
@@ -722,7 +723,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
     // Hold B's server-action calls so its save is still in flight (carrying the
     // old base revision) when A's save lands. This is the real race a second
     // tab hits, made deterministic instead of timing-dependent.
-    let release: () => void = () => {};
+    let release: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
@@ -734,7 +735,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
     });
 
     const before = Number(
-      ((await pageA.getByTestId("editor-save-status").innerText()).match(/rev (\d+)/) ?? [])[1] ?? 0,
+      (/rev (\d+)/.exec(await pageA.getByTestId("editor-save-status").innerText()) ?? [])[1] ?? 0,
     );
 
     await pageA.locator('[data-testid^="timeline-clip-"]').first().click();
@@ -745,7 +746,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
     await pageB.locator("#clip-title").fill("Attempted by the second editor");
 
     // B's save is now blocked mid-flight; A's revision is already committed.
-    release();
+    release?.();
 
     const banner = pageB.getByTestId("editor-conflict");
     await expect(banner).toBeVisible({ timeout: 30_000 });
@@ -754,11 +755,11 @@ test("two editing contexts cannot silently overwrite each other", async ({
 
     // The stale write was refused: the stored timeline is A's, not B's.
     const [storedTitle = ""] = firstRow(
-      `select coalesce(metadata_json -> 'editor_timeline' -> 'clips' -> 0 ->> 'title', '') from core.project where id = '${projectId}'`,
+      `select coalesce(metadata_json -> 'editor_timeline' -> 'clips' -> 0 ->> 'title', '') from core.project where id = :'project_id'`,
     );
     expect(storedTitle).toBe("Saved by the first editor");
     const [storedRevision = ""] = firstRow(
-      `select coalesce(metadata_json -> 'editor_timeline' ->> 'revision', '') from core.project where id = '${projectId}'`,
+      `select coalesce(metadata_json -> 'editor_timeline' ->> 'revision', '') from core.project where id = :'project_id'`,
     );
     expect(Number(storedRevision)).toBe(before + 1);
 

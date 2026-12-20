@@ -12,9 +12,13 @@ import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass
 from os import environ
-from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
+
+DATABASE_NAME = "vividgen_p0_test"
+APP_ROLE = "vividgen_app"
+MIGRATE_ROLE = "vividgen_migrate"
+POSTGRES_TEST_USER = "vividgen_test"
 
 
 class UnsafeTestEnvironment(RuntimeError):
@@ -33,10 +37,24 @@ def verify_active_port_binding(record: Mapping[str, object], service: str, port:
     def is_loopback_publication(item: Mapping[str, object]) -> bool:
         return item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == port
 
-    if not any(is_loopback_publication(item) for item in configured) or not any(
-        is_loopback_publication(item) for item in active
+    if (
+        not configured or not active
+        or not all(isinstance(item, Mapping) and is_loopback_publication(item) for item in configured)
+        or not all(isinstance(item, Mapping) and is_loopback_publication(item) for item in active)
     ):
         raise UnsafeTestEnvironment(f"Service lacks an active approved localhost port binding: {service}")
+
+
+def verify_no_published_ports(record: Mapping[str, object], service: str) -> None:
+    """Require an internal-only service (for example the worker) to publish nothing."""
+    host_config = record.get("HostConfig") or {}
+    network_settings = record.get("NetworkSettings") or {}
+    configured_ports = host_config.get("PortBindings") or {} if isinstance(host_config, Mapping) else {}
+    active_ports = network_settings.get("Ports") or {} if isinstance(network_settings, Mapping) else {}
+    configured_values = list(configured_ports.values()) if isinstance(configured_ports, Mapping) else []
+    active_values = list(active_ports.values()) if isinstance(active_ports, Mapping) else []
+    if any(configured_values) or any(active_values):
+        raise UnsafeTestEnvironment(f"Internal service unexpectedly publishes ports: {service}")
 
 
 @dataclass(frozen=True)
@@ -45,6 +63,66 @@ class IsolatedTestTarget:
     database_url: str
     redis_url: str
     postgres_cluster_name: str
+
+
+def _canonical_uuid(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        return str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
+def _require_non_default_password(value: object, label: str) -> str:
+    if (
+        not isinstance(value, str)
+        or not value.strip()
+        or value.strip().lower() in {"postgres", "vividgen", "password"}
+    ):
+        raise UnsafeTestEnvironment(f"{label} must be a generated non-default credential")
+    return value
+
+
+def _require_postgres_url(
+    raw: object,
+    *,
+    role: str,
+    label: str,
+    schema: str | None = None,
+) -> str:
+    if not isinstance(raw, str) or not raw:
+        raise UnsafeTestEnvironment(f"{label} must be a PostgreSQL URL")
+    url = urlsplit(raw)
+    if (
+        url.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}
+        or url.hostname != "test-postgres"
+        or url.port != 5432
+        or url.path != f"/{DATABASE_NAME}"
+        or url.username != role
+    ):
+        raise UnsafeTestEnvironment(
+            f"{label} is not pointed at the dedicated isolated PostgreSQL service and role"
+        )
+    _require_non_default_password(url.password, f"{label} password")
+    if schema is not None and parse_qs(url.query).get("schema") != [schema]:
+        raise UnsafeTestEnvironment(f"{label} must select the {schema} schema")
+    return raw
+
+
+def _require_redis_url(raw: object, *, label: str) -> str:
+    if not isinstance(raw, str) or not raw:
+        raise UnsafeTestEnvironment(f"{label} must be a Redis URL")
+    url = urlsplit(raw)
+    if (
+        url.scheme != "redis"
+        or url.hostname != "test-redis"
+        or url.port != 6379
+        or url.path != "/15"
+    ):
+        raise UnsafeTestEnvironment(f"{label} is not pointed at the dedicated isolated Redis database")
+    _require_non_default_password(url.password, f"{label} password")
+    return raw
 
 
 def validate_isolated_test_environment(
@@ -67,11 +145,8 @@ def validate_isolated_test_environment(
         raise UnsafeTestEnvironment("Missing isolated-test identity settings: " + ", ".join(missing))
 
     instance_id = env["VIVIDGEN_TEST_INSTANCE_ID"]
-    try:
-        if str(UUID(instance_id)) != instance_id:
-            raise ValueError
-    except ValueError as exc:
-        raise UnsafeTestEnvironment("The test instance identity must be a canonical UUID") from exc
+    if not _canonical_uuid(instance_id):
+        raise UnsafeTestEnvironment("The test instance identity must be a canonical UUID")
     if env["APP_ENV"] != "test" or env["VIVIDGEN_EXPECTED_TEST_INSTANCE_ID"] != instance_id:
         raise UnsafeTestEnvironment("The declared application test identity does not match the expected identity")
     if env.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true":
@@ -83,9 +158,9 @@ def validate_isolated_test_environment(
     database = urlsplit(database_url)
     if database.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
         raise UnsafeTestEnvironment("The integration database must use PostgreSQL")
-    if database.path.lstrip("/") != "vividgen_p0_test":
+    if database.path.lstrip("/") != DATABASE_NAME:
         raise UnsafeTestEnvironment("The integration database must be named vividgen_p0_test")
-    if database.username != "vividgen_app" or not database.password:
+    if database.username != APP_ROLE or not database.password:
         raise UnsafeTestEnvironment("The integration database must use the dedicated non-admin test role")
     database_target_is_valid = (
         database.hostname in {"localhost", "127.0.0.1"} and database.port == 55432
@@ -117,6 +192,139 @@ def validate_isolated_test_environment(
     )
 
 
+def validate_service_environment(
+    service: str,
+    environment: Mapping[str, str],
+    target: IsolatedTestTarget,
+) -> None:
+    """Validate the declared Compose environment for an isolated service."""
+    if service == "test-postgres":
+        postgres_password = _require_non_default_password(
+            environment.get("POSTGRES_PASSWORD"), "POSTGRES_PASSWORD"
+        )
+        app_password = _require_non_default_password(
+            environment.get("VIVIDGEN_TEST_APP_PASSWORD"), "VIVIDGEN_TEST_APP_PASSWORD"
+        )
+        migrate_password = _require_non_default_password(
+            environment.get("VIVIDGEN_TEST_MIGRATE_PASSWORD"),
+            "VIVIDGEN_TEST_MIGRATE_PASSWORD",
+        )
+        if len({postgres_password, app_password, migrate_password}) != 3:
+            raise UnsafeTestEnvironment("PostgreSQL and test roles must use distinct generated credentials")
+        if (
+            environment.get("POSTGRES_DB") != DATABASE_NAME
+            or environment.get("POSTGRES_USER") != POSTGRES_TEST_USER
+            or environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
+        ):
+            raise UnsafeTestEnvironment("PostgreSQL does not have the dedicated test database identity")
+        return
+
+    if service == "test-redis":
+        _require_non_default_password(
+            environment.get("REDIS_TEST_PASSWORD"), "REDIS_TEST_PASSWORD"
+        )
+        if environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id:
+            raise UnsafeTestEnvironment("Redis does not have its dedicated test identity and credentials")
+        return
+
+    if service in {"test-api", "test-worker"}:
+        if (
+            environment.get("APP_ENV") != "test"
+            or environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
+            or environment.get("VIVIDGEN_EXPECTED_TEST_INSTANCE_ID") != target.instance_id
+            or environment.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true"
+        ):
+            raise UnsafeTestEnvironment(f"{service} does not declare the isolated test identity")
+        if environment.get("GENERATION_PROVIDER") != "fake":
+            raise UnsafeTestEnvironment(f"{service} is not using the fake generation provider")
+        if environment.get("EMAIL_PROVIDER") != "capture":
+            raise UnsafeTestEnvironment(f"{service} is not using captured email delivery")
+        for key in (
+            "FAL_KEY",
+            "OPENAI_API_KEY",
+            "MODAL_TOKEN_ID",
+            "MODAL_TOKEN_SECRET",
+            "MODAL_WEBHOOK_SECRET",
+            "POLAR_ACCESS_TOKEN",
+        ):
+            if environment.get(key):
+                raise UnsafeTestEnvironment(f"{service} has live provider credentials configured: {key}")
+        _require_postgres_url(
+            environment.get("DATABASE_URL"), role=APP_ROLE, label=f"{service} DATABASE_URL"
+        )
+        _require_redis_url(environment.get("REDIS_URL"), label=f"{service} REDIS_URL")
+        if (
+            environment.get("TEST_DATABASE_URL") != environment.get("DATABASE_URL")
+            or environment.get("TEST_REDIS_URL") != environment.get("REDIS_URL")
+        ):
+            raise UnsafeTestEnvironment(f"{service} test endpoint pair does not match its runtime endpoints")
+        return
+
+    if service == "test-migrate-core":
+        if (
+            environment.get("APP_ENV") != "test"
+            or environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
+            or environment.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true"
+        ):
+            raise UnsafeTestEnvironment("The core migration authority does not declare the isolated test identity")
+        if environment.get("GENERATION_PROVIDER") != "fake":
+            raise UnsafeTestEnvironment("The core migration authority is not using the fake provider setting")
+        _require_postgres_url(
+            environment.get("DATABASE_URL"),
+            role=MIGRATE_ROLE,
+            label="test-migrate-core DATABASE_URL",
+        )
+        return
+
+    if service == "test-migrate-auth":
+        _require_postgres_url(
+            environment.get("DATABASE_URL"),
+            role=MIGRATE_ROLE,
+            schema="auth",
+            label="test-migrate-auth DATABASE_URL",
+        )
+        return
+
+    if service == "test-frontend":
+        if environment.get("NODE_ENV") != "production":
+            raise UnsafeTestEnvironment("The test frontend must run the production Next.js build/start")
+        if (
+            environment.get("APP_ENV") != "test"
+            or environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
+            or environment.get("VIVIDGEN_EXPECTED_TEST_INSTANCE_ID") != target.instance_id
+            or environment.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true"
+        ):
+            raise UnsafeTestEnvironment("The test frontend does not declare the isolated test identity")
+        if environment.get("EMAIL_PROVIDER") != "capture":
+            raise UnsafeTestEnvironment("The test frontend must use captured email delivery")
+        if any(environment.get(key) for key in ("SES_REGION", "SES_FROM_EMAIL", "SES_CONFIGURATION_SET")):
+            raise UnsafeTestEnvironment("The test frontend has live SES configuration")
+        if environment.get("DATABASE_URL") != environment.get("TEST_DATABASE_URL"):
+            raise UnsafeTestEnvironment("The test frontend database URL is not its dedicated test URL")
+        _require_postgres_url(
+            environment.get("DATABASE_URL"),
+            role=APP_ROLE,
+            schema="auth",
+            label="test-frontend DATABASE_URL",
+        )
+        if environment.get("BACKEND_API_URL") != "http://test-api:8000":
+            raise UnsafeTestEnvironment("The test frontend is pointed at an unexpected backend runtime")
+        if (
+            environment.get("BETTER_AUTH_URL") != "http://127.0.0.1:13001"
+            or environment.get("BETTER_AUTH_TRUSTED_ORIGINS") != "http://127.0.0.1:13001"
+        ):
+            raise UnsafeTestEnvironment("The test frontend auth origins are not the isolated loopback origin")
+        if len(environment.get("BETTER_AUTH_SECRET", "")) < 32:
+            raise UnsafeTestEnvironment("The test frontend auth secret is incomplete")
+        if environment.get("POLAR_ACCESS_TOKEN") != "test-disabled" or not environment.get(
+            "POLAR_WEBHOOK_SECRET"
+        ):
+            raise UnsafeTestEnvironment("The test frontend Polar configuration is not contained")
+        return
+
+    raise UnsafeTestEnvironment(f"Unknown isolated test service: {service}")
+
+
 async def verify_live_isolated_test_services(target: IsolatedTestTarget) -> None:
     """Check actual PostgreSQL and Redis identities without modifying either."""
     import redis.asyncio as redis
@@ -136,7 +344,7 @@ async def verify_live_isolated_test_services(target: IsolatedTestTarget) -> None
                     """)
                 )
             ).one()
-        if identity != ("vividgen_p0_test", "vividgen_app", target.postgres_cluster_name, False):
+        if identity != (DATABASE_NAME, APP_ROLE, target.postgres_cluster_name, False):
             raise UnsafeTestEnvironment("Live PostgreSQL identity must be the isolated non-admin test role")
         if await client.get("vividgen:test-instance-id") != target.instance_id:
             raise UnsafeTestEnvironment("Live Redis identity did not match the isolated-test manifest")
@@ -149,18 +357,26 @@ async def verify_live_isolated_test_services(target: IsolatedTestTarget) -> None
         await engine.dispose()
 
 
+_SERVICE_SPECS: dict[str, tuple[str | None, str | None]] = {
+    "test-postgres": ("vividgen_p0_test_pgdata", "55432"),
+    "test-redis": ("vividgen_p0_test_redisdata", "56479"),
+    "test-api": (None, "58001"),
+    "test-worker": (None, None),
+    "test-frontend": (None, "13001"),
+}
+
+
 def verify_isolated_test_docker(
-    target: IsolatedTestTarget, *, require_frontend: bool = True
+    target: IsolatedTestTarget,
+    *,
+    require_frontend: bool = True,
+    required_services: tuple[str, ...] | None = None,
 ) -> None:
     """Verify Compose labels, mounts, network isolation, and bound ports."""
-    backend_root = Path(__file__).resolve().parents[2]
-    compose_file = backend_root / "docker-compose.test.yml"
-
     def run(*args: str) -> str:
         try:
             result = subprocess.run(
                 args,
-                cwd=backend_root,
                 check=True,
                 capture_output=True,
                 text=True,
@@ -171,16 +387,30 @@ def verify_isolated_test_docker(
         return result.stdout.strip()
 
     project = "vividgen-p0-test"
-    expected = {
-        "test-postgres": ("vividgen_p0_test_pgdata", "55432"),
-        "test-redis": ("vividgen_p0_test_redisdata", "56479"),
-        "test-api": (None, "58001"),
-    }
-    if require_frontend:
-        expected["test-frontend"] = (None, "13001")
+    if required_services is None:
+        selected_services = ["test-postgres", "test-redis", "test-api", "test-worker"]
+        if require_frontend:
+            selected_services.append("test-frontend")
+    else:
+        selected_services = list(required_services)
+        if not selected_services or len(set(selected_services)) != len(selected_services):
+            raise UnsafeTestEnvironment("The isolated Docker verification requires distinct services")
+        unknown = [service for service in selected_services if service not in _SERVICE_SPECS]
+        if unknown:
+            raise UnsafeTestEnvironment("Unknown isolated Docker service requested: " + ", ".join(unknown))
+
     container_ids: dict[str, str] = {}
-    for service, (volume, port) in expected.items():
-        output = run("docker", "compose", "-p", project, "-f", str(compose_file), "ps", "-q", service)
+    for service in selected_services:
+        volume, port = _SERVICE_SPECS[service]
+        output = run(
+            "docker",
+            "ps",
+            "-q",
+            "--filter",
+            f"label=com.docker.compose.project={project}",
+            "--filter",
+            f"label=com.docker.compose.service={service}",
+        )
         ids = [value for value in output.splitlines() if value]
         if len(ids) != 1:
             raise UnsafeTestEnvironment(f"Expected one running isolated service: {service}")
@@ -201,62 +431,25 @@ def verify_isolated_test_docker(
                 volume_records[0].get("Labels", {}).get("com.docker.compose.project") != project
             ):
                 raise UnsafeTestEnvironment(f"Dedicated volume ownership could not be verified: {service}")
-        verify_active_port_binding(record, service, port)
+        if port is not None:
+            verify_active_port_binding(record, service, port)
+        else:
+            verify_no_published_ports(record, service)
 
         environment = dict(
             item.split("=", 1) for item in record["Config"].get("Env", []) if "=" in item
         )
-        if service == "test-postgres" and (
-            environment.get("POSTGRES_DB") != "vividgen_p0_test"
-            or environment.get("POSTGRES_USER") != "vividgen_test"
-            or environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
-            or not environment.get("POSTGRES_PASSWORD")
-            or environment.get("POSTGRES_PASSWORD") == "postgres"
+        validate_service_environment(service, environment, target)
+
+        command = [str(part) for part in (record.get("Config", {}).get("Cmd") or [])]
+        if service == "test-frontend" and (
+            "start" not in command or "dev" in command
         ):
-            raise UnsafeTestEnvironment("PostgreSQL does not have the dedicated test database identity")
-        if service == "test-redis" and (
-                environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id
-                or not environment.get("REDIS_TEST_PASSWORD")
-        ):
-            raise UnsafeTestEnvironment("Redis does not have its dedicated test identity and credentials")
-        if service == "test-api":
-            if environment.get("APP_ENV") != "test":
-                raise UnsafeTestEnvironment("The test API does not declare APP_ENV=test")
-            if environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id:
-                raise UnsafeTestEnvironment("The test API instance identity did not match")
-            if environment.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true":
-                raise UnsafeTestEnvironment("The test API does not disable external effects")
-            if environment.get("GENERATION_PROVIDER") != "fake":
-                raise UnsafeTestEnvironment("The test API is not using the fake generation provider")
-            database = urlsplit(environment.get("DATABASE_URL", ""))
-            queue = urlsplit(environment.get("REDIS_URL", ""))
-            if (
-                database.hostname != "test-postgres"
-                or database.username != "vividgen_app"
-                or database.path != "/vividgen_p0_test"
-                or queue.hostname != "test-redis"
-                or queue.path != "/15"
-                or not queue.password
-            ):
-                raise UnsafeTestEnvironment("The test API is pointed at a non-isolated database or queue")
-        if service == "test-frontend":
-            if environment.get("NODE_ENV") != "test":
-                raise UnsafeTestEnvironment("The test frontend does not declare NODE_ENV=test")
-            if environment.get("VIVIDGEN_TEST_INSTANCE_ID") != target.instance_id:
-                raise UnsafeTestEnvironment("The test frontend instance identity did not match")
-            if environment.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true":
-                raise UnsafeTestEnvironment("The test frontend does not disable external effects")
-            if environment.get("DATABASE_URL") != environment.get("TEST_DATABASE_URL"):
-                raise UnsafeTestEnvironment("The test frontend database URL is not its dedicated test URL")
-            database = urlsplit(environment.get("DATABASE_URL", ""))
-            if (
-                database.hostname != "test-postgres"
-                or database.username != "vividgen_app"
-                or database.path != "/vividgen_p0_test"
-                or parse_qs(database.query).get("schema") != ["auth"]
-                or environment.get("BACKEND_API_URL") != "http://test-api:8000"
-            ):
-                raise UnsafeTestEnvironment("The test frontend is pointed at an unexpected runtime or database")
+            raise UnsafeTestEnvironment("The test frontend container is not running a production next start")
+        if service == "test-worker" and not any("app.workers.worker" in part for part in command):
+            raise UnsafeTestEnvironment("The worker container is not running the registered ARQ worker")
+        if service == "test-api" and not any("app.main:app" in part for part in command):
+            raise UnsafeTestEnvironment("The API container is not running the FastAPI application")
 
         mounts = record.get("Mounts", [])
         if service == "test-postgres":
@@ -268,11 +461,11 @@ def verify_isolated_test_docker(
             ]
             if (
                 volume_names != [volume] or len(init_scripts) != 1
-                or not init_scripts[0].get("RW") is False
+                or init_scripts[0].get("RW") is not False
                 or not init_scripts[0].get("Source", "").endswith("initialize_test_app_role.sh")
             ):
                 raise UnsafeTestEnvironment("PostgreSQL must use its dedicated volume and read-only role initializer")
-        if service in {"test-api", "test-frontend"} and mounts:
+        if service in {"test-api", "test-worker", "test-frontend"} and mounts:
             raise UnsafeTestEnvironment(f"Application service has unexpected mounted files: {service}")
         if service == "test-redis":
             volume_names = [mount.get("Name") for mount in mounts if mount.get("Type") == "volume"]

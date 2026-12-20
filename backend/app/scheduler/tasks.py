@@ -197,23 +197,25 @@ async def recover_completed_generation_progressions() -> int:
         return await _recover_completed_generation_progressions(session)
 
 
-async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
+async def _queue_unresolved_cancellation_review(generation_id: str, *, force: bool = False) -> bool:
     """Persist the 30-minute cancellation review under the generation lock."""
     async with system_session() as session:
         row = await GenerationRepository(session).get_for_update(generation_id)
         if not row or row.status != GenerationStatus.CANCELLATION_REQUESTED:
             return False
         cancellation = dict((row.metadata_json or {}).get("cancellation") or {})
-        if cancellation.get("status") == "under_review":
+        if cancellation.get("status") == "under_review" and not force:
             return False
         try:
             requested_at = datetime.fromisoformat(cancellation.get("requested_at"))
         except (TypeError, ValueError):
-            return False
-        if requested_at.tzinfo is None:
+            if not force:
+                return False
+            requested_at = None
+        if requested_at is not None and requested_at.tzinfo is None:
             requested_at = requested_at.replace(tzinfo=timezone.utc)
         now = datetime.now(timezone.utc)
-        if now - requested_at < timedelta(
+        if not force and now - requested_at < timedelta(
             minutes=max(30, settings.unresolved_cancellation_review_minutes)
         ):
             return False
@@ -228,7 +230,15 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
                 .execution_options(populate_existing=True)
             )
         ).scalar_one_or_none()
+        reopened = False
         if case and case.status in {"resolved", "closed"}:
+            if not force:
+                return False
+            case.status = "open"
+            case.accepted_by = case.accepted_at = case.initial_action = None
+            case.decision = case.decision_reason = case.resolved_by = case.resolved_at = None
+            reopened = True
+        elif case and cancellation.get("status") == "under_review":
             return False
         if case is None:
             case = AdminReviewCase(
@@ -250,7 +260,7 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
                     actor_role="system",
                     action="cancellation_review_queued",
                     details_json={
-                        "requested_at": requested_at.isoformat(),
+                        "requested_at": requested_at.isoformat() if requested_at else None,
                         "provider_request_id_present": bool(row.provider_request_id),
                         "credits_held": max(
                             0, int(row.credits_reserved) - int(row.credits_charged)
@@ -263,7 +273,7 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
             case.evidence_json = {
                 **(case.evidence_json or {}),
                 "cancellation": {
-                    "requested_at": requested_at.isoformat(),
+                    "requested_at": requested_at.isoformat() if requested_at else None,
                     "provider_request_id_present": bool(row.provider_request_id),
                     "credits_held": max(0, int(row.credits_reserved) - int(row.credits_charged)),
                 },
@@ -274,7 +284,7 @@ async def _queue_unresolved_cancellation_review(generation_id: str) -> bool:
                     case_id=case.id,
                     actor_id="system",
                     actor_role="system",
-                    action="cancellation_review_evidence_added",
+                    action="cancellation_review_reopened" if reopened else "cancellation_review_evidence_added",
                     details_json={"status": "unresolved_after_threshold"},
                 )
             )
@@ -394,25 +404,112 @@ async def _queue_provider_result_review(
     return True
 
 
+async def _queue_financial_settlement_review(generation_id: str, error_type: str) -> None:
+    """Record refusal only after its financial transaction has rolled back."""
+    async with system_session() as session:
+        row = await GenerationRepository(session).get_for_update(generation_id)
+        if not row or GenerationStatus(row.status).is_terminal:
+            return
+        previous = (row.metadata_json or {}).get("reconciliation") or {}
+        if previous.get("status") == "required" and previous.get("reason") == "financial_settlement_refused":
+            return
+        details = {
+            "reason": "financial_settlement_refused", "error_type": error_type,
+            "detected_at": datetime.now(timezone.utc).isoformat(),
+        }
+        row.metadata_json = {
+            **(row.metadata_json or {}),
+            "reconciliation": {**previous, **details, "status": "required"},
+        }
+        case = (await session.execute(select(AdminReviewCase).where(
+            AdminReviewCase.generation_id == generation_id,
+        ).with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+        if case is None:
+            case = AdminReviewCase(
+                id="review_" + uuid4().hex, generation_id=row.id, user_id=row.user_id,
+                provider=((row.metadata_json or {}).get("model_snapshot") or {}).get("provider"),
+                status="open", reason="financial_settlement_refused", evidence_json={},
+            )
+            session.add(case)
+        elif case.status in {"resolved", "closed"}:
+            case.status = "open"
+            case.accepted_by = case.accepted_at = case.initial_action = None
+            case.decision = case.decision_reason = case.resolved_by = case.resolved_at = None
+        case.reason = "financial_settlement_refused"
+        case.evidence_json = {**(case.evidence_json or {}), "financial_refusal": details}
+        await session.flush()
+        session.add(AdminReviewEvent(
+            id="revent_" + uuid4().hex, case_id=case.id,
+            actor_id="system", actor_role="system", action="financial_settlement_refused",
+            details_json=details,
+        ))
+        await session.commit()
+
+
+async def _settle_stuck_generation(
+    generation_id: str, *, cancellation_before: datetime | None = None, **conditions,
+) -> tuple[bool, bool]:
+    """Attempt one record's settlement. Returns (settled, disposition_recorded).
+
+    A refused financial settlement rolls back only its own transaction. The
+    unresolved disposition is attempted in a second, separately isolated
+    transaction so a review-persistence failure cannot abort the page either;
+    the caller keeps the cursor before such a record so it stays eligible.
+    """
+    # A separate session isolates rollback from every ORM row in the scan page.
+    # The settlement service still re-locks/revalidates all financial authority.
+    async with system_session() as session:
+        try:
+            service = GenerationService(session)
+            if cancellation_before is not None:
+                row = await GenerationRepository(session).get_for_update(generation_id)
+                if row is None:
+                    return False, True
+                settled = await service._settle_unsubmitted_cancellation(
+                    row, settled_by="reconciliation_sweep", requested_before=cancellation_before,
+                )
+            else:
+                settled = await service.settle_reconciliation_failure(generation_id, **conditions)
+            if settled and cancellation_before is None:
+                await session.commit()
+            return settled, True
+        except Exception as exc:  # noqa: BLE001 - preserve authority and continue the bounded page
+            await session.rollback()
+            error_type = type(exc).__name__
+    disposition_recorded = False
+    try:
+        await _queue_financial_settlement_review(generation_id, error_type)
+        disposition_recorded = True
+    except Exception as exc:  # noqa: BLE001 - never let review persistence starve later records
+        logger.warning(
+            "reconciliation_financial_refusal_review_failed",
+            generation_id=generation_id,
+            error_type=type(exc).__name__,
+        )
+    logger.warning("reconciliation_financial_settlement_refused", generation_id=generation_id, error_type=error_type)
+    return False, disposition_recorded
+
+
 async def sweep_stuck_generations() -> dict[str, int]:
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=settings.stuck_generation_minutes)
     recovered = repaired = 0
 
     progression_recovered = await recover_completed_generation_progressions()
+    cursor_blocker: int | None = None
 
     async with system_session() as session:
         cursor = await _load_stuck_generation_cursor(session)
         repo = GenerationRepository(session)
         stuck = await repo.list_stuck(cutoff, cursor=cursor)
 
-        for row in stuck:
+        for index, row in enumerate(stuck):
             if row.status == GenerationStatus.CANCELLATION_REQUESTED:
                 cancellation = (row.metadata_json or {}).get("cancellation") or {}
                 reconciliation = (row.metadata_json or {}).get("reconciliation") or {}
                 if (
                     row.provider_request_id
                     and reconciliation.get("status") != "required"
-                    and cancellation.get("provider_cancel_status") not in {"accepted", "rejected", "unsupported"}
+                    and cancellation.get("provider_cancel_status") not in {"accepted", "rejected", "unsupported", "requesting", "unknown"}
                 ):
                     # The persisted cancellation is the outbox intent. Admin
                     # resolution may commit before Redis admission; replay the
@@ -427,20 +524,22 @@ async def sweep_stuck_generations() -> dict[str, int]:
                             "reconciliation_cancellation_enqueue_failed",
                             generation_id=row.id, error_type=type(exc).__name__,
                         )
-                await _queue_unresolved_cancellation_review(row.id)
+                await _queue_unresolved_cancellation_review(
+                    row.id, force=cancellation.get("provider_cancel_status") in {"requesting", "unknown"},
+                )
                 expiry_minutes = max(
                     60,
                     int(settings.unsubmitted_cancellation_expiry_minutes),
                     (claim_lease_seconds() + 59) // 60,
                 )
                 requested_before = datetime.now(timezone.utc) - timedelta(minutes=expiry_minutes)
-                settled = await GenerationService(session)._settle_unsubmitted_cancellation(
-                    row,
-                    settled_by="reconciliation_sweep",
-                    requested_before=requested_before,
+                settled, disposition_recorded = await _settle_stuck_generation(
+                    row.id, cancellation_before=requested_before,
                 )
                 if settled:
                     repaired += 1
+                if not disposition_recorded and cursor_blocker is None:
+                    cursor_blocker = index
                 continue
 
             if row.status == GenerationStatus.POSTPROCESSING:
@@ -457,7 +556,7 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 continue
 
             if (
-                row.status == GenerationStatus.PROCESSING
+                row.status in (GenerationStatus.PROCESSING, GenerationStatus.RESERVING_CREDITS)
                 and (row.metadata_json or {}).get("reconciliation", {}).get("status") == "required"
             ):
                 # The external outcome is ambiguous and an admin review case
@@ -518,14 +617,14 @@ async def sweep_stuck_generations() -> dict[str, int]:
                     continue
                 # RESERVING_CREDITS without a provider id is a genuinely
                 # abandoned reservation.
-                settled = await GenerationService(session).settle_reconciliation_failure(
-                    row.id,
-                    error_code="STUCK_NO_PROVIDER_ID",
+                settled, disposition_recorded = await _settle_stuck_generation(
+                    row.id, error_code="STUCK_NO_PROVIDER_ID",
                     expected_status=GenerationStatus.RESERVING_CREDITS,
                 )
                 if settled:
-                    await session.commit()
                     repaired += 1
+                if not disposition_recorded and cursor_blocker is None:
+                    cursor_blocker = index
                 continue
 
             if settings.generation_provider != "fal":
@@ -632,7 +731,7 @@ async def sweep_stuck_generations() -> dict[str, int]:
                 recovered += 1
                 logger.info("reconciliation_recovered_provider_result", generation_id=row.id)
             elif status_observation.outcome == "provider_terminal_failure":
-                settled = await GenerationService(session).settle_reconciliation_failure(
+                settled, disposition_recorded = await _settle_stuck_generation(
                     row.id,
                     error_code="STUCK_PROVIDER_FAILED",
                     expected_status=GenerationStatus.PROCESSING,
@@ -640,15 +739,21 @@ async def sweep_stuck_generations() -> dict[str, int]:
                     provider_outcome=status_observation.outcome,
                 )
                 if settled:
-                    await session.commit()
                     repaired += 1
+                if not disposition_recorded and cursor_blocker is None:
+                    cursor_blocker = index
             # else still legitimately in progress on fal's side — leave it
 
         if stuck:
             # Commit the page cursor only after every row has been considered.
             # An interruption replays the page; all recovery actions are
-            # idempotent, and no unvisited suffix is skipped.
-            await _save_stuck_generation_cursor(session, stuck[-1])
+            # idempotent, and no unvisited suffix is skipped. A record whose
+            # unresolved disposition could not be durably recorded keeps the
+            # cursor before it so it stays eligible for a later sweep.
+            if cursor_blocker is None:
+                await _save_stuck_generation_cursor(session, stuck[-1])
+            elif cursor_blocker > 0:
+                await _save_stuck_generation_cursor(session, stuck[cursor_blocker - 1])
             await session.commit()
 
     logger.info(

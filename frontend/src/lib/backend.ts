@@ -88,11 +88,13 @@ export async function backendFetch<T>(
       | Record<string, unknown>
       | undefined;
     const code =
-      typeof error.code === "string"
-        ? error.code
-        : typeof root.code === "string"
-          ? root.code
-          : undefined;
+      response.status === 422 && Array.isArray(root.detail)
+        ? "REQUEST_VALIDATION_ERROR"
+        : typeof error.code === "string"
+          ? error.code
+          : typeof root.code === "string"
+            ? root.code
+            : undefined;
     throw new BackendError(message, code, details, response.status);
   }
   return body as T;

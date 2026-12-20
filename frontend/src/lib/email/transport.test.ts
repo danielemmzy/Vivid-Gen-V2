@@ -7,6 +7,7 @@ import {
   createEmailTransport,
   createSesTransport,
   EmailDeliveryError,
+  isIsolatedTestEmailEnvironment,
   passwordResetEmail,
   sendWithRetry,
   verificationEmail,
@@ -43,6 +44,75 @@ void test("production refuses capture delivery and incomplete SES configuration"
   );
   assert.throws(
     () => createEmailTransport({ environment: "production", provider: "ses" }),
+    (error: unknown) => error instanceof EmailDeliveryError && error.code === "EMAIL_CONFIG",
+  );
+});
+
+const isolatedIdentity = {
+  APP_ENV: "test",
+  VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "true",
+  VIVIDGEN_TEST_INSTANCE_ID: "9e2eaf0d-6226-4a91-bcd8-e5bd17c4d0f1",
+  VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: "9e2eaf0d-6226-4a91-bcd8-e5bd17c4d0f1",
+};
+
+void test("production capture is allowed only with complete isolated-test evidence", async () => {
+  assert.equal(isIsolatedTestEmailEnvironment(isolatedIdentity), true);
+  for (const mutated of [
+    { ...isolatedIdentity, APP_ENV: "production" },
+    { ...isolatedIdentity, VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "false" },
+    { ...isolatedIdentity, VIVIDGEN_TEST_INSTANCE_ID: undefined },
+    {
+      ...isolatedIdentity,
+      VIVIDGEN_TEST_INSTANCE_ID: "9E2EAF0D-6226-4A91-BCD8-E5BD17C4D0F1",
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: "9E2EAF0D-6226-4A91-BCD8-E5BD17C4D0F1",
+    },
+    {
+      ...isolatedIdentity,
+      VIVIDGEN_TEST_INSTANCE_ID: "not-a-uuid",
+      VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: "not-a-uuid",
+    },
+    { ...isolatedIdentity, VIVIDGEN_EXPECTED_TEST_INSTANCE_ID: "another-id" },
+  ]) {
+    assert.equal(isIsolatedTestEmailEnvironment(mutated), false);
+  }
+
+  const events: unknown[] = [];
+  const transport = createEmailTransport({
+    environment: "production",
+    provider: "capture",
+    logger: (event) => events.push(event),
+    testEnvironment: isolatedIdentity,
+  });
+  await transport.send(message);
+  assert.deepEqual(events, [
+    {
+      event: "email_captured",
+      provider: "capture",
+      kind: "verification",
+      recipientDomain: "example.com",
+    },
+  ]);
+  assert.equal(JSON.stringify(events).includes("secret-token"), false);
+
+  assert.throws(
+    () =>
+      createEmailTransport({
+        environment: "production",
+        provider: "capture",
+        testEnvironment: {
+          ...isolatedIdentity,
+          VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED: "false",
+        },
+      }),
+    (error: unknown) => error instanceof EmailDeliveryError && error.code === "EMAIL_CONFIG",
+  );
+  assert.throws(
+    () =>
+      createEmailTransport({
+        environment: "production",
+        provider: "ses",
+        testEnvironment: isolatedIdentity,
+      }),
     (error: unknown) => error instanceof EmailDeliveryError && error.code === "EMAIL_CONFIG",
   );
 });

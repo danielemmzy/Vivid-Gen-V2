@@ -55,6 +55,33 @@ export class EmailDeliveryError extends Error {
 
 export type CaptureLogger = (event: EmailEvent) => void;
 
+export type TestIsolationEnvironment = {
+  APP_ENV?: string;
+  VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED?: string;
+  VIVIDGEN_TEST_INSTANCE_ID?: string;
+  VIVIDGEN_EXPECTED_TEST_INSTANCE_ID?: string;
+};
+
+const CANONICAL_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * Production capture delivery is allowed only inside the explicit isolated
+ * acceptance runtime, never as a default production configuration.
+ */
+export function isIsolatedTestEmailEnvironment(
+  values: TestIsolationEnvironment = {},
+): boolean {
+  const instanceId = values.VIVIDGEN_TEST_INSTANCE_ID;
+  return (
+    values.APP_ENV === "test" &&
+    values.VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED === "true" &&
+    typeof instanceId === "string" &&
+    CANONICAL_UUID.test(instanceId) &&
+    values.VIVIDGEN_EXPECTED_TEST_INSTANCE_ID === instanceId
+  );
+}
+
 export function createCaptureTransport(
   logger: CaptureLogger = () => undefined,
 ): EmailTransport {
@@ -186,12 +213,18 @@ export function createEmailTransport(options: {
   from?: string;
   configurationSet?: string;
   logger?: CaptureLogger;
+  testEnvironment?: TestIsolationEnvironment;
 }): EmailTransport {
   if (options.environment === "production" && options.provider !== "ses") {
-    throw new EmailDeliveryError(
-      "Production email delivery must use SES; capture delivery is disabled",
-      { code: "EMAIL_CONFIG", retryable: false },
-    );
+    const isolatedCaptureAllowed =
+      options.provider === "capture" &&
+      isIsolatedTestEmailEnvironment(options.testEnvironment);
+    if (!isolatedCaptureAllowed) {
+      throw new EmailDeliveryError(
+        "Production email delivery must use SES; capture delivery is disabled outside the isolated test runtime",
+        { code: "EMAIL_CONFIG", retryable: false },
+      );
+    }
   }
 
   if (options.provider === "capture") {

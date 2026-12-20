@@ -1,13 +1,88 @@
-FROM node:22-alpine
+# syntax=docker/dockerfile:1
+# Production-mode frontend image for the isolated V2 acceptance runtime.
+#
+# Build-time configuration (Next.js inlines NEXT_PUBLIC_* and validates
+# src/env.js during `next build`) is separated from runtime configuration,
+# which the Compose service supplies at container start. No secrets are
+# persisted from the build layer: build values are synthetic test-only values.
+# The synthetic isolated-test identity below is only used for the build-time
+# production email guard; runtime Compose env must match the live instance.
 
+# Prisma's query and schema engines link against OpenSSL 3, which is not
+# guaranteed to be present in the slim Node.js base image.
+FROM node:22-bookworm-slim AS base
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+FROM base AS deps
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci
+# Lifecycle scripts stay disabled; Prisma generation is explicit. Supply an
+# inert build-only datasource so generation never expects a real DB URL.
+ENV DATABASE_URL=postgresql://build:build@127.0.0.1:5432/vividgen_build_only?schema=auth
+RUN npm ci --ignore-scripts \
+    && node node_modules/prisma/build/index.js generate
+
+# Lightweight migration authority image for Prisma's `auth` schema.
+FROM deps AS migrate
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1
+RUN mkdir -p /home/node/.cache && chown -R node:node /home/node/.cache
+USER node
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+
+FROM base AS builder
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1 \
+    APP_ENV=test \
+    VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED=true \
+    VIVIDGEN_TEST_INSTANCE_ID=9e2eaf0d-6226-4a91-bcd8-e5bd17c4d0f1 \
+    VIVIDGEN_EXPECTED_TEST_INSTANCE_ID=9e2eaf0d-6226-4a91-bcd8-e5bd17c4d0f1
+COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+COPY --from=deps /app/generated ./generated
+ARG NEXT_PUBLIC_SMALL_CREDIT_ID=test-small-credit-pack
+ARG NEXT_PUBLIC_MEDIUM_CREDIT_ID=test-medium-credit-pack
+ARG NEXT_PUBLIC_LARGE_CREDIT_ID=test-large-credit-pack
+ARG BUILD_BACKEND_API_URL=http://test-api:8000
+ARG BUILD_BACKEND_INTERNAL_SECRET=test-only-internal-secret-not-for-any-other-environment
+ARG BUILD_BETTER_AUTH_SECRET=test-only-better-auth-secret-not-for-any-other-environment
+ARG BUILD_POLAR_WEBHOOK_SECRET=test-only-polar-webhook-secret
+ENV NEXT_PUBLIC_SMALL_CREDIT_ID=${NEXT_PUBLIC_SMALL_CREDIT_ID} \
+    NEXT_PUBLIC_MEDIUM_CREDIT_ID=${NEXT_PUBLIC_MEDIUM_CREDIT_ID} \
+    NEXT_PUBLIC_LARGE_CREDIT_ID=${NEXT_PUBLIC_LARGE_CREDIT_ID} \
+    DATABASE_URL=postgresql://build:build@127.0.0.1:5432/vividgen_build_only?schema=auth \
+    BACKEND_API_URL=${BUILD_BACKEND_API_URL} \
+    BACKEND_INTERNAL_SECRET=${BUILD_BACKEND_INTERNAL_SECRET} \
+    BETTER_AUTH_SECRET=${BUILD_BETTER_AUTH_SECRET} \
+    BETTER_AUTH_URL=http://127.0.0.1:13001 \
+    BETTER_AUTH_TRUSTED_ORIGINS=http://127.0.0.1:13001 \
+    POLAR_ACCESS_TOKEN=test-disabled \
+    POLAR_WEBHOOK_SECRET=${BUILD_POLAR_WEBHOOK_SECRET} \
+    EMAIL_PROVIDER=capture
+RUN node node_modules/next/dist/bin/next build
 
-ENV NODE_ENV=test \
-    NEXT_TELEMETRY_DISABLED=1
-
+FROM base AS runner
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    CHECKPOINT_DISABLE=1
+RUN groupadd --system nextjs && useradd --system --gid nextjs --home-dir /app nextjs
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/next.config.js ./next.config.js
+COPY --from=builder /app/tsconfig.json ./tsconfig.json
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/generated ./generated
+COPY --from=builder /app/.next ./.next
+COPY --from=builder /app/public ./public
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/src/env.js ./src/env.js
+RUN chown -R nextjs:nextjs /app
+USER nextjs
 EXPOSE 3000
-CMD ["npm", "run", "dev", "--", "--hostname", "0.0.0.0", "--port", "3000"]
+CMD ["./node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]

@@ -1,4 +1,20 @@
-# Extends the test-only API image with the project's isolated test tools.
-FROM vividgen-p0-test-api-base:latest
+# Isolated V2 integration-test runtime image: API, worker, migration and
+# pytest runner all use this one pinned image so every service runs the same
+# candidate source with production-equivalent dependencies plus test tooling.
+FROM python:3.12-slim
 
-RUN pip install --no-cache-dir "pytest>=8.3,<9" "pytest-asyncio>=0.24,<1"
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg curl \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+COPY . .
+
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]

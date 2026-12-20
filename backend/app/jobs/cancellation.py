@@ -24,9 +24,9 @@ def _with_cancel_status(row: Generation, status: str, *, reason: str | None = No
 async def cancel_generation_provider(ctx, generation_id: str) -> None:
     """Request cancellation, but leave financial settlement to the callback.
 
-    Repeated ARQ deliveries may repeat an in-flight provider cancel request.
-    This operation cannot create generation work or settle credits; only the
-    authoritative completion/cancellation callback can do either.
+    A committed 'requesting' marker may already have reached the provider.
+    Redis delivery identity is not provider-effect idempotency: uncertain
+    requests go to observation/review, never a blind second remote send.
     """
     async with system_session() as session:
         row = await GenerationRepository(session).get_for_update(generation_id)
@@ -39,6 +39,11 @@ async def cancel_generation_provider(ctx, generation_id: str) -> None:
 
         cancellation = (row.metadata_json or {}).get("cancellation") or {}
         if cancellation.get("provider_cancel_status") in {"accepted", "rejected", "unsupported"}:
+            return
+        if cancellation.get("provider_cancel_status") in {"requesting", "unknown"}:
+            _with_cancel_status(row, "unknown", reason="provider_cancellation_outcome_unknown")
+            await session.commit()
+            await _queue_cancel_review(generation_id)
             return
 
         model_snapshot = (row.metadata_json or {}).get("model_snapshot") or {}
@@ -61,25 +66,37 @@ async def cancel_generation_provider(ctx, generation_id: str) -> None:
             if 400 <= exc.status_code < 500 and exc.status_code not in {408, 429}:
                 # A definitive rejection (for example, work is already too
                 # far along) still leaves financial settlement to the callback.
-                row = await GenerationRepository(session).get_for_update(generation_id)
-                if row and GenerationStatus(row.status) == GenerationStatus.CANCELLATION_REQUESTED:
-                    _with_cancel_status(row, "rejected", reason="provider_rejected_cancellation")
-                    await session.commit()
+                await _record_cancel_outcome(generation_id, request_id, provider_model_id,
+                    "rejected", reason="provider_rejected_cancellation")
                 return
-            await _record_uncertain_failure(session, generation_id)
+            await _record_cancel_outcome(generation_id, request_id, provider_model_id,
+                "unknown", reason="provider_cancellation_outcome_unknown")
+            await _queue_cancel_review(generation_id)
             raise
         except Exception:
-            await _record_uncertain_failure(session, generation_id)
+            await _record_cancel_outcome(generation_id, request_id, provider_model_id,
+                "unknown", reason="provider_cancellation_outcome_unknown")
+            await _queue_cancel_review(generation_id)
             raise
 
+        await _record_cancel_outcome(generation_id, request_id, provider_model_id, "accepted")
+
+
+async def _record_cancel_outcome(
+    generation_id: str, request_id: str, model_id: str, status: str, *, reason: str | None = None,
+) -> None:
+    # Re-enter the actual system-role transaction after the pre-I/O commit.
+    # Never mark a newer provider request using an older call's response.
+    async with system_session() as session:
         row = await GenerationRepository(session).get_for_update(generation_id)
-        if row and GenerationStatus(row.status) == GenerationStatus.CANCELLATION_REQUESTED:
-            _with_cancel_status(row, "accepted")
+        if (row and row.status == GenerationStatus.CANCELLATION_REQUESTED
+            and row.provider_request_id == request_id
+            and ((row.metadata_json or {}).get("model_snapshot") or {}).get("provider_model_id") == model_id):
+            _with_cancel_status(row, status, reason=reason)
             await session.commit()
 
 
-async def _record_uncertain_failure(session, generation_id: str) -> None:
-    row = await GenerationRepository(session).get_for_update(generation_id)
-    if row and GenerationStatus(row.status) == GenerationStatus.CANCELLATION_REQUESTED:
-        _with_cancel_status(row, "unknown", reason="provider_cancellation_outcome_unknown")
-        await session.commit()
+async def _queue_cancel_review(generation_id: str) -> None:
+    from app.scheduler.tasks import _queue_unresolved_cancellation_review
+
+    await _queue_unresolved_cancellation_review(generation_id, force=True)

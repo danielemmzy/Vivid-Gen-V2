@@ -34,7 +34,8 @@ from .test_admin_provider_observation_recovered import _factory, _seed_uncertain
 pytestmark = pytest.mark.integration
 
 
-async def test_admin_cancellation_commit_survives_lost_admission(db_engine, as_system, monkeypatch):
+@pytest.mark.parametrize("uncertain_provider_response", [False, True])
+async def test_admin_cancellation_commit_survives_lost_admission(db_engine, as_system, monkeypatch, uncertain_provider_response):
     case_id, generation_id, request_id = await _seed_uncertain_case(db_engine, as_system)
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -98,6 +99,8 @@ async def test_admin_cancellation_commit_survives_lost_admission(db_engine, as_s
 
     async def contained_cancel(_self, model_id, provider_request_id):
         provider_calls.append((model_id, provider_request_id))
+        if uncertain_provider_response:
+            raise TimeoutError("contained lost cancellation response after transport invocation")
 
     monkeypatch.setattr(queue, "get_queue", use_test_pool)
     monkeypatch.setattr(queue, "enqueue_provider_cancellation", real_enqueue)
@@ -120,7 +123,7 @@ async def test_admin_cancellation_commit_survives_lost_admission(db_engine, as_s
             await as_system(session)
             generation = await session.get(Generation, generation_id)
             assert generation.status == "cancellation_requested"
-            assert generation.metadata_json["cancellation"]["provider_cancel_status"] == "accepted"
+            assert generation.metadata_json["cancellation"]["provider_cancel_status"] == ("unknown" if uncertain_provider_response else "accepted")
             assert generation.provider_request_id == request_id
             assert generation.credits_reserved == 10
             assert generation.credits_charged == 0
@@ -132,9 +135,19 @@ async def test_admin_cancellation_commit_survives_lost_admission(db_engine, as_s
                 CreditTransaction.generation_id == generation_id,
                 CreditTransaction.type == "GENERATION_RESERVATION",
             ))).scalars().all() == [-10]
-            assert (await session.get(AdminReviewCase, case_id)).status == "resolved"
+            assert (await session.get(AdminReviewCase, case_id)).status == ("open" if uncertain_provider_response else "resolved")
         await sweep_stuck_generations()
         assert job_id.encode() not in await pool.zrange(queue_name, 0, -1)
+        if uncertain_provider_response:
+            # Redis result retention is not a provider idempotency contract.
+            # Remove ONLY this test's job result and replay the SAME logical
+            # cancellation into a new registered worker after process restart.
+            await pool.delete(f"{result_key_prefix}{job_id}")
+            await real_enqueue(generation_id)
+            restarted = Worker(functions=WorkerSettings.functions,
+                redis_settings=RedisSettings.from_dsn(settings.redis_url),
+                queue_name=queue_name, burst=True, max_burst_jobs=1, handle_signals=False)
+            await asyncio.wait_for(restarted.async_run(), timeout=20)
         assert len(provider_calls) == 1
     finally:
         await pool.zrem(queue_name, job_id)

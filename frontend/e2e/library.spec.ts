@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { execFileSync } from "node:child_process";
+import type { APIRequestContext } from "@playwright/test";
 import { isolatedPostgresContainer } from "./test-db-container";
+import { runFixtureQuery } from "./test-database";
 
 /**
  * Generations library paging, against the real backend and database.
@@ -15,6 +16,7 @@ const email = process.env.E2E_EDITOR_EMAIL;
 const password = process.env.E2E_EDITOR_PASSWORD;
 const dbContainer = isolatedPostgresContainer();
 const enabled = Boolean(projectId && email && password);
+const fixtureProjectId = projectId ?? "";
 
 test.skip(
   !enabled,
@@ -23,41 +25,18 @@ test.skip(
 
 test.setTimeout(120_000);
 
-function sql(query: string): string[][] {
-  const output = execFileSync(
-    "docker",
-    [
-      "exec",
-      dbContainer,
-      "psql",
-      "-U",
-      "postgres",
-      "-d",
-      "vividgen",
-      "-t",
-      "-A",
-      "-F",
-      "|",
-      "-c",
-      query,
-    ],
-    { encoding: "utf8" },
-  );
-  return output
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.split("|"));
+function sql(query: string, values: Record<string, string> = {}): string[][] {
+  return runFixtureQuery(query, values, process.env, dbContainer);
 }
 
-function firstRow(query: string): string[] {
-  return sql(query)[0] ?? [];
+function firstRow(query: string, values: Record<string, string> = {}): string[] {
+  return sql(query, values)[0] ?? [];
 }
 
 const PAGE_TOTAL = 55;
 
 async function signIn(
-  request: import("@playwright/test").APIRequestContext,
+  request: APIRequestContext,
   origin: string,
 ) {
   // Better Auth rate-limits /sign-in/email, so retry a burst briefly.
@@ -76,13 +55,15 @@ async function signIn(
 
 function cleanup(userId: string) {
   sql(
-    `delete from core.generation where user_id = '${userId}' and id like 'gen_e2e_page_%'`,
+    "delete from core.generation where user_id = :'user_id' and id like 'gen_e2e_page_%'",
+    { user_id: userId },
   );
 }
 
 function cleanupProjects(userId: string) {
   sql(
-    `delete from core.project where user_id = '${userId}' and id like 'proj_e2e_page_%'`,
+    "delete from core.project where user_id = :'user_id' and id like 'proj_e2e_page_%'",
+    { user_id: userId },
   );
 }
 
@@ -95,14 +76,16 @@ test("the generation library loads older pages and keeps filters honest", async 
   await signIn(context.request, origin);
 
   const [userId = ""] = firstRow(
-    `select user_id from core.project where id = '${projectId}'`,
+    "select user_id from core.project where id = :'project_id'",
+    { project_id: fixtureProjectId },
   );
   expect(userId).not.toBe("");
 
   cleanup(userId);
   const totalBefore = Number(
     firstRow(
-      `select count(*) from core.generation where user_id = '${userId}'`,
+      "select count(*) from core.generation where user_id = :'user_id'",
+      { user_id: userId },
     )[0],
   );
 
@@ -116,13 +99,14 @@ test("the generation library loads older pages and keeps filters honest", async 
      )
      select
         'gen_e2e_page_' || lpad(i::text, 2, '0'),
-        '${userId}',
+        :'user_id',
         'E2E paged generation ' || lpad(i::text, 2, '0'),
         'text_to_image', 'completed', 'wan-2.2-ti2v-5b-i2v',
         0, 0, 0, 0, '[]'::json,
         now() + interval '1 hour' - (i || ' seconds')::interval,
         now()
      from generate_series(0, ${PAGE_TOTAL - 1}) as i`,
+    { user_id: userId },
   );
 
   const expectedTotal = totalBefore + PAGE_TOTAL;
@@ -178,13 +162,17 @@ test("the project library loads older pages without hiding the cap", async ({
   await signIn(context.request, origin);
 
   const [userId = ""] = firstRow(
-    `select user_id from core.project where id = '${projectId}'`,
+    "select user_id from core.project where id = :'project_id'",
+    { project_id: fixtureProjectId },
   );
   expect(userId).not.toBe("");
 
   cleanupProjects(userId);
   const totalBefore = Number(
-    firstRow(`select count(*) from core.project where user_id = '${userId}'`)[0],
+    firstRow(
+      "select count(*) from core.project where user_id = :'user_id'",
+      { user_id: userId },
+    )[0],
   );
 
   // Future timestamps make these rows deterministically newer than the seeded
@@ -196,13 +184,14 @@ test("the project library loads older pages without hiding the cap", async ({
      )
      select
         'proj_e2e_page_' || lpad(i::text, 2, '0'),
-        '${userId}',
+        :'user_id',
         'E2E paged project ' || lpad(i::text, 2, '0'),
         'Paging fixture',
         'draft', '16:9', '1080p',
         now() + interval '1 hour' - (i || ' seconds')::interval,
         now()
      from generate_series(0, ${PAGE_TOTAL - 1}) as i`,
+    { user_id: userId },
   );
 
   const expectedTotal = totalBefore + PAGE_TOTAL;
@@ -313,9 +302,9 @@ test("a project can be renamed from its page and the change persists", async ({
   await signIn(context.request, origin);
 
   function restoreFixtureTitle() {
-    sql(
-      `update core.project set title = 'E2E editor project' where id = '${projectId}'`,
-    );
+    sql("update core.project set title = 'E2E editor project' where id = :'project_id'", {
+      project_id: fixtureProjectId,
+    });
   }
 
   try {
@@ -346,7 +335,8 @@ test("a project can be renamed from its page and the change persists", async ({
     ).toBeVisible();
 
     const [storedTitle = ""] = firstRow(
-      `select title from core.project where id = '${projectId}'`,
+      "select title from core.project where id = :'project_id'",
+      { project_id: fixtureProjectId },
     );
     expect(storedTitle).toBe("E2E renamed project");
   } finally {

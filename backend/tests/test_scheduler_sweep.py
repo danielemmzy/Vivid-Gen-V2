@@ -62,6 +62,9 @@ class _Session:
     async def commit(self) -> None:
         self._harness.commits += 1
 
+    async def rollback(self) -> None:
+        self._harness.rollbacks += 1
+
     async def get(self, _model, _key, **_kwargs):
         return self._harness.checkpoint
 
@@ -77,6 +80,7 @@ class Harness:
         self.submission: list[str] = []
         self.refunds: list[tuple[str, str, int, str]] = []
         self.commits = 0
+        self.rollbacks = 0
         self.cutoffs: list[datetime] = []
         self.locked: list[str] = []
         self.status_calls: list[str] = []
@@ -240,7 +244,7 @@ def _install(
 
     monkeypatch.setattr(tasks, "system_session", fake_system_session)
 
-    async def fake_review_queue(_generation_id: str) -> bool:
+    async def fake_review_queue(_generation_id: str, *, force=False) -> bool:
         # These decision-table tests cover whether an old unsubmitted
         # cancellation may settle. Persistent review queue writes require the
         # isolated PostgreSQL integration suite.
@@ -866,11 +870,11 @@ async def test_recovered_cancellation_is_automatically_readmitted(monkeypatch, p
 
     monkeypatch.setattr("app.jobs.queue.enqueue_provider_cancellation", enqueue)
     result, harness = await _run(monkeypatch, [row])
-    assert dispatches == [row.id]
+    assert dispatches == ([row.id] if provider_cancel_status is None else [])
     assert row.status == GenerationStatus.CANCELLATION_REQUESTED
     assert row.provider_request_id == "current-request"
     assert harness.refunds == []
-    assert result["recovered"] == 1
+    assert result["recovered"] == (1 if provider_cancel_status is None else 0)
 
 
 async def test_cancellation_recovery_enqueue_failure_does_not_starve_later_entry(monkeypatch):

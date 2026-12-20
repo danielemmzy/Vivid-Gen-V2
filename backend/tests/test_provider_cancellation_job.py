@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -59,6 +60,7 @@ def _wire_job(monkeypatch, row, cancel):
     monkeypatch.setattr(cancellation_job, "system_session", open_session)
     monkeypatch.setattr(cancellation_job, "GenerationRepository", _Repository)
     monkeypatch.setattr(cancellation_job, "FalProvider", _Provider, raising=False)
+    monkeypatch.setattr("app.scheduler.tasks._queue_unresolved_cancellation_review", AsyncMock(return_value=True))
     return session
 
 
@@ -99,7 +101,7 @@ async def test_provider_without_cancel_support_keeps_job_and_credits_pending(mon
 
 
 @pytest.mark.asyncio
-async def test_unknown_cancel_outcome_stays_pending_and_is_retryable(monkeypatch):
+async def test_unknown_cancel_outcome_stays_pending_without_blind_remote_replay(monkeypatch):
     async def timeout(*_args):
         raise TimeoutError("provider response timed out")
 
@@ -114,6 +116,23 @@ async def test_unknown_cancel_outcome_stays_pending_and_is_retryable(monkeypatch
     assert row.credits_reserved == 90
     assert row.credits_charged == 0
     assert session.commits == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("previous", ["unknown", "requesting"])
+async def test_restart_after_uncertain_cancel_does_not_repeat_the_remote_effect(monkeypatch, previous):
+    row = _row()
+    row.metadata_json["cancellation"]["provider_cancel_status"] = previous
+
+    async def forbidden_repeat(*_args):
+        pytest.fail("an uncertain cancellation may already have reached the provider")
+
+    _wire_job(monkeypatch, row, forbidden_repeat)
+    await cancellation_job.cancel_generation_provider({}, row.id)
+    assert row.metadata_json["cancellation"]["provider_cancel_status"] == "unknown"
+    assert row.status == GenerationStatus.CANCELLATION_REQUESTED
+    assert row.credits_reserved == 90
+    assert row.credits_charged == 0
 
 
 @pytest.mark.parametrize("status_code", [408, 429, 500, 503])

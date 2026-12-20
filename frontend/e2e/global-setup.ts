@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { FullConfig } from "@playwright/test";
 
 export default async function globalSetup(_config: FullConfig) {
@@ -11,8 +12,13 @@ export default async function globalSetup(_config: FullConfig) {
 
   // Inspect Compose labels, dedicated volumes, localhost port bindings and
   // the internal-only network before the first browser test can sign in/write.
-  const verifier = resolve(process.cwd(), "../backend/scripts/verify_isolated_test_runtime.py");
-  execFileSync("python", [verifier], {
+  const verifier = resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    "../../backend/scripts/verify_isolated_test_runtime.py",
+  );
+  const python =
+    process.env.VIVIDGEN_TEST_PYTHON ?? (process.platform === "win32" ? "python" : "python3");
+  execFileSync(python, [verifier], {
     env: process.env,
     stdio: "pipe",
     timeout: 30_000,
