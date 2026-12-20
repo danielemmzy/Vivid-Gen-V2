@@ -384,18 +384,75 @@ async def _mark_latest_attempt(session, generation: Generation, *, status: str, 
 
 
 async def _download(url: str, local_path: str) -> None:
+    limit = settings.max_upload_bytes
+    if limit <= 0:
+        raise ValueError("Provider media size limit must be positive.")
     if url.startswith("file://"):
-        # Used only by the fake provider's local fixtures (see
-        # providers/fake/client.py) — no network call, works fully offline.
-        import shutil
-        shutil.copyfile(url[len("file://"):], local_path)
+        # Local reads are solely the packaged, non-production fake fixtures,
+        # never an arbitrary path supplied in provider completion metadata.
+        from app.services.providers.fake.client import _FIXTURES_DIR
+
+        if settings.generation_provider != "fake" or settings.app_env not in {"test", "development"}:
+            raise ValueError("Provider local media access is disabled.")
+        source = Path(url[len("file://"):]).resolve()
+        fixtures = {(_FIXTURES_DIR / name).resolve() for name in ("sample.png", "sample.mp4")}
+        if source not in fixtures:
+            raise ValueError("Provider media must use an approved fake fixture.")
+        size = source.stat().st_size
+        if size <= 0 or size > limit:
+            raise ValueError("Provider media exceeds the size limit or is empty.")
+        # Both endpoints are private job paths; bounded reads also cover a
+        # changed source without trusting only the preliminary stat.
+        created = False
+        try:
+            with source.open("rb") as src, open(local_path, "xb") as dest:
+                created = True
+                total = 0
+                while chunk := src.read(min(65536, limit + 1)):
+                    total += len(chunk)
+                    if total > limit:
+                        raise ValueError("Provider media exceeds the size limit.")
+                    dest.write(chunk)
+                if total != size:
+                    raise ValueError("Provider media size changed during acquisition.")
+        except BaseException:
+            if created:
+                Path(local_path).unlink(missing_ok=True)
+            raise
         return
-    async with httpx.AsyncClient(timeout=180) as client:
-        async with client.stream("GET", url) as response:
-            response.raise_for_status()
-            with open(local_path, "wb") as f:
-                async for chunk in response.aiter_bytes(1024 * 1024):
-                    f.write(chunk)
+    if not url.startswith("https://"):
+        raise ValueError("Provider media requires HTTPS.")
+    try:
+        async with httpx.AsyncClient(timeout=180) as client:
+            async with client.stream("GET", url, headers={"Accept-Encoding": "identity"}) as response:
+                response.raise_for_status()
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise ValueError("Provider media must use an unencoded byte representation.")
+                declared = response.headers.get("content-length")
+                if declared is not None and (
+                    not declared.isascii() or not declared.isdecimal()
+                    or not 0 < int(declared) <= limit
+                ):
+                    raise ValueError("Provider media declared size exceeds the size limit or is invalid.")
+                created = False
+                try:
+                    with open(local_path, "xb") as f:
+                        created = True
+                        total = 0
+                        async for chunk in response.aiter_bytes(min(65536, limit + 1)):
+                            total += len(chunk)
+                            if total > limit:
+                                raise ValueError("Provider media exceeds the size limit.")
+                            f.write(chunk)
+                        if total == 0 or (declared is not None and total != int(declared)):
+                            raise ValueError("Provider media size does not match the acquired bytes.")
+                except BaseException:
+                    if created:
+                        Path(local_path).unlink(missing_ok=True)
+                    raise
+    except httpx.HTTPError:
+        # Signed provider URLs must not escape through finalization logs/errors.
+        raise ValueError("Provider media acquisition failed.") from None
 
 
 async def _fail_and_refund(session, generation_id: str, error_code: str, error_message: str) -> None:

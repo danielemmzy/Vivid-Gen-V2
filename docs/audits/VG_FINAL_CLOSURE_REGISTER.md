@@ -100,6 +100,14 @@ Baseline checked: `codex/performance-integration-clean` at `831f924711cd371994fa
 
 “Correction reported” means implementation and producer evidence only. Every finding and screen remains unaccepted until the independent reviewer evaluates the candidate-bound evidence. Safe limited-functionality, complete approved product, and deployment-ready status must be reported separately.
 
+## Latest owner/independent steering — hybrid lane
+
+Kevin's supplied review of `75bb084` accepts the bounded VG-UI-006 correction; VG-FIN-003 and VG-SEC-001 remain independently closed for their existing bounded requirements. New mandatory residual VG-OPS-002 concerns refund-page fairness after a refused production mirror. VG-ADM-006 additionally requires no blind replay of uncertain remote cancellation; VG-FIN-007 additionally requires release of definitively refused, never-admitted Dubbing intent. These residuals are OPEN, not covered by the previous 636/95 subset counts.
+
+Owner selected Windows-PC Docker acceptance and lightweight VPS implementation/testing. No Docker/Podman installation or production-build retry on the shared VPS. Native inspection found usable PostgreSQL 16 binaries, cached Chromium and bundled media tools, but Redis is absent from inspected locations and unprivileged namespace probes failed. No native service or database was provisioned. Available RAM varied around 2.2–2.5 GiB, swap is full, disk has 12 GiB free. Cache/workspace size observations and non-destructive recovery opportunities are in `HERMES_CONTINUATION.md`; no files, processes, worktrees, services or swap were changed to reclaim resources.
+
+VG-MED-001 / VG-GEN-002 acquisition sub-boundary is corrected: the existing generation download now has a streaming byte cap and declared-size consistency check, safe partial-file cleanup, HTTPS-only remote acquisition, test/development-only packaged local fixtures, and sanitized HTTP failures. Producer focused verification: 17 passed, exit 0 (`tests/test_generation_acquisition.py tests/test_generation_output_validation.py`). This is not closure of validated-object identity, recoverable publication, actual scheduler/worker adoption or financial acceptance. Those remain mandatory.
+
 ## Linux closure campaign — December 20, 2026
 
 The starting source was verified clean at `442dc82efceaefc5c4aaa266d268751d2b742221`, matching fetched origin. The latest owner-supplied Kevin review (December 19, 19:00 Africa/Lagos) supersedes historical blanket statements above: bounded VG-FIN-003 and VG-SEC-001 requirements are independently closed; VG-ADM-005 current-attempt binding is source-verified. No other independent closure is claimed.

@@ -1,5 +1,18 @@
 # Hermes final closure continuation
 
+## Latest steering — hybrid acceptance / Kevin review of 75bb084
+
+- Previous implementation and sanitized evidence are now published: `75bb084cfa95dec7e9b51b5fb678b8bc2a9fe02d`; exact remote SHA verified. Its 636/95/typecheck/FFmpeg evidence remains candidate-bound, not full acceptance.
+- Product Owner selected VPS implementation + lightweight focused tests, existing Windows PC for Docker/database/worker/build/browser acceptance. NO Docker/Podman installation, production build retry, native provisioning, deletions, swap changes or unrelated process termination on this VPS.
+- Kevin accepted bounded VG-UI-006; preserve it alongside VG-FIN-003 and VG-SEC-001. New priorities: VG-OPS-002 per-record refund rollback/fairness; VG-ADM-006 uncertain remote cancellation must not be blindly repeated; VG-FIN-007 definitive pre-admission refusal must unlock Dubbing correction while uncertainty retains identity.
+- Targeted read-only inspection found PostgreSQL 16.16 (`/usr/lib/postgresql/16/bin/{postgres,initdb,pg_ctl}`), Python 3.12.3, Node 22.23.5, cached Playwright 1.65.0 Chromium headless shell with no missing linked libraries, and bundled FFmpeg/FFprobe. Redis server absent from PATH and inspected tool/cache roots. Bubblewrap network probe failed `RTM_NEWADDR: Operation not permitted`; unshare UID mapping also refused. Native containment is NOT established and will not be weakened to proceed.
+- RAM availability varied 2.2–2.5 GiB during inspection; 4 GiB swap full; 12 GiB disk available. Read-only sizes: npm cache 815 MiB, uv cache 1001 MiB, browser cache 700 MiB, Hermes scratch 2.7 GiB, Vivid node_modules 1.4 GiB, partial .next 80 KiB. No deletion performed. Owner-review opportunities only: identify obsolete cache versions/artifacts and idle preview servers; do not terminate agents, remove worktrees or discard evidence/dependencies automatically. Partial .next recovery is negligible.
+- VG-MED-001 / VG-GEN-002 acquisition slice: `_download` now enforces the existing byte cap while streaming, rejects contradictory/invalid declared sizes, requires HTTPS/identity encoding, removes only its own partial file, preserves existing destinations, and limits local reads to packaged fake fixtures in test/development. HTTP errors are sanitized before finalizer logging. No migration or external effects.
+- RED: oversize stream first failed to raise; declared-size and unrestricted-local-read controls then failed as expected. GREEN: `cd backend; /home/developer/.hermes/cache/scratch/vivid-closure-venv/bin/python -m pytest tests/test_generation_acquisition.py tests/test_generation_output_validation.py -q --tb=short` — exit 0, 17 passed. Raw log `/home/developer/.hermes/cache/scratch/vivid-acquisition-verified.log`. Full adoption/publication/recovery acceptance remains open.
+- Exact next action after publishing this slice: add the VG-OPS-002 invalid-then-valid sweep regression and isolate settlement transactions without expiring the remaining page; then cancellation uncertainty and Dubbing definitive refusal. Prepare the PC runner for independent review before any writing execution. Do not execute unsafe legacy browser SQL.
+
+The older continuation below is retained as historical detail; the hybrid selection and latest Kevin dispositions above supersede its native-runtime/build suggestions.
+
 ## Current candidate and scope
 
 - Branch: `codex/performance-integration-clean`.
