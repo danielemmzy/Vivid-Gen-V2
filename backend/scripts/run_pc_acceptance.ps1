@@ -517,8 +517,12 @@ try {
     Write-Log "Frontend/backend live database isolation identity confirmed"
 
     Write-Log "PHASE recovered backend tests"
+    # The complete maintained inventory, not a hand-picked subset: recovered
+    # interruption/ledger regressions, the PostgreSQL integration tree, and
+    # every non-database unit test (which covers the focused cohorts below).
     $runnerTestArgs = @(
         "tests/integration_recovered",
+        "tests/integration",
         "tests/test_scheduler_refund_fairness.py",
         "tests/test_scheduler_sweep.py",
         "tests/test_provider_cancellation_job.py",
@@ -527,6 +531,14 @@ try {
     )
     $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q") + $runnerTestArgs
     Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
+
+    Write-Log "PHASE backend unit tests"
+    $unitTestArgs = @(
+        "run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
+        "test-runner", "python", "-m", "pytest", "-q",
+        "tests", "--ignore=tests/integration", "--ignore=tests/integration_recovered"
+    )
+    Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
 
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
