@@ -33,4 +33,4 @@ class ProjectNotReadyError(VividGenError):
 async def repurpose_as_shorts(session: AsyncSession, user_id: str, project: Project, body: RepurposeRequest):
     if not project.output_s3_key:
         raise ProjectNotReadyError("This project has no completed output to repurpose yet")
-    return await generate_shorts(session, user_id, project.id, ShortsRequest(source_video_s3_key=project.output_s3_key, max_clips=body.max_clips))
+    return await generate_shorts(session, user_id, project, ShortsRequest(source_video_s3_key=project.output_s3_key, max_clips=body.max_clips))

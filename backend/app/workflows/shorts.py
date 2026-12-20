@@ -17,6 +17,7 @@ already been transcribed before (currently re-transcribes every time,
 which is correct but wasteful if called twice on the same source).
 """
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
@@ -34,10 +35,48 @@ from app.services.storage.s3 import download_to_path, upload_from_path
 
 logger = get_logger(__name__)
 
+SHORTS_JOB_KEY = "shorts_job"
+
 
 class ShortsRequest(BaseModel):
     source_video_s3_key: str
     max_clips: int = Field(default=5, ge=1, le=10)
+
+
+def shorts_job_state(project) -> dict | None:
+    """The persisted Shorts run for a project, if this project ever started one."""
+    metadata = getattr(project, "metadata_json", None) or {}
+    state = metadata.get(SHORTS_JOB_KEY)
+    return dict(state) if isinstance(state, dict) else None
+
+
+def record_shorts_job(
+    project,
+    *,
+    status: str,
+    source_key: str,
+    max_clips: int,
+    clip_ids: list[str] | None = None,
+    error: str | None = None,
+) -> dict:
+    """Persist Shorts progress so an interrupted request is recoverable.
+
+    Clips are appended as they are produced, so a client that lost the
+    response can read back whatever finished instead of re-uploading the
+    source and paying for a second transcription.
+    """
+    previous = shorts_job_state(project) or {}
+    state = {
+        "status": status,
+        "source_key": source_key,
+        "max_clips": int(max_clips),
+        "clip_ids": list(clip_ids if clip_ids is not None else previous.get("clip_ids") or []),
+        "error": error if error is not None else (None if status != "failed" else previous.get("error")),
+        "started_at": previous.get("started_at") or datetime.now(UTC).isoformat(),
+        "updated_at": datetime.now(UTC).isoformat(),
+    }
+    project.metadata_json = {**(getattr(project, "metadata_json", None) or {}), SHORTS_JOB_KEY: state}
+    return state
 
 
 def validate_owned_media_key(key: str, *, user_id: str, input_prefix: str) -> bool:
@@ -55,7 +94,30 @@ def validate_owned_media_key(key: str, *, user_id: str, input_prefix: str) -> bo
     return True
 
 
-async def generate_shorts(session: AsyncSession, user_id: str, project_id: str, body: ShortsRequest) -> list[Asset]:
+async def generate_shorts(session: AsyncSession, user_id: str, project, body: ShortsRequest) -> list[Asset]:
+    """Run the Shorts pipeline with persisted, resumable job state."""
+    try:
+        return await _run_shorts(session, user_id, project, body)
+    except Exception as exc:
+        await session.rollback()
+        record_shorts_job(
+            project,
+            status="failed", source_key=body.source_video_s3_key,
+            max_clips=body.max_clips, error=str(exc)[:500],
+        )
+        await session.commit()
+        raise
+
+
+async def _run_shorts(session: AsyncSession, user_id: str, project, body: ShortsRequest) -> list[Asset]:
+    project_id = project.id
+    if shorts_job_state(project) is None:
+        record_shorts_job(
+            project,
+            status="processing", source_key=body.source_video_s3_key,
+            max_clips=body.max_clips, clip_ids=[],
+        )
+        await session.commit()
     with tempfile.TemporaryDirectory() as tmpdir:
         source_local = str(Path(tmpdir) / "source.mp4")
         download_to_path(body.source_video_s3_key, source_local)
@@ -69,6 +131,12 @@ async def generate_shorts(session: AsyncSession, user_id: str, project_id: str, 
         segments = await provider.transcribe(audio_path=source_local)
         if not segments:
             logger.warning("shorts_no_transcript", project_id=project_id)
+            record_shorts_job(
+                project,
+                status="completed", source_key=body.source_video_s3_key,
+                max_clips=body.max_clips, clip_ids=[],
+            )
+            await session.commit()
             return []
 
         highlight_plan = await detect_highlights(transcript_segments=segments, max_candidates=body.max_clips)
@@ -103,7 +171,19 @@ async def generate_shorts(session: AsyncSession, user_id: str, project_id: str, 
                 metadata={"purpose": "short_clip"},
             )
             assets.append(asset)
+            # Persist each finished clip so an interrupted run stays recoverable.
+            record_shorts_job(
+                project,
+                status="processing", source_key=body.source_video_s3_key,
+                max_clips=body.max_clips, clip_ids=[created.id for created in assets],
+            )
+            await session.commit()
 
+        record_shorts_job(
+            project,
+            status="completed", source_key=body.source_video_s3_key,
+            max_clips=body.max_clips, clip_ids=[created.id for created in assets],
+        )
         await session.commit()
         logger.info("shorts_generated", project_id=project_id, count=len(assets))
         return assets

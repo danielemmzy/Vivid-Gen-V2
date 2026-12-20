@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { createShortsWorkflow } from "~/actions/workflows";
+import { createShortsWorkflow, getShortsStatus } from "~/actions/workflows";
 import { FileDropInput } from "~/components/file-drop-input";
 import { DirectUploadStatus } from "~/components/create/direct-upload-status";
 import { Button } from "~/components/ui/button";
@@ -21,7 +21,35 @@ export function ShortsForm() {
   const [submitting, setSubmitting] = useState(false);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [clips, setClips] = useState<Clip[]>([]);
+  const [jobStatus, setJobStatus] = useState<
+    "idle" | "processing" | "completed" | "failed"
+  >("idle");
+  const [jobError, setJobError] = useState("");
   const { upload, uploading, progress, stage } = useDirectUpload();
+
+  async function recover(sourceKey: string) {
+    try {
+      const status = await getShortsStatus({ source_video_s3_key: sourceKey });
+      setProjectId(status.project_id);
+      setClips(status.clips);
+      setJobStatus(status.job_status);
+      setJobError(status.error ?? "");
+      if (status.job_status === "completed" && status.clips.length > 0) {
+        toast.success("Recovered the Shorts that finished on the server.");
+      } else if (status.job_status === "processing") {
+        toast.message(
+          "That video is still processing. Refresh in a moment to see the clips.",
+        );
+      }
+      return status;
+    } catch {
+      setJobStatus("failed");
+      setJobError(
+        "This run could not be recovered. Upload the video again to retry.",
+      );
+      return null;
+    }
+  }
 
   async function onSubmit() {
     if (!file) {
@@ -29,18 +57,33 @@ export function ShortsForm() {
       return;
     }
     setSubmitting(true);
+    setJobError("");
+    setJobStatus("processing");
+    let sourceKey: string | null = null;
     try {
-      const source_video_s3_key = await upload(file, "shortsSource");
-      const result = await createShortsWorkflow({ source_video_s3_key });
+      sourceKey = await upload(file, "shortsSource");
+      const result = await createShortsWorkflow({
+        source_video_s3_key: sourceKey,
+      });
       setProjectId(result.project_id);
       setClips(result.clips);
+      setJobStatus("completed");
       if (result.clips.length === 0) {
         toast.error("No highlights were found in this video's transcript.");
       }
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Couldn't process that video.",
-      );
+      const message =
+        err instanceof Error ? err.message : "Couldn't process that video.";
+      // The worker may have finished after the response was lost: read the
+      // persisted run back before telling the customer to start over.
+      if (sourceKey) {
+        const recovered = await recover(sourceKey);
+        if (recovered?.job_status === "completed") return;
+        if (recovered?.job_status === "processing") return;
+      }
+      setJobStatus("failed");
+      setJobError(message);
+      toast.error(message);
     } finally {
       setSubmitting(false);
     }
@@ -58,6 +101,17 @@ export function ShortsForm() {
         disabled={busy}
       />
       <DirectUploadStatus progress={progress} stage={stage} />
+      {jobError ? (
+        <p role="alert" className="text-destructive text-sm">
+          {jobError}
+        </p>
+      ) : null}
+      {jobStatus === "processing" ? (
+        <p className="text-muted-foreground text-sm" role="status">
+          Finding highlights. You can leave this page — the run is recorded
+          against your account and can be reopened.
+        </p>
+      ) : null}
       <div className="flex justify-end border-t pt-4">
         <Button onClick={() => void onSubmit()} disabled={busy}>
           {uploading

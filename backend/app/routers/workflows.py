@@ -13,9 +13,9 @@ No route here contains generation logic of its own — if you're adding a
 10th workflow and find yourself writing a new provider call, that
 generation logic belongs in services/generation/ or a provider, not here.
 """
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,7 +29,12 @@ from app.services.movie.service import MovieService
 from app.services.storage.inventory import register_stored_file
 from app.workflows import ads, dubbing, podcast, presentation, product_video, url_to_video, youtube
 from app.workflows.repurpose import RepurposeRequest, repurpose_as_shorts
-from app.workflows.shorts import ShortsRequest, generate_shorts
+from app.workflows.shorts import (
+    ShortsRequest,
+    generate_shorts,
+    record_shorts_job,
+    shorts_job_state,
+)
 
 router = APIRouter(prefix="/workflows", tags=["workflows"], dependencies=[Depends(require_verified_email)])
 
@@ -169,6 +174,91 @@ async def presentation_workflow(body: presentation.PresentationRequest, user_id:
     return await _plan_and_store(session, user_id, "Presentation video", plan_inputs)
 
 
+SHORTS_RECOVERY_WINDOW_HOURS = 24
+
+
+def _short_clip_payload(assets) -> list[dict]:
+    return [
+        {
+            "id": asset.id,
+            "s3_key": asset.s3_key,
+            "duration_seconds": float(asset.duration_seconds),
+            "metadata": asset.asset_metadata,
+        }
+        for asset in assets
+    ]
+
+
+async def _short_clips_by_id(session: AsyncSession, *, user_id: str, project_id: str, clip_ids: list[str]):
+    from app.models.asset import Asset
+
+    if not clip_ids:
+        return []
+    rows = (await session.execute(
+        select(Asset).where(
+            Asset.id.in_(clip_ids),
+            Asset.project_id == project_id,
+            Asset.user_id == user_id,
+        )
+    )).scalars().all()
+    ordered = {asset.id: asset for asset in rows}
+    return [ordered[clip_id] for clip_id in clip_ids if clip_id in ordered]
+
+
+async def _recoverable_shorts_project(session: AsyncSession, *, user_id: str, source_key: str, max_clips: int):
+    """Most recent unfinished or finished Shorts run for the same source video."""
+    from app.models.project import Project
+
+    cutoff = datetime.now(UTC) - timedelta(hours=SHORTS_RECOVERY_WINDOW_HOURS)
+    candidates = (await session.execute(
+        select(Project)
+        .where(Project.user_id == user_id, Project.created_at >= cutoff)
+        .order_by(Project.created_at.desc())
+        .limit(25)
+    )).scalars().all()
+    for project in candidates:
+        state = shorts_job_state(project)
+        if not state:
+            continue
+        if state.get("source_key") != source_key:
+            continue
+        try:
+            if int(state.get("max_clips") or 0) != int(max_clips):
+                continue
+        except (TypeError, ValueError):
+            continue
+        if state.get("status") in {"processing", "completed"}:
+            return project, state
+    return None, None
+
+
+@router.get("/shorts")
+async def shorts_status(
+    source_video_s3_key: str = Query(min_length=1, max_length=1024),
+    max_clips: int = Query(default=5, ge=1, le=10),
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Read back a persisted Shorts run after a lost or failed response."""
+    project, state = await _recoverable_shorts_project(
+        session, user_id=user_id, source_key=source_video_s3_key, max_clips=max_clips,
+    )
+    if project is None or state is None:
+        from app.core.exceptions import ProjectNotFoundError
+
+        raise ProjectNotFoundError("No Shorts run was found for that video")
+    clips = await _short_clips_by_id(
+        session, user_id=user_id, project_id=project.id,
+        clip_ids=list(state.get("clip_ids") or []),
+    )
+    return {
+        "project_id": project.id,
+        "job_status": state.get("status"),
+        "error": state.get("error"),
+        "clips": _short_clip_payload(clips),
+    }
+
+
 @router.post("/shorts")
 async def shorts_workflow(body: ShortsRequest, user_id: str = Depends(current_user_id), session: AsyncSession = Depends(db_session)):
     from app.services.storage.upload_records import require_validated_direct_uploads
@@ -186,6 +276,27 @@ async def shorts_workflow(body: ShortsRequest, user_id: str = Depends(current_us
         await require_validated_direct_uploads(
             session, user_id=user_id, keys=[body.source_video_s3_key],
         )
+    existing_project, existing_state = await _recoverable_shorts_project(
+        session, user_id=user_id, source_key=body.source_video_s3_key, max_clips=body.max_clips,
+    )
+    if existing_project is not None and existing_state is not None:
+        if existing_state.get("status") == "completed":
+            clips = await _short_clips_by_id(
+                session, user_id=user_id, project_id=existing_project.id,
+                clip_ids=list(existing_state.get("clip_ids") or []),
+            )
+            return {
+                "project_id": existing_project.id,
+                "job_status": "completed",
+                "clips": _short_clip_payload(clips),
+            }
+        from app.core.exceptions import ShortsJobInProgress
+
+        raise ShortsJobInProgress(
+            "A Shorts run for that video is still processing.",
+            details={"project_id": existing_project.id},
+        )
+
     movie = MovieService(session)
     project = await movie.create_project(user_id, "Shorts", None, "9:16", "1080p")
     if is_direct_upload:
@@ -215,8 +326,12 @@ async def shorts_workflow(body: ShortsRequest, user_id: str = Depends(current_us
             size_bytes=source_upload.actual_size_bytes,
         )
         await session.commit()
-    assets = await generate_shorts(session, user_id, project.id, body)
-    return {"project_id": project.id, "clips": [{"id": a.id, "s3_key": a.s3_key, "duration_seconds": float(a.duration_seconds), "metadata": a.asset_metadata} for a in assets]}
+    assets = await generate_shorts(session, user_id, project, body)
+    return {
+        "project_id": project.id,
+        "job_status": "completed",
+        "clips": _short_clip_payload(assets),
+    }
 
 
 @router.post("/repurpose/{project_id}")

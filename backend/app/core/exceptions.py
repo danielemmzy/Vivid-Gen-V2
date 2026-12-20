@@ -372,3 +372,14 @@ class MediaCapabilityMissing(VividGenError):
     with an actionable message instead of mid-render."""
     http_status = 503
     code = "MEDIA_CAPABILITY_MISSING"
+
+
+class ShortsJobInProgress(VividGenError):
+    """A Shorts run for this source video is already processing.
+
+    The pipeline transcribes and re-frames inside the request; a second
+    submission would pay for the same work twice and create duplicate clips,
+    so the caller is told to read the persisted job back instead.
+    """
+    http_status = 409
+    code = "SHORTS_JOB_IN_PROGRESS"

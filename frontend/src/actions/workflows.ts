@@ -21,6 +21,7 @@ type PlanResult = {
 };
 type ClipsResult = {
   project_id: string;
+  job_status?: "processing" | "completed" | "failed";
   clips: {
     id: string;
     s3_key: string;
@@ -147,6 +148,28 @@ export async function createShortsWorkflow(input: {
   return backendFetch<ClipsResult>(uid, "/workflows/shorts", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+export type ShortsRuntimeStatus = {
+  project_id: string;
+  job_status: "processing" | "completed" | "failed";
+  error: string | null;
+  clips: ClipsResult["clips"];
+};
+
+// GET /workflows/shorts — read back a Shorts run whose response was lost
+export async function getShortsStatus(input: {
+  source_video_s3_key: string;
+  max_clips?: number;
+}): Promise<ShortsRuntimeStatus> {
+  const uid = await userId();
+  const params = new URLSearchParams({
+    source_video_s3_key: input.source_video_s3_key,
+  });
+  if (input.max_clips) params.set("max_clips", String(input.max_clips));
+  return backendFetch<ShortsRuntimeStatus>(uid, `/workflows/shorts?${params}`, {
+    method: "GET",
   });
 }
 
