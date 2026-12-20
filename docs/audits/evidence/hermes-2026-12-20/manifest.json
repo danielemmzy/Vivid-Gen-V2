@@ -1,0 +1,319 @@
+{
+  "status": "INTERMEDIATE PRODUCER EVIDENCE \u2014 NOT RELEASE ACCEPTANCE",
+  "tested_source_commit": "7f10af2975d8a20c6ce8e6e1ff934e1645fceef9",
+  "branch": "codex/performance-integration-clean",
+  "campaign_base": "442dc82efceaefc5c4aaa266d268751d2b742221",
+  "source_tree_clean_during_tests": true,
+  "execution": {
+    "mode": "host unit/FFmpeg only",
+    "python": "3.12.3",
+    "node": "22.23.5",
+    "npm_host": "10.9.9",
+    "dependency_install": "npm@11.6.2 ci --ignore-scripts; explicit Prisma generate using disabled endpoint",
+    "container_images": null,
+    "database_target": "NONE ACCESSED OR PROVISIONED",
+    "redis_target": "NONE ACCESSED OR PROVISIONED",
+    "external_effects": "test credentials and loopback port 1; provider/storage/payment/email not exercised live"
+  },
+  "results": [
+    {
+      "cwd": "backend",
+      "command": "python -m pytest tests --ignore=tests/integration --ignore=tests/integration_recovered -q --tb=short --junitxml=/home/developer/.hermes/cache/scratch/vivid-final-backend-unit.xml",
+      "exit": 0,
+      "tests": 636,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "backend-unit.log",
+      "limit": "Both database integration trees excluded; not the complete mandatory backend suite"
+    },
+    {
+      "cwd": "frontend",
+      "command": "npm run test:unit",
+      "exit": 0,
+      "tests": 95,
+      "pass": 95,
+      "fail": 0,
+      "skipped": 0,
+      "log": "frontend-unit.log"
+    },
+    {
+      "cwd": "frontend",
+      "command": "npm run typecheck",
+      "exit": 0,
+      "log": "frontend-typecheck.log"
+    },
+    {
+      "cwd": "frontend",
+      "command": "npm exec -- eslint src/lib/dubbing-submission.ts src/lib/dubbing-submission.test.ts src/lib/article-source-identity.ts src/lib/article-source-identity.test.ts src/components/create/dubbing-form.tsx src/components/create/url-to-video-form.tsx 'src/app/(main)/create/dubbing/page.tsx' src/components/home/dashboard-data.ts src/components/home/dashboard-data.test.ts src/components/home/home-dashboard.tsx 'src/app/(main)/dashboard/page.tsx' src/components/projects/projects-library-model.ts src/components/projects/projects-library-model.test.ts src/components/projects/projects-list.tsx src/actions/projects.ts 'src/app/(main)/projects/page.tsx'",
+      "exit": 0,
+      "warnings": 1,
+      "log": "frontend-changed-lint.log",
+      "limit": "Existing no-img-element warning remains; not full-repository lint"
+    },
+    {
+      "cwd": "frontend",
+      "command": "systemd-run --user --scope --quiet -p MemoryMax=1024M -p MemorySwapMax=0 -p CPUQuota=100% -p TasksMax=128 /usr/bin/env -i PATH=\"$PATH\" HOME=/home/developer NODE_ENV=production NODE_OPTIONS=--max-old-space-size=768 NEXT_TELEMETRY_DISABLED=1 DATABASE_URL='postgresql://disabled:disabled@127.0.0.1:1/vividgen_disabled?schema=auth' BACKEND_API_URL=http://127.0.0.1:1 BACKEND_INTERNAL_SECRET=synthetic-build-secret-not-valid-for-any-service BETTER_AUTH_SECRET=synthetic-build-auth-secret-not-valid-for-any-service BETTER_AUTH_URL=http://127.0.0.1:3001 BETTER_AUTH_TRUSTED_ORIGINS=http://127.0.0.1:3001 POLAR_ACCESS_TOKEN=synthetic-disabled POLAR_SERVER=sandbox POLAR_WEBHOOK_SECRET=synthetic-disabled-webhook NEXT_PUBLIC_SMALL_CREDIT_ID=synthetic-small NEXT_PUBLIC_MEDIUM_CREDIT_ID=synthetic-medium NEXT_PUBLIC_LARGE_CREDIT_ID=synthetic-large EMAIL_PROVIDER=ses SES_REGION=us-east-1 SES_FROM_EMAIL=build@example.invalid AWS_ACCESS_KEY_ID=synthetic-disabled AWS_SECRET_ACCESS_KEY=synthetic-disabled AWS_EC2_METADATA_DISABLED=true npm run build",
+      "exit": 143,
+      "log": "frontend-build-resource-failure.log",
+      "scope": "run-r87b9ebdf69e5403b8264eb4223e781b8.scope",
+      "scope_result": "oom-kill",
+      "memory_max": 1073741824,
+      "limit": "Build did not complete; attempted before source commit with identical product source. No deployment or other workload process stopped."
+    }
+  ],
+  "unexecuted_acceptance": [
+    "real PostgreSQL/Redis/registered-worker interruption regressions",
+    "authenticated browser journeys A-H",
+    "actual composed ledger readback under isolated application role",
+    "contained storage publication and lifecycle",
+    "full frontend production build",
+    "complete backend integration/security/RLS/migration operational acceptance"
+  ],
+  "independent_review": "No new Kevin acceptance. Preserve owner-supplied bounded closure of VG-FIN-003 and VG-SEC-001.",
+  "source_sha256": {
+    "backend/app/orchestration/scheduler.py": "b015a640e49e66800501444aa4fe723d4ede19037227337ce21af1132781f058",
+    "backend/app/repository/projects.py": "5e049f7c28856b854e30222491fc60a72ae8fb910f958e12b41753bea5aadd8a",
+    "backend/app/routers/admin.py": "50e04b744d3d8e23aad52ff897587c57527ff88efa35dee50a5b9805f9f100ba",
+    "backend/app/routers/productions.py": "144313a2b55f1fadf989cf7614398886b8621e6e235da313f1a13341fd3b4272",
+    "backend/app/routers/projects.py": "b4a28bb6db49395ed52c1598c761025c652cad4d42d6595dd8df29b282083805",
+    "backend/app/scheduler/tasks.py": "03bda7ca16017b0f2a898a69b51c2fdc2f9438d56ee90e80616c46ccaba09b22",
+    "backend/app/services/movie/project_cursor.py": "7e7bf47a09e67983c6e955f44fbd6f1324a51f520f4535a2f62a89989baf6031",
+    "backend/app/services/production/budget_service.py": "3731bd2aae9cf693b1f7742f93621ba6add8565c09eb388031c6d4570538ee30",
+    "backend/pyproject.toml": "1a18a215fba520c5d5c00fb2885aef12a34936daf49750df95099969596e0541",
+    "backend/requirements.txt": "a64e3fb8580a37fb57a014410fc427fb66c8a991a2f6eb3a0c956dc36c866d57",
+    "backend/tests/integration_recovered/test_admin_cancellation_dispatch_recovered.py": "0a7940b42ddfe03c284235208203ca0900e4de9a39ed7434e57600657b388b79",
+    "backend/tests/integration_recovered/test_credit_refund_idempotency_recovered.py": "ed4305115bd9927376872e7d1c5a5821c26d2aa65fb96788ba3a870a54d3bc50",
+    "backend/tests/integration_recovered/test_production_task_dispatch_e2e_recovered.py": "739da60ab2d0319c00e1602de8433e3b67c074dcf96851f06feaa37357c05e6f",
+    "backend/tests/integration_recovered/test_project_cursor_recovered.py": "a90005aed0947943b57c287bea3c6b72be00579db6f05de2860886de45146c77",
+    "backend/tests/test_production_refund_authority.py": "826b650cb53c435f88119c57c0889c6f40d0428a2de81193e9b0d5f17569a109",
+    "backend/tests/test_production_task_dispatch.py": "4320026dcc11c84925d0a7fa6b0fb9eb5e2f73b29a30cd0babfdbc48aafdc4aa",
+    "backend/tests/test_project_list.py": "a825fbf076499b224a096e3bc91b9eede13f83992a707fb673401a41a4026bdd",
+    "backend/tests/test_project_repository_search.py": "edaa19a6084d815dcd28a90467b71f83411f3d86f1a499617de33f6782d11fe8",
+    "backend/tests/test_scheduler_enqueue_volume.py": "770a160e87af471ebdb89a2eac90fd33510aed32ef2aab8afd7a4dec85087d7d",
+    "backend/tests/test_scheduler_leader.py": "2acfe3ad560d1c1874da4fd8ea61bbf0aecd3791a6f2266a182012b5b3835191",
+    "backend/tests/test_scheduler_recovery_cursor.py": "2e73de53ced7723386baae5ce055e2fc1329507c1787fab272976074bea9695b",
+    "backend/tests/test_scheduler_sweep.py": "e4f7cfd59d6cc909c679aaa66a1d8762fd7e02760e7fa8e1385570ac84a76120",
+    "frontend/package-lock.json": "42ddd7a8e8a5871ed0422218bf9de21cce1e09be4fc90dc5d15f9387cda88d59",
+    "frontend/package.json": "036bb8a6f187b1b49e772c7204fd94da6698513ae288f7389a2ca51d33e42915",
+    "frontend/src/actions/projects.ts": "d4f522156a0cce1a289b9d770d808e5b67be14a6147c0145410f67d908e51b78",
+    "frontend/src/app/(main)/create/dubbing/page.tsx": "babdada420b21b05bebc4fa3d5956d201749aff614ced55c3638d50000618ddd",
+    "frontend/src/app/(main)/dashboard/page.tsx": "6adba315f94eba9079a2b23768f27b6bc6b0e5c610106faf0aff1338b9bbf442",
+    "frontend/src/app/(main)/projects/page.tsx": "a8b9f0da1dcee26a2dc4c02c905daef4e4d9b80c71d51375bc58f62714495bbc",
+    "frontend/src/components/create/dubbing-form.tsx": "6a26aad5db9d4fe3a66515af7b03af500a8f7804a1b7a64ec37f91eac8ebede1",
+    "frontend/src/components/create/url-to-video-form.tsx": "1282b9d8d34e4016322355cc2b54b1aa3e996d3047af96ac0451f12074826c34",
+    "frontend/src/components/home/dashboard-data.test.ts": "f460f18098d0c51464c4b52645520b4bcb2bad8e69c6f9bffcca838218367196",
+    "frontend/src/components/home/dashboard-data.ts": "14b7a7084e909f77f6ac8926ba383ce3f1b8e77c36fc65b238acf88a2db50b6e",
+    "frontend/src/components/home/home-dashboard.tsx": "62088c5d20b55a99ea3e4f2716899f07bf4f72047f9839e09c45071bbe269169",
+    "frontend/src/components/projects/projects-library-model.test.ts": "2b21b14bb75122552816bd07a8a93a8a6ae0502646c7073115694cfd6824a9e9",
+    "frontend/src/components/projects/projects-library-model.ts": "6e7c82ffdb3b084cdb0e7fe7b0bff865374da845c23af96a8a7f903ff9bcaccb",
+    "frontend/src/components/projects/projects-list.tsx": "b63d2ae95039e9b59660ed064442906b15c1811a153ae7a4b421b7d6fae76f10",
+    "frontend/src/lib/article-source-identity.test.ts": "7eeb85273637bde179096e45ed04120e6a53818c812f427b7af98e8269db4964",
+    "frontend/src/lib/article-source-identity.ts": "878d41acc9426debda42bc6c33ba41e0615f02f6cf73a698f503de3ea149d3c0",
+    "frontend/src/lib/dubbing-submission.test.ts": "577d52533ac01a2255dbe7f887d68b932eeae4b8aa76cb73a64c0d544b0666eb",
+    "frontend/src/lib/dubbing-submission.ts": "dd3c4a55e2d80cb3c2899f96bbc6f4bf3064360af64ecf5839dbfc7e6ef778c6"
+  },
+  "logs": {
+    "backend-unit.log": {
+      "sha256": "ff79acd6203234c0a8871f2d2ab0caabd724e22ebc458e7b0d804593f4be3df7",
+      "bytes": 1463,
+      "write_verified": true
+    },
+    "frontend-unit.log": {
+      "sha256": "14ad9f37a2b0ab69a6b22ed95f33c2091f74c48e2ee14df4a0be9339f6941b0a",
+      "bytes": 19509,
+      "write_verified": true
+    },
+    "frontend-typecheck.log": {
+      "sha256": "df53d859d28c08c0b4da8434c31f13e2706406f5998f4f96ed0ca6bb758ef5d2",
+      "bytes": 45,
+      "write_verified": true
+    },
+    "frontend-changed-lint.log": {
+      "sha256": "d54b5dcd4e287350f84d1ff6569edde2f101f91cfef77312e0b24aee9dfb5503",
+      "bytes": 442,
+      "write_verified": true
+    },
+    "frontend-build-resource-failure.log": {
+      "sha256": "19e2e0626d86fc42bd8c38ed4ef4ea538d22d746f3ff9b02a06c67fa905350de",
+      "bytes": 108,
+      "write_verified": true
+    }
+  },
+  "migration_inventory": [
+    {
+      "path": "backend/alembic/versions/0001_generation_platform.py",
+      "sha256": "c93a62fb220294dd66508491b3e51a28826e61eb008ff6c33ea5c333b2f97cb9",
+      "revision": "0001_generation_platform",
+      "down_revision": null
+    },
+    {
+      "path": "backend/alembic/versions/0002_row_level_security.py",
+      "sha256": "92dc2756afb8f1479e1adbce1fa7918d3c9adf70151a645e01b1257da8680e75",
+      "revision": "0002_row_level_security",
+      "down_revision": "0001_generation_platform"
+    },
+    {
+      "path": "backend/alembic/versions/0003_v2_orchestration.py",
+      "sha256": "61caf1797e02b0b8e8c7178ea2511544aa78777426a95ed7bebd05a6c597e6b1",
+      "revision": "0003_v2_orchestration",
+      "down_revision": "0002_row_level_security"
+    },
+    {
+      "path": "backend/alembic/versions/0004_scene_versioning.py",
+      "sha256": "bb925f6d42b33be5c8f14d2b006559fcabd8eaa7e8cd8ccd72d3fd57d2149e43",
+      "revision": "0004_scene_versioning",
+      "down_revision": "0003_v2_orchestration"
+    },
+    {
+      "path": "backend/alembic/versions/0005_render_export_retry.py",
+      "sha256": "b12095afea0997e36b16e6970ef3f87f3fcf24b9db3eaf47ee910ce0cc162e39",
+      "revision": "0005_render_export_retry",
+      "down_revision": "0004_scene_versioning"
+    },
+    {
+      "path": "backend/alembic/versions/0006_scene_link_task_variant.py",
+      "sha256": "e783328ecc17a26b2f5b2f9221c4307d4be58574cc1a224f26c937d00251b7ba",
+      "revision": "0006_scene_link_task_variant",
+      "down_revision": "0005_render_export_retry"
+    },
+    {
+      "path": "backend/alembic/versions/0007_production_dag_budget.py",
+      "sha256": "9b068f03219d5de516a700d14eccae9ab51dec3a255f3fd13cb9313884c15175",
+      "revision": "0007_production_dag_budget",
+      "down_revision": "0006_scene_link_task_variant"
+    },
+    {
+      "path": "backend/alembic/versions/0008_asset_model_audio_routers.py",
+      "sha256": "968eb0b2639f3fa29089c83fdfbe777c88de99141cc0fd723d1578d6810e0895",
+      "revision": "0008_asset_model_audio_routers",
+      "down_revision": "0007_production_dag_budget"
+    },
+    {
+      "path": "backend/alembic/versions/0009_model_catalog_pricing.py",
+      "sha256": "6fc01417f01f3596c95c5c1dee97fc62df56c33fc099a041de6c3a8c2e93fa4c",
+      "revision": "0009_model_catalog_pricing",
+      "down_revision": "0008_asset_model_audio_routers"
+    },
+    {
+      "path": "backend/alembic/versions/0010_model_caps_cost_source.py",
+      "sha256": "27d113e3fe6c74f0af40a735ddbd1078e0ca34c3e58d0ce6838a78ef821136b9",
+      "revision": "0010_model_caps_cost_source",
+      "down_revision": "0009_model_catalog_pricing"
+    },
+    {
+      "path": "backend/alembic/versions/0011_multishot_resume_continuity.py",
+      "sha256": "c76a5174c986544fe2ee9b6f494514f4b1b7919b5f92ccfcb2a33f36c2deb04b",
+      "revision": "0011_multishot_resume_continuity",
+      "down_revision": "0010_model_caps_cost_source"
+    },
+    {
+      "path": "backend/alembic/versions/0012_launch_hardening.py",
+      "sha256": "21ea0aea7f165e0a17e33528714230fea9a5bca0ab80c4f7836a8f863368b86f",
+      "revision": "0012_launch_hardening",
+      "down_revision": "0011_multishot_resume_continuity"
+    },
+    {
+      "path": "backend/alembic/versions/0013_provider_cost_reconciliation.py",
+      "sha256": "daead78d70b34e45288e9d844b8e66734170d646af882cbe1ee6c255d4ee914a",
+      "revision": "0013_provider_cost_reconciliation",
+      "down_revision": "0012_launch_hardening"
+    },
+    {
+      "path": "backend/alembic/versions/0014_widen_varchar32_columns.py",
+      "sha256": "cc388e87d84d1b78e13328ff441bb5f1477b76b6f52d9d489afeac2f529362f8",
+      "revision": "0014_widen_varchar32_columns",
+      "down_revision": "0013_provider_cost_reconciliation"
+    },
+    {
+      "path": "backend/alembic/versions/0015_planning_jobs.py",
+      "sha256": "7b95340775859522abfe1d93c4396d0765b3ce65b46fba0a21cdc7bf0a0e9c2e",
+      "revision": "0015_planning_jobs",
+      "down_revision": "0014_widen_varchar32_columns"
+    },
+    {
+      "path": "backend/alembic/versions/0016_active_planning_job.py",
+      "sha256": "29a8cc86e2ae35bde4022599cc16c0ca88833a97fd52c514ea909058124f42fc",
+      "revision": "0016_active_planning_job",
+      "down_revision": "0015_planning_jobs"
+    },
+    {
+      "path": "backend/alembic/versions/0017_render_snapshots.py",
+      "sha256": "ad38a6fbc7b48ddbaa2cb5801d4457449d4c819f1114f846db4cfc889c608cd9",
+      "revision": "0017_render_snapshots",
+      "down_revision": "0016_active_planning_job"
+    },
+    {
+      "path": "backend/alembic/versions/0018_asset_audio_key_unique.py",
+      "sha256": "cb461e8da0c9b8c607fa2ba30542b9930b30b8023c6b5bde14d5c5cd6e8d69c8",
+      "revision": "0018_asset_audio_key_unique",
+      "down_revision": "0017_render_snapshots"
+    },
+    {
+      "path": "backend/alembic/versions/0019_asset_image_key_unique.py",
+      "sha256": "1109b14f0059f06b4f24162eabf4eac5d0055e49b082bc3ddceb1450a2336b15",
+      "revision": "0019_asset_image_key_unique",
+      "down_revision": "0018_asset_audio_key_unique"
+    },
+    {
+      "path": "backend/alembic/versions/0020_admin_review_cases.py",
+      "sha256": "cf52252b97e75748c16016952a3e1df04829d80b6b0d8e1780a5192f77b59f2c",
+      "revision": "0020_admin_review_cases",
+      "down_revision": "0019_asset_image_key_unique"
+    },
+    {
+      "path": "backend/alembic/versions/0021_unique_generation_budget_movements.py",
+      "sha256": "08c92bdaaf9c165277e3d59d65da975615d52ab361f1b3d22f8425f4dbbea9f3",
+      "revision": "0021_unique_generation_budget_movements",
+      "down_revision": "0020_admin_review_cases"
+    },
+    {
+      "path": "backend/alembic/versions/0022_temporary_upload_tracking.py",
+      "sha256": "88ff3492be733f45353d5bcac3fed062efdf5298ae4e8429f6189124a02b231b",
+      "revision": "0022_temporary_upload_tracking",
+      "down_revision": "0021_unique_generation_budget_movements"
+    },
+    {
+      "path": "backend/alembic/versions/0023_production_partial_settlement.py",
+      "sha256": "9d40ea541054b2a2d156c009e4fce2374c8de53d203dbf2af8f3daef2ad45c66",
+      "revision": "0023_production_partial_settlement",
+      "down_revision": "0022_temporary_upload_tracking"
+    },
+    {
+      "path": "backend/alembic/versions/0024_two_admin_credit_corrections.py",
+      "sha256": "94d499006080295174db1325f1873aa0427a2742eb3e9f52c16db0a55952cfa4",
+      "revision": "0024_two_admin_credit_corrections",
+      "down_revision": "0023_production_partial_settlement"
+    },
+    {
+      "path": "backend/alembic/versions/0025_shared_stored_file_inventory.py",
+      "sha256": "7b11da80834eccd5aee7a879d7763adb399c6024f18839d54439da69e69e85d4",
+      "revision": "0025_shared_stored_file_inventory",
+      "down_revision": "0024_two_admin_credit_corrections"
+    },
+    {
+      "path": "backend/alembic/versions/0026_pin_validated_upload_bytes.py",
+      "sha256": "e2aa25c6b7007d61ef749bf435cef194a8fb219ef5daa7a8ec63967edcd69443",
+      "revision": "0026_pin_validated_upload_bytes",
+      "down_revision": "0025_shared_stored_file_inventory"
+    },
+    {
+      "path": "backend/alembic/versions/0027_scheduler_recovery_checkpoint.py",
+      "sha256": "fb5809db64332d4e38a397318bd4ce9f099ab123bb0c8f551a6e11af2571fb4b",
+      "revision": "0027_scheduler_recovery_checkpoint",
+      "down_revision": "0026_pin_validated_upload_bytes"
+    },
+    {
+      "path": "frontend/prisma/migrations/20260904154554_init_auth/migration.sql",
+      "sha256": "4b13f9db80349c17e0b7923b78a7aa0574a0cabc84ebaee7f91dde03bdc0116c"
+    },
+    {
+      "path": "frontend/prisma/migrations/migration_lock.toml",
+      "sha256": "99836963713b4f5b269ad49af0ed3d7b0b2e336115c2f92dc9ac683d139d0900"
+    }
+  ],
+  "source_alembic_heads": [
+    "0027_scheduler_recovery_checkpoint"
+  ],
+  "database_migration_state": "UNVERIFIED \u2014 no database access or migrations"
+}

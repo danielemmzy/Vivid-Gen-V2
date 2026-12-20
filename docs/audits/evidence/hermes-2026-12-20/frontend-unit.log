@@ -1,0 +1,584 @@
+
+> front_end@0.1.0 test:unit
+> node --experimental-strip-types --test src/components/projects/editor/timeline-model.test.ts src/components/projects/editor/timeline-trim.test.ts src/components/projects/editor/keyboard-shortcuts.test.ts src/components/jsx-escapes.test.ts src/components/home/dashboard-data.test.ts src/components/projects/projects-library-model.test.ts src/components/generation-detail-model.test.ts src/components/generation-library-model.test.ts src/components/generation-credit-summary-model.test.ts src/components/credits/credit-transaction-model.test.ts src/lib/project-poll-status.test.ts src/lib/director-submission.test.ts src/lib/director-resume.test.ts src/lib/shot-version-picker.test.ts src/lib/brand-kit-display.test.ts src/lib/brand-kit-patch.test.ts src/lib/admin-review-display.test.ts src/lib/admin-review-forms.test.ts src/lib/admin-queue-filter.test.ts src/lib/mobile-studio-navigation.test.ts src/components/sidebar/sidebar-menu-navigation.test.ts src/lib/dubbing-submission.test.ts src/lib/article-source-identity.test.ts
+
+TAP version 13
+# Subtest: credit activity filters map ledger entries to generation, top-up, and refund groups
+ok 1 - credit activity filters map ledger entries to generation, top-up, and refund groups
+  ---
+  duration_ms: 1.348479
+  type: 'test'
+  ...
+# Subtest: credit activity search matches descriptions without changing ledger rows
+ok 2 - credit activity search matches descriptions without changing ledger rows
+  ---
+  duration_ms: 0.709783
+  type: 'test'
+  ...
+# Subtest: CSV export quotes ledger descriptions and neutralizes spreadsheet formulas
+ok 3 - CSV export quotes ledger descriptions and neutralizes spreadsheet formulas
+  ---
+  duration_ms: 0.395853
+  type: 'test'
+  ...
+# Subtest: an active generation keeps the uncharged reservation visibly held
+ok 4 - an active generation keeps the uncharged reservation visibly held
+  ---
+  duration_ms: 2.202137
+  type: 'test'
+  ...
+# Subtest: unknown and cancellation-requested states remain held until confirmed
+ok 5 - unknown and cancellation-requested states remain held until confirmed
+  ---
+  duration_ms: 0.81406
+  type: 'test'
+  ...
+# Subtest: a terminal generation has no hold and retains its final charge
+ok 6 - a terminal generation has no hold and retains its final charge
+  ---
+  duration_ms: 0.317566
+  type: 'test'
+  ...
+# Subtest: refund and cancellation terminal states show no held credits
+ok 7 - refund and cancellation terminal states show no held credits
+  ---
+  duration_ms: 0.738005
+  type: 'test'
+  ...
+# Subtest: refund processing and escalated review have distinct customer statuses
+ok 8 - refund processing and escalated review have distinct customer statuses
+  ---
+  duration_ms: 0.832847
+  type: 'test'
+  ...
+# Subtest: generation rename trims whitespace before saving
+ok 9 - generation rename trims whitespace before saving
+  ---
+  duration_ms: 1.560038
+  type: 'test'
+  ...
+# Subtest: generation rename rejects blank and over-limit titles
+ok 10 - generation rename rejects blank and over-limit titles
+  ---
+  duration_ms: 0.173251
+  type: 'test'
+  ...
+# Subtest: generation rename accepts the backend title limit
+ok 11 - generation rename accepts the backend title limit
+  ---
+  duration_ms: 0.111997
+  type: 'test'
+  ...
+# Subtest: opening rename starts from the latest committed server title
+ok 12 - opening rename starts from the latest committed server title
+  ---
+  duration_ms: 0.75498
+  type: 'test'
+  ...
+# Subtest: cancelling rename discards the draft and restores the committed title
+ok 13 - cancelling rename discards the draft and restores the committed title
+  ---
+  duration_ms: 0.25281
+  type: 'test'
+  ...
+# Subtest: successful rename commits the title returned by the server
+ok 14 - successful rename commits the title returned by the server
+  ---
+  duration_ms: 0.155363
+  type: 'test'
+  ...
+# Subtest: a poll started before a saved mutation cannot replace the newer result
+ok 15 - a poll started before a saved mutation cannot replace the newer result
+  ---
+  duration_ms: 0.171707
+  type: 'test'
+  ...
+# Subtest: generation download is available only for a completed saved result
+ok 16 - generation download is available only for a completed saved result
+  ---
+  duration_ms: 0.09358
+  type: 'test'
+  ...
+# Subtest: a failed request is never presented as an empty or no-match library
+ok 17 - a failed request is never presented as an empty or no-match library
+  ---
+  duration_ms: 1.726245
+  type: 'test'
+  ...
+# Subtest: empty and filtered-empty library states stay distinct
+ok 18 - empty and filtered-empty library states stay distinct
+  ---
+  duration_ms: 0.150344
+  type: 'test'
+  ...
+# Subtest: populated results are shown even when a later page request reports an error
+ok 19 - populated results are shown even when a later page request reports an error
+  ---
+  duration_ms: 0.10761
+  type: 'test'
+  ...
+# Subtest: dashboard preserves Next redirect errors from expired sessions
+ok 20 - dashboard preserves Next redirect errors from expired sessions
+  ---
+  duration_ms: 0.789263
+  type: 'test'
+  ...
+# Subtest: dashboard turns a data read failure into an unavailable value
+ok 21 - dashboard turns a data read failure into an unavailable value
+  ---
+  duration_ms: 0.215374
+  type: 'test'
+  ...
+# Subtest: dashboard does not swallow an authentication redirect
+ok 22 - dashboard does not swallow an authentication redirect
+  ---
+  duration_ms: 0.556103
+  type: 'test'
+  ...
+# Subtest: dashboard marks paged counts as lower bounds
+ok 23 - dashboard marks paged counts as lower bounds
+  ---
+  duration_ms: 0.143635
+  type: 'test'
+  ...
+# Subtest: processing metrics explicitly scope incomplete account reads
+ok 24 - processing metrics explicitly scope incomplete account reads
+  ---
+  duration_ms: 0.105969
+  type: 'test'
+  ...
+# Subtest: dashboard retry banner is driven by any unavailable account data
+ok 25 - dashboard retry banner is driven by any unavailable account data
+  ---
+  duration_ms: 0.17395
+  type: 'test'
+  ...
+# Subtest: JSX text uses real characters instead of \\uXXXX escapes
+ok 26 - JSX text uses real characters instead of \\uXXXX escapes
+  ---
+  duration_ms: 28.070493
+  type: 'test'
+  ...
+# Subtest: editor shortcuts leave focused controls and editable content alone
+ok 27 - editor shortcuts leave focused controls and editable content alone
+  ---
+  duration_ms: 2.246644
+  type: 'test'
+  ...
+# Subtest: editor shortcuts remain available when focus is on the editor canvas
+ok 28 - editor shortcuts remain available when focus is on the editor canvas
+  ---
+  duration_ms: 0.143325
+  type: 'test'
+  ...
+# Subtest: v1 is upgraded to v2 without losing timing or layers
+ok 29 - v1 is upgraded to v2 without losing timing or layers
+  ---
+  duration_ms: 3.062385
+  type: 'test'
+  ...
+# Subtest: library audio ids are inferred as library sources
+ok 30 - library audio ids are inferred as library sources
+  ---
+  duration_ms: 0.163706
+  type: 'test'
+  ...
+# Subtest: hard cuts sum trimmed durations
+ok 31 - hard cuts sum trimmed durations
+  ---
+  duration_ms: 0.356433
+  type: 'test'
+  ...
+# Subtest: fade overlaps shorten the timeline and produce xfade offsets
+ok 32 - fade overlaps shorten the timeline and produce xfade offsets
+  ---
+  duration_ms: 0.300081
+  type: 'test'
+  ...
+# Subtest: a fade longer than 45% of a neighbour is clamped for preview
+ok 33 - a fade longer than 45% of a neighbour is clamped for preview
+  ---
+  duration_ms: 0.133821
+  type: 'test'
+  ...
+# Subtest: non-fade transitions never overlap
+ok 34 - non-fade transitions never overlap
+  ---
+  duration_ms: 0.116293
+  type: 'test'
+  ...
+# Subtest: unknown versions and malformed clips fail with a path
+ok 35 - unknown versions and malformed clips fail with a path
+  ---
+  duration_ms: 0.462463
+  type: 'test'
+  ...
+# Subtest: trimmed-to-zero clips are rejected
+ok 36 - trimmed-to-zero clips are rejected
+  ---
+  duration_ms: 0.118957
+  type: 'test'
+  ...
+# Subtest: render staleness mirrors the server rules
+ok 37 - render staleness mirrors the server rules
+  ---
+  duration_ms: 0.461061
+  type: 'test'
+  ...
+# Subtest: preview truncation is reported, never hidden
+ok 38 - preview truncation is reported, never hidden
+  ---
+  duration_ms: 0.434321
+  type: 'test'
+  ...
+# Subtest: latest layer end includes audio, text, and asset layers
+ok 39 - latest layer end includes audio, text, and asset layers
+  ---
+  duration_ms: 0.417725
+  type: 'test'
+  ...
+# Subtest: revision increments only from a valid base
+ok 40 - revision increments only from a valid base
+  ---
+  duration_ms: 0.098207
+  type: 'test'
+  ...
+# Subtest: serialization enforces the 500 KB server limit
+ok 41 - serialization enforces the 500 KB server limit
+  ---
+  duration_ms: 2.374515
+  type: 'test'
+  ...
+# Subtest: clip windows place fades on the output timeline
+ok 42 - clip windows place fades on the output timeline
+  ---
+  duration_ms: 0.189575
+  type: 'test'
+  ...
+# Subtest: a generated project opens with its existing clips, not a blank timeline
+ok 43 - a generated project opens with its existing clips, not a blank timeline
+  ---
+  duration_ms: 0.34037
+  type: 'test'
+  ...
+# Subtest: an existing timeline keeps its authoring and only gains new generated shots
+ok 44 - an existing timeline keeps its authoring and only gains new generated shots
+  ---
+  duration_ms: 0.144246
+  type: 'test'
+  ...
+# Subtest: unknown aspect ratios fall back to 16:9 and timecodes stay readable
+ok 45 - unknown aspect ratios fall back to 16:9 and timecodes stay readable
+  ---
+  duration_ms: 0.111737
+  type: 'test'
+  ...
+# Subtest: an inserted overlay stays inside the video and keeps its defaults
+ok 46 - an inserted overlay stays inside the video and keeps its defaults
+  ---
+  duration_ms: 0.17455
+  type: 'test'
+  ...
+# Subtest: patching an overlay clamps timing and opacity without dropping the id
+ok 47 - patching an overlay clamps timing and opacity without dropping the id
+  ---
+  duration_ms: 0.095063
+  type: 'test'
+  ...
+# Subtest: overlay removal and draw-order moves are honest and bounded
+ok 48 - overlay removal and draw-order moves are honest and bounded
+  ---
+  duration_ms: 0.130675
+  type: 'test'
+  ...
+# Subtest: clamping keeps a zero-length video from producing a negative window
+ok 49 - clamping keeps a zero-length video from producing a negative window
+  ---
+  duration_ms: 0.049455
+  type: 'test'
+  ...
+# Subtest: audio layers cannot start at or past the last video frame
+ok 50 - audio layers cannot start at or past the last video frame
+  ---
+  duration_ms: 0.154872
+  type: 'test'
+  ...
+# Subtest: audio fade in and out can never exceed the layer duration
+ok 51 - audio fade in and out can never exceed the layer duration
+  ---
+  duration_ms: 0.061572
+  type: 'test'
+  ...
+# Subtest: audio clamping replaces non-finite edits instead of poisoning the document
+ok 52 - audio clamping replaces non-finite edits instead of poisoning the document
+  ---
+  duration_ms: 0.060281
+  type: 'test'
+  ...
+# Subtest: brand-kit music references the kit slot the backend validates
+ok 53 - brand-kit music references the kit slot the backend validates
+  ---
+  duration_ms: 0.080681
+  type: 'test'
+  ...
+# Subtest: brand-kit music cannot start after the video ends
+ok 54 - brand-kit music cannot start after the video ends
+  ---
+  duration_ms: 0.108452
+  type: 'test'
+  ...
+# Subtest: catalog sfx keeps its own length and references the manifest id
+ok 55 - catalog sfx keeps its own length and references the manifest id
+  ---
+  duration_ms: 0.143915
+  type: 'test'
+  ...
+# Subtest: catalog sfx is clipped to the remaining timeline and never inverts
+ok 56 - catalog sfx is clipped to the remaining timeline and never inverts
+  ---
+  duration_ms: 0.072107
+  type: 'test'
+  ...
+# Subtest: trim patch keeps a visible clip when moving its start edge
+ok 57 - trim patch keeps a visible clip when moving its start edge
+  ---
+  duration_ms: 3.335505
+  type: 'test'
+  ...
+# Subtest: trim patch keeps a visible clip when moving its end edge
+ok 58 - trim patch keeps a visible clip when moving its end edge
+  ---
+  duration_ms: 0.202012
+  type: 'test'
+  ...
+# Subtest: trim handles map left and right keys to bounded trim deltas
+ok 59 - trim handles map left and right keys to bounded trim deltas
+  ---
+  duration_ms: 0.169443
+  type: 'test'
+  ...
+# Subtest: project library uses human-readable status and real project metadata
+ok 60 - project library uses human-readable status and real project metadata
+  ---
+  duration_ms: 1.43511
+  type: 'test'
+  ...
+# Subtest: project library distinguishes an account with no projects from no matches
+ok 61 - project library distinguishes an account with no projects from no matches
+  ---
+  duration_ms: 0.12648
+  type: 'test'
+  ...
+# Subtest: project list request uses only supported search and status filters
+ok 62 - project list request uses only supported search and status filters
+  ---
+  duration_ms: 0.309403
+  type: 'test'
+  ...
+# Subtest: project continuation carries the server cursor instead of a moving offset
+ok 63 - project continuation carries the server cursor instead of a moving offset
+  ---
+  duration_ms: 0.222694
+  type: 'test'
+  ...
+# Subtest: project detail routes keep the Projects destination active
+ok 64 - project detail routes keep the Projects destination active
+  ---
+  duration_ms: 2.2775
+  type: 'test'
+  ...
+# Subtest: the most specific create destination is active for a workflow route
+ok 65 - the most specific create destination is active for a workflow route
+  ---
+  duration_ms: 0.149855
+  type: 'test'
+  ...
+# Subtest: similar path prefixes do not activate an unrelated destination
+ok 66 - similar path prefixes do not activate an unrelated destination
+  ---
+  duration_ms: 0.117115
+  type: 'test'
+  ...
+# Subtest: admin queue search matches any supplied identifier or detail
+ok 67 - admin queue search matches any supplied identifier or detail
+  ---
+  duration_ms: 1.982269
+  type: 'test'
+  ...
+# Subtest: admin queue search trims whitespace and ignores case
+ok 68 - admin queue search trims whitespace and ignores case
+  ---
+  duration_ms: 0.177815
+  type: 'test'
+  ...
+# Subtest: review evidence is rendered as readable, bounded JSON
+ok 69 - review evidence is rendered as readable, bounded JSON
+  ---
+  duration_ms: 2.053414
+  type: 'test'
+  ...
+# Subtest: matching authenticated Fal evidence offers only its safe resolution
+ok 70 - matching authenticated Fal evidence offers only its safe resolution
+  ---
+  duration_ms: 0.82771
+  type: 'test'
+  ...
+# Subtest: provider acceptance requires a request id and a decision reason
+ok 71 - provider acceptance requires a request id and a decision reason
+  ---
+  duration_ms: 2.178241
+  type: 'test'
+  ...
+# Subtest: provider failure refunds also require a confirmed request id
+ok 72 - provider failure refunds also require a confirmed request id
+  ---
+  duration_ms: 0.179259
+  type: 'test'
+  ...
+# Subtest: a not-accepted decision rejects a conflicting provider request ID
+ok 73 - a not-accepted decision rejects a conflicting provider request ID
+  ---
+  duration_ms: 0.137155
+  type: 'test'
+  ...
+# Subtest: a delayed article response cannot attach to a newer URL
+ok 74 - a delayed article response cannot attach to a newer URL
+  ---
+  duration_ms: 2.05073
+  type: 'test'
+  ...
+# Subtest: returning to the same URL does not authorize an older read
+ok 75 - returning to the same URL does not authorize an older read
+  ---
+  duration_ms: 0.123816
+  type: 'test'
+  ...
+# Subtest: only the exact reviewed source revision can authorize submission
+ok 76 - only the exact reviewed source revision can authorize submission
+  ---
+  duration_ms: 0.771285
+  type: 'test'
+  ...
+# Subtest: empty brand kits show a useful asset summary
+ok 77 - empty brand kits show a useful asset summary
+  ---
+  duration_ms: 2.05616
+  type: 'test'
+  ...
+# Subtest: brand kit asset summary only lists available items
+ok 78 - brand kit asset summary only lists available items
+  ---
+  duration_ms: 0.1537
+  type: 'test'
+  ...
+# Subtest: brand kit patch trims supported fields and clears optional text fields
+ok 79 - brand kit patch trims supported fields and clears optional text fields
+  ---
+  duration_ms: 3.03198
+  type: 'test'
+  ...
+# Subtest: brand kit name validation accepts trimmed names and explains blank names
+ok 80 - brand kit name validation accepts trimmed names and explains blank names
+  ---
+  duration_ms: 0.271106
+  type: 'test'
+  ...
+# Subtest: Director resume survives refresh before and after project creation
+ok 81 - Director resume survives refresh before and after project creation
+  ---
+  duration_ms: 2.62418
+  type: 'test'
+  ...
+# Subtest: Director form recovery restores every saved planning setting
+ok 82 - Director form recovery restores every saved planning setting
+  ---
+  duration_ms: 0.335161
+  type: 'test'
+  ...
+# Subtest: planning retry reuses the saved project and does not create a duplicate
+ok 83 - planning retry reuses the saved project and does not create a duplicate
+  ---
+  duration_ms: 1.703512
+  type: 'test'
+  ...
+# Subtest: uncertain project creation does not start planning or pretend it succeeded
+ok 84 - uncertain project creation does not start planning or pretend it succeeded
+  ---
+  duration_ms: 0.327891
+  type: 'test'
+  ...
+# Subtest: retry after an uncertain project response reuses the same create key
+ok 85 - retry after an uncertain project response reuses the same create key
+  ---
+  duration_ms: 0.364566
+  type: 'test'
+  ...
+# Subtest: authentication redirects escape project creation error handling
+ok 86 - authentication redirects escape project creation error handling
+  ---
+  duration_ms: 0.473229
+  type: 'test'
+  ...
+# Subtest: lost response then reload reuses the saved upload, request and action identity
+ok 87 - lost response then reload reuses the saved upload, request and action identity
+  ---
+  duration_ms: 2.146403
+  type: 'test'
+  ...
+# Subtest: unresolved intent cannot be silently replaced by changed settings or another file
+ok 88 - unresolved intent cannot be silently replaced by changed settings or another file
+  ---
+  duration_ms: 0.450976
+  type: 'test'
+  ...
+# Subtest: another signed-in account cannot recover the previous owner's intent
+ok 89 - another signed-in account cannot recover the previous owner's intent
+  ---
+  duration_ms: 0.215292
+  type: 'test'
+  ...
+# Subtest: unavailable browser persistence prevents remote generation submission
+ok 90 - unavailable browser persistence prevents remote generation submission
+  ---
+  duration_ms: 0.332458
+  type: 'test'
+  ...
+# Subtest: mobile studio navigation only highlights the matching top-level destination
+ok 91 - mobile studio navigation only highlights the matching top-level destination
+  ---
+  duration_ms: 3.281303
+  type: 'test'
+  ...
+# Subtest: mobile studio navigation links to the supported V2 destinations
+ok 92 - mobile studio navigation links to the supported V2 destinations
+  ---
+  duration_ms: 0.176994
+  type: 'test'
+  ...
+# Subtest: a child screen marks its exact destination active
+ok 93 - a child screen marks its exact destination active
+  ---
+  duration_ms: 0.221732
+  type: 'test'
+  ...
+# Subtest: polls while a project or shot is in flight
+ok 94 - polls while a project or shot is in flight
+  ---
+  duration_ms: 0.969802
+  type: 'test'
+  ...
+# Subtest: only completed, unselected versions can be activated
+ok 95 - only completed, unselected versions can be activated
+  ---
+  duration_ms: 0.763664
+  type: 'test'
+  ...
+1..95
+# tests 95
+# suites 0
+# pass 95
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1076.118499
