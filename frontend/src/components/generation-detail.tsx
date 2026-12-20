@@ -15,7 +15,6 @@ import {
   GenerationStatusBadge,
   isInFlight,
 } from "~/components/generation-status-badge";
-import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { useGenerationPoll } from "~/hooks/use-generation-poll";
 import { isVideoType, TYPE_LABELS } from "~/lib/generation-types";
@@ -112,188 +111,224 @@ export function GenerationDetail({ initial }: { initial: GenerationResult }) {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          {editing ? (
-            <div className="flex items-center gap-2">
-              <Input
-                aria-label="Generation name"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                autoFocus
-                maxLength={200}
-                onKeyDown={(e) => e.key === "Enter" && void save()}
-                className="font-display max-w-sm text-xl"
-              />
-              <Button
-                size="sm"
-                onClick={() => void save()}
-                disabled={saving || !title.trim()}
-              >
-                Save
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
+    <div className="studio-workspace">
+      <div className="studio-workspace-head">
+        <div className="studio-workspace-ident">
+          <span className="studio-workspace-state">
+            <span className="studio-stat-dot" aria-hidden="true" />
+            {generation.status.replaceAll("_", " ")}
+          </span>
+          <span className="studio-workspace-sep">/</span>
+          <span className="studio-workspace-code">
+            {generation.id.slice(0, 8).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            {editing ? (
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="Generation name"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  autoFocus
+                  maxLength={200}
+                  onKeyDown={(e) => e.key === "Enter" && void save()}
+                  className="max-w-sm normal-case"
+                />
+                <button
+                  type="button"
+                  onClick={() => void save()}
+                  disabled={saving || !title.trim()}
+                  className="studio-ws-btn is-primary"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cancelled = cancelGenerationTitleEdit(generation.title);
+                    setTitle(cancelled.draft);
+                    setEditing(cancelled.editing);
+                  }}
+                  className="studio-ws-btn"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
                 onClick={() => {
-                  const cancelled = cancelGenerationTitleEdit(generation.title);
-                  setTitle(cancelled.draft);
-                  setEditing(cancelled.editing);
+                  const opened = beginGenerationTitleEdit(generation.title);
+                  setTitle(opened.draft);
+                  setEditing(opened.editing);
                 }}
+                className="group flex items-center gap-2 text-left normal-case"
               >
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <button
-              onClick={() => {
-                const opened = beginGenerationTitleEdit(generation.title);
-                setTitle(opened.draft);
-                setEditing(opened.editing);
-              }}
-              className="group flex items-center gap-2 text-left"
-            >
-              <h1 className="font-display truncate text-2xl font-semibold">
-                {generation.title ??
-                  TYPE_LABELS[generation.type] ??
-                  generation.type}
-              </h1>
-              <Pencil className="text-muted-foreground size-4 opacity-0 group-hover:opacity-100" />
-            </button>
-          )}
+                <h1 className="font-display truncate text-lg leading-[22px] font-semibold tracking-tight">
+                  {generation.title ??
+                    TYPE_LABELS[generation.type] ??
+                    generation.type}
+                </h1>
+                <Pencil className="text-muted-foreground size-4 opacity-0 group-hover:opacity-100" />
+              </button>
+            )}
+            <span className="studio-group-sub">
+              {TYPE_LABELS[generation.type] ?? generation.type} ·{" "}
+              {generation.model_id}
+            </span>
+          </div>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        <div className="studio-workspace-actions">
           {canDownloadGeneration(generation.status, generation.output_url) ? (
-            <Button
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
               onClick={() => void download()}
               disabled={downloading}
               aria-busy={downloading}
+              className="studio-ws-btn"
             >
               <Download aria-hidden="true" className="size-4" />
-              {downloading ? "Preparing download…" : "Download"}
-            </Button>
+              {downloading ? "Preparing…" : "Download"}
+            </button>
           ) : null}
           <GenerationStatusBadge
             status={generation.status}
             errorCode={generation.error_code}
           />
           {CANCELLABLE_STATUSES.has(generation.status) && (
-            <Button
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
               onClick={() => void cancel()}
               disabled={cancelling}
               aria-busy={cancelling}
+              className="studio-ws-btn"
             >
-              {cancelling ? "Cancelling\u2026" : "Cancel"}
-            </Button>
+              {cancelling ? "Cancelling…" : "Cancel"}
+            </button>
           )}
+          <Link href="/create" className="studio-ws-btn is-primary">
+            New generation
+          </Link>
         </div>
       </div>
 
-      <div className="bg-muted overflow-hidden rounded-xl border">
-        {generation.status === "cancellation_requested" && (
-          <div
-            className="border-b bg-amber-500/10 px-4 py-3 text-sm"
-            role="status"
-          >
-            {generation.cancellation_status === "under_review"
-              ? generation.cancellation_under_review_at &&
-                Date.now() -
-                  Date.parse(generation.cancellation_under_review_at) >=
-                  24 * 60 * 60 * 1000
-                ? "Your cancellation is still under review after one day. Credits remain on hold while Vivid confirms the provider outcome."
-                : "Cancellation is taking longer than expected. Vivid is reviewing the provider outcome; your credits remain on hold."
-              : generation.cancellation_resolution === "rejected"
-                ? "The provider could not cancel this job. It may still finish; credits remain on hold until the final outcome is known."
-                : generation.cancellation_resolution === "unsupported"
-                  ? "This provider does not support cancellation for this job. It may still finish; credits remain on hold until the final outcome is known."
-                  : generation.cancellation_resolution === "accepted"
-                    ? "The provider received the cancellation request. We are waiting for its final confirmation; credits remain on hold."
-                    : "Cancellation was requested. Your credits remain on hold until the provider confirms the outcome."}
-          </div>
-        )}
-        {generation.status === "completed" && generation.output_url ? (
-          isVideoType(generation.type) ? (
-            <video
-              src={generation.output_url}
-              controls
-              className="max-h-[60vh] w-full"
-            />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={generation.output_url}
-              alt=""
-              className="max-h-[60vh] w-full object-contain"
-            />
-          )
-        ) : generation.status === "failed" ? (
-          <div className="flex flex-col items-center gap-2 py-20 text-center">
-            <p className="text-destructive text-sm font-medium">
-              This generation couldn’t be completed.
-            </p>
-            <p className="text-muted-foreground max-w-md text-sm">
-              Check your credit history for the final result. Any refund or
-              release appears there after it is confirmed.
-            </p>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/credits">View credit history</Link>
-            </Button>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-3 py-20 text-center">
-            <GenerationStatusBadge
-              status={generation.status}
-              errorCode={generation.error_code}
-            />
-            {isInFlight(generation.status) && (
-              <p className="text-muted-foreground text-xs">
-                {generation.error_code === "PROVIDER_OUTCOME_UNKNOWN"
-                  ? "Vivid is checking whether the provider accepted this request. Your credits remain on hold; it will not be retried automatically."
-                  : "This updates automatically — no need to refresh."}
-              </p>
+      <div className="studio-workspace-grid">
+        <div className="studio-workspace-scenes">
+          <div className="studio-card is-tight overflow-hidden p-0">
+            {generation.status === "cancellation_requested" && (
+              <div className="studio-notice" role="status" style={{ margin: "12px" }}>
+                {generation.cancellation_status === "under_review"
+                  ? generation.cancellation_under_review_at &&
+                    Date.now() -
+                      Date.parse(generation.cancellation_under_review_at) >=
+                      24 * 60 * 60 * 1000
+                    ? "Your cancellation is still under review after one day. Credits remain on hold while Vivid confirms the provider outcome."
+                    : "Cancellation is taking longer than expected. Vivid is reviewing the provider outcome; your credits remain on hold."
+                  : generation.cancellation_resolution === "rejected"
+                    ? "The provider could not cancel this job. It may still finish; credits remain on hold until the final outcome is known."
+                    : generation.cancellation_resolution === "unsupported"
+                      ? "This provider does not support cancellation for this job. It may still finish; credits remain on hold until the final outcome is known."
+                      : generation.cancellation_resolution === "accepted"
+                        ? "The provider received the cancellation request. We are waiting for its final confirmation; credits remain on hold."
+                        : "Cancellation was requested. Your credits remain on hold until the provider confirms the outcome."}
+              </div>
+            )}
+            {generation.status === "completed" && generation.output_url ? (
+              isVideoType(generation.type) ? (
+                <video
+                  src={generation.output_url}
+                  controls
+                  className="aspect-video w-full bg-black object-contain"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={generation.output_url}
+                  alt=""
+                  className="w-full bg-black object-contain"
+                />
+              )
+            ) : generation.status === "failed" ? (
+              <div className="studio-empty-panel m-3 border-0">
+                <span className="studio-empty-icon">
+                  <Download aria-hidden="true" className="size-5" />
+                </span>
+                <p className="text-destructive mt-3 text-sm font-medium">
+                  This generation couldn’t be completed.
+                </p>
+                <p className="text-muted-foreground mx-auto mt-1 max-w-md text-[12px] leading-[18px]">
+                  Check your credit history for the final result. Any refund or
+                  release appears there after it is confirmed.
+                </p>
+                <Link href="/credits" className="studio-action-btn mt-3">
+                  View credit history
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-3 py-20 text-center">
+                <GenerationStatusBadge
+                  status={generation.status}
+                  errorCode={generation.error_code}
+                />
+                {isInFlight(generation.status) && (
+                  <p className="text-muted-foreground max-w-md text-[12px] leading-[18px]">
+                    {generation.error_code === "PROVIDER_OUTCOME_UNKNOWN"
+                      ? "Vivid is checking whether the provider accepted this request. Your credits remain on hold; it will not be retried automatically."
+                      : "This updates automatically — no need to refresh."}
+                  </p>
+                )}
+              </div>
             )}
           </div>
-        )}
+          <GenerationCreditSummary generation={generation} />
+        </div>
+
+        <aside className="studio-workspace-rail">
+          <section className="studio-card is-tight">
+            <div className="studio-card-head">
+              <h2 className="studio-card-title">Details</h2>
+              <span className="studio-card-badge">
+                {generation.status.replaceAll("_", " ")}
+              </span>
+            </div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+              <Field
+                label="Type"
+                value={TYPE_LABELS[generation.type] ?? generation.type}
+              />
+              <Field label="Model" value={generation.model_id} mono />
+              {generation.duration_seconds != null && (
+                <Field
+                  label="Duration"
+                  value={`${generation.duration_seconds}s`}
+                  mono
+                />
+              )}
+              {generation.resolution && (
+                <Field
+                  label="Resolution"
+                  value={generation.resolution}
+                  mono
+                />
+              )}
+              {generation.aspect_ratio && (
+                <Field label="Aspect" value={generation.aspect_ratio} mono />
+              )}
+              <Field
+                label="Created"
+                value={
+                  generation.created_at
+                    ? format(
+                        new Date(generation.created_at),
+                        "MMM d, yyyy · h:mm a",
+                      )
+                    : "—"
+                }
+              />
+            </dl>
+          </section>
+        </aside>
       </div>
-
-      <GenerationCreditSummary generation={generation} />
-
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3">
-        <Field
-          label="Type"
-          value={TYPE_LABELS[generation.type] ?? generation.type}
-        />
-        <Field label="Model" value={generation.model_id} mono />
-        {generation.duration_seconds != null && (
-          <Field
-            label="Duration"
-            value={`${generation.duration_seconds}s`}
-            mono
-          />
-        )}
-        {generation.resolution && (
-          <Field label="Output resolution" value={generation.resolution} mono />
-        )}
-        {generation.aspect_ratio && (
-          <Field label="Aspect ratio" value={generation.aspect_ratio} mono />
-        )}
-        <Field
-          label="Created"
-          value={
-            generation.created_at
-              ? format(
-                  new Date(generation.created_at),
-                  "MMM d, yyyy \u00b7 h:mm a",
-                )
-              : "\u2014"
-          }
-        />
-      </dl>
     </div>
   );
 }
