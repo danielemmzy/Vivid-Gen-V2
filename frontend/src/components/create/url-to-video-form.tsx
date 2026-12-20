@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -11,6 +11,10 @@ import {
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
+import {
+  isArticleSourceCurrent,
+  type ArticleSourceIdentity,
+} from "~/lib/article-source-identity";
 
 export function UrlToVideoForm() {
   const router = useRouter();
@@ -19,29 +23,48 @@ export function UrlToVideoForm() {
   const [articleText, setArticleText] = useState("");
   const [reading, setReading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const sourceIdentity = useRef<ArticleSourceIdentity>({
+    url: "",
+    revision: 0,
+  });
+  const [reviewedSource, setReviewedSource] =
+    useState<ArticleSourceIdentity | null>(null);
 
   async function readArticle() {
     if (!url.trim()) {
       toast.error("Paste an article URL first.");
       return;
     }
+    const requested = {
+      url: url.trim(),
+      revision: sourceIdentity.current.revision + 1,
+    };
+    sourceIdentity.current = requested;
+    setPreview(null);
+    setReviewedSource(null);
+    setArticleText("");
     setReading(true);
     try {
-      const result = await previewUrlToVideoArticle({ url: url.trim() });
+      const result = await previewUrlToVideoArticle({ url: requested.url });
+      if (!isArticleSourceCurrent(requested, sourceIdentity.current)) return;
       setPreview(result);
+      setReviewedSource(requested);
       setArticleText(result.article_text);
     } catch (err) {
+      if (!isArticleSourceCurrent(requested, sourceIdentity.current)) return;
       toast.error(
         err instanceof Error
           ? err.message
           : "Couldn't read that article. Try another public URL.",
       );
     } finally {
-      setReading(false);
+      if (isArticleSourceCurrent(requested, sourceIdentity.current))
+        setReading(false);
     }
   }
 
   async function onSubmit() {
+    if (submitting || reading) return;
     if (!url.trim()) {
       toast.error("Paste an article URL first.");
       return;
@@ -50,10 +73,17 @@ export function UrlToVideoForm() {
       toast.error("Review or add the article text before creating a plan.");
       return;
     }
+    if (
+      !reviewedSource ||
+      !isArticleSourceCurrent(reviewedSource, sourceIdentity.current)
+    ) {
+      toast.error("Read and review the current URL before creating a plan.");
+      return;
+    }
     setSubmitting(true);
     try {
       const result = await createUrlToVideoWorkflow({
-        url: url.trim(),
+        url: reviewedSource.url,
         duration_seconds: 60,
         article_text: articleText.trim(),
       });
@@ -73,16 +103,24 @@ export function UrlToVideoForm() {
       <div className="flex gap-2">
         <Input
           value={url}
+          disabled={submitting}
           onChange={(e) => {
+            sourceIdentity.current = {
+              url: e.target.value.trim(),
+              revision: sourceIdentity.current.revision + 1,
+            };
             setUrl(e.target.value);
             setPreview(null);
+            setReviewedSource(null);
+            setArticleText("");
+            setReading(false);
           }}
           placeholder="https://example.com/article"
         />
         <Button
           variant="secondary"
           onClick={() => void readArticle()}
-          disabled={reading}
+          disabled={reading || submitting}
         >
           {reading ? "Reading article…" : "Read URL"}
         </Button>
@@ -109,6 +147,7 @@ export function UrlToVideoForm() {
           </div>
           <Textarea
             value={articleText}
+            disabled={submitting}
             onChange={(e) => setArticleText(e.target.value)}
             rows={12}
             maxLength={15000}
@@ -124,7 +163,12 @@ export function UrlToVideoForm() {
       <div className="flex justify-end border-t pt-4">
         <Button
           onClick={() => void onSubmit()}
-          disabled={submitting || !preview}
+          disabled={
+            submitting ||
+            reading ||
+            !preview ||
+            !isArticleSourceCurrent(reviewedSource, sourceIdentity.current)
+          }
         >
           {submitting ? "Creating plan…" : "Create editable plan"}
         </Button>

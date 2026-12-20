@@ -20,10 +20,11 @@ insert would raise instead of deduplicating).
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.constants import CreditTransactionType
@@ -210,10 +211,14 @@ async def test_concurrent_refunds_from_two_sessions_credit_once(db_engine, as_sy
     assert await _balance(db_engine, as_system, fixture.user_id) == 100
 
 
+@pytest.mark.parametrize("mirror_state", ["valid", "missing", "conflicting"])
 async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledgers(
-    db_engine, as_system
+    db_engine, as_system, monkeypatch, mirror_state
 ):
-    """A validated current Fal failure settles the reservation once, atomically."""
+    """Real scheduler authority and both ledgers; only provider I/O is contained."""
+    from app.core.config import settings
+    from app.core.exceptions import InvalidGenerationParamsError, ProductionBudgetNotFoundError
+    from app.scheduler import tasks
     from app.services.generation.service import GenerationService
 
     user_id = await _new_user(db_engine, as_system)
@@ -271,6 +276,7 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
                 estimated_provider_cost_usd=0.01,
                 credits_reserved=4,
                 credits_charged=0,
+                created_at=datetime(2000, 1, 1, tzinfo=UTC),
                 metadata_json={
                     "model_snapshot": {"provider": "fal"},
                     "dispatch_intent": {
@@ -328,15 +334,40 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
 
     async with _factory(db_engine)() as session:
         await as_system(session)
-        settled = await GenerationService(session).settle_reconciliation_failure(
-            generation_id,
-            error_code="STUCK_PROVIDER_FAILED",
-            expected_status="processing",
-            expected_provider_request_id=provider_request_id,
-            provider_outcome="provider_terminal_failure",
-        )
-        assert settled is True
+        budget = (await session.execute(select(ProductionBudget).where(
+            ProductionBudget.production_id == production_id,
+        ))).scalar_one()
+        if mirror_state == "missing":
+            await session.execute(delete(ProductionBudgetLedger).where(
+                ProductionBudgetLedger.production_id == production_id,
+            ))
+            await session.delete(budget)
+        elif mirror_state == "conflicting":
+            budget.refunded_credits = 3
+            session.add(ProductionBudgetLedger(
+                id=new_id("pbl"), production_id=production_id, budget_id=budget.id,
+                user_id=user_id, type="refund", amount=3,
+                reference_type="generation", reference_id=generation_id,
+            ))
         await session.commit()
+
+    def contained_status(_model, request_id, *, with_logs=False):
+        if request_id != provider_request_id:
+            raise RuntimeError("no contained evidence for another fixture")
+        return {"status": "ERROR", "request_id": request_id}
+
+    def forbidden_provider_result(*_args, **_kwargs):
+        pytest.fail("a failed provider result must not trigger external result retrieval")
+
+    monkeypatch.setattr(settings, "generation_provider", "fal")
+    monkeypatch.setattr(tasks.fal_client, "status", contained_status)
+    monkeypatch.setattr(tasks.fal_client, "result", forbidden_provider_result)
+    if mirror_state == "valid":
+        await tasks.sweep_stuck_generations()
+    else:
+        expected = ProductionBudgetNotFoundError if mirror_state == "missing" else InvalidGenerationParamsError
+        with pytest.raises(expected):
+            await tasks.sweep_stuck_generations()
 
     async with _factory(db_engine)() as session:
         await as_system(session)
@@ -358,7 +389,7 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
             await session.execute(
                 select(ProductionBudget).where(ProductionBudget.production_id == production_id)
             )
-        ).scalar_one()
+        ).scalar_one_or_none()
         budget_refunds = (
             (
                 await session.execute(
@@ -373,6 +404,18 @@ async def test_reconciliation_refund_revalidates_attempt_and_updates_both_ledger
             .scalars()
             .all()
         )
+
+    if mirror_state != "valid":
+        assert balance == 96
+        assert refund_rows == []
+        assert generation.status == "processing"
+        if mirror_state == "missing":
+            assert budget is None
+            assert budget_refunds == []
+        else:
+            assert budget.refunded_credits == 3
+            assert len(budget_refunds) == 1
+        return
 
     assert balance == 100
     assert refund_rows == [4]

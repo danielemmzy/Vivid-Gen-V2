@@ -3,9 +3,9 @@ from __future__ import annotations
 import importlib
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import ClassVar
 
 import pytest
-
 from app.models.scheduler_checkpoint import SchedulerCheckpoint
 from app.scheduler import tasks
 
@@ -15,7 +15,7 @@ async def test_recovery_cursor_is_persisted_in_scheduler_checkpoint():
     """The reconciliation cursor survives scheduler module/process restarts."""
 
     class FakeDatabase:
-        checkpoints: dict[str, SchedulerCheckpoint] = {}
+        checkpoints: ClassVar[dict[str, SchedulerCheckpoint]] = {}
 
         class Session:
             async def get(self, model, key, **kwargs):
@@ -47,5 +47,3 @@ async def test_recovery_cursor_is_persisted_in_scheduler_checkpoint():
         first.created_at,
         first.id,
     )
-
-\n

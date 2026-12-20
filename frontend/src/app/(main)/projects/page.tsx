@@ -44,7 +44,11 @@ export default async function ProjectsPage() {
       ) : page === null ? (
         <ProjectsLoadError />
       ) : (
-        <ProjectsList projects={page.projects} initialHasMore={page.has_more} />
+        <ProjectsList
+          projects={page.projects}
+          initialHasMore={page.has_more}
+          initialNextCursor={page.next_cursor}
+        />
       )}
     </div>
   );

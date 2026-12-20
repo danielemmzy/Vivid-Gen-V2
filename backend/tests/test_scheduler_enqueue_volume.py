@@ -177,14 +177,6 @@ def _install_sweep(monkeypatch, harness: SweepHarness) -> None:
         async def get_for_update(self, generation_id):
             return next((row for row in harness.rows if row.id == generation_id), None)
 
-    class FakeCreditService:
-        def __init__(self, session) -> None:
-            self.session = session
-
-        async def refund(self, user_id, generation_id, amount, description):
-            harness.refunds.append((user_id, generation_id, amount, description))
-            return 0
-
     @asynccontextmanager
     async def fake_system_session():
         yield _Session(harness)
@@ -200,7 +192,7 @@ def _install_sweep(monkeypatch, harness: SweepHarness) -> None:
     monkeypatch.setattr(tasks, "enqueue_generation_submission", queue.enqueue_generation_submission)
     monkeypatch.setattr(tasks, "recover_completed_generation_progressions", no_progressions)
     monkeypatch.setattr(tasks, "GenerationRepository", FakeRepository)
-    monkeypatch.setattr(tasks, "CreditService", FakeCreditService)
+
     monkeypatch.setattr(tasks, "fal_client", SimpleNamespace(status=no_provider))
     monkeypatch.setattr(
         tasks,

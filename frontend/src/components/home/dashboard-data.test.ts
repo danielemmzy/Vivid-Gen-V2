@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   formatDashboardCount,
+  processingMetricLabel,
   hasDashboardUnavailableData,
   isNextRedirectError,
   readDashboard,
@@ -22,9 +23,9 @@ void test("dashboard turns a data read failure into an unavailable value", async
 });
 
 void test("dashboard does not swallow an authentication redirect", async () => {
-  const redirect = {
+  const redirect = Object.assign(new Error("Redirecting"), {
     digest: "NEXT_REDIRECT;push;/auth/sign-in;307;",
-  };
+  });
   await assert.rejects(readDashboard(Promise.reject(redirect)), (error) => {
     return error === redirect;
   });
@@ -33,6 +34,12 @@ void test("dashboard does not swallow an authentication redirect", async () => {
 void test("dashboard marks paged counts as lower bounds", () => {
   assert.equal(formatDashboardCount(5, false), "5");
   assert.equal(formatDashboardCount(50, true), "50+");
+  assert.equal(formatDashboardCount(50, false), "50");
+});
+
+void test("processing metrics explicitly scope incomplete account reads", () => {
+  assert.equal(processingMetricLabel(true), "Processing (recent)");
+  assert.equal(processingMetricLabel(false), "Processing");
 });
 
 void test("dashboard retry banner is driven by any unavailable account data", () => {

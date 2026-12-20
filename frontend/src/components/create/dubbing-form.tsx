@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { createDubbingWorkflow } from "~/actions/workflows";
 import type { GenerationResult } from "~/actions/generation";
@@ -18,6 +18,11 @@ import {
 import { Switch } from "~/components/ui/switch";
 import { useDirectUpload } from "~/hooks/use-direct-upload";
 import {
+  readDubbingSubmission,
+  submitDubbing,
+  type DubbingSubmission,
+} from "~/lib/dubbing-submission";
+import {
   beginIdempotentAction,
   completeIdempotentAction,
 } from "~/lib/idempotency-key";
@@ -34,36 +39,68 @@ const LANGUAGES = [
   { code: "ar", label: "Arabic" },
 ];
 
-export function DubbingForm() {
+export function DubbingForm({ ownerId }: { ownerId: string }) {
   const [file, setFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState("es");
   const [lipSync, setLipSync] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<GenerationResult | null>(null);
+  const [pending, setPending] = useState<DubbingSubmission | null>(null);
+  const [ready, setReady] = useState(false);
+  const [recoveryError, setRecoveryError] = useState(false);
+  const inFlight = useRef(false);
   const { upload, uploading, progress, stage } = useDirectUpload();
 
+  useEffect(() => {
+    try {
+      const saved = readDubbingSubmission(ownerId, sessionStorage);
+      setPending(saved);
+      if (saved) {
+        setTargetLanguage(saved.request.target_language);
+        setLipSync(saved.request.lip_sync);
+      }
+      setReady(true);
+    } catch {
+      setRecoveryError(true);
+      toast.error(
+        "Your saved dubbing submission could not be recovered. Contact support before starting another.",
+      );
+    }
+  }, [ownerId]);
+
   async function onSubmit() {
-    if (!file) {
+    if (!ready || inFlight.current) return;
+    if (!file && !pending) {
       toast.error("Upload a video first.");
       return;
     }
+    inFlight.current = true;
     setSubmitting(true);
     try {
-      const source_video_s3_key = await upload(file, "dubbingSource");
-      const request = {
-        source_video_s3_key,
-        target_language: targetLanguage,
-        lip_sync: lipSync,
-      };
-      const key = await beginIdempotentAction("generation:dubbing", request);
-      const generation = await createDubbingWorkflow(request, key);
-      completeIdempotentAction("generation:dubbing", key);
+      const generation = await submitDubbing({
+        ownerId,
+        file: pending ? null : file,
+        settings: { target_language: targetLanguage, lip_sync: lipSync },
+        storage: sessionStorage,
+        dependencies: {
+          upload,
+          begin: beginIdempotentAction,
+          create: createDubbingWorkflow,
+          complete: completeIdempotentAction,
+        },
+        onPending: (saved) => {
+          setPending(saved);
+          setFile(null);
+        },
+      });
+      setPending(null);
       setResult(generation);
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Couldn't start dubbing.",
       );
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -72,15 +109,31 @@ export function DubbingForm() {
 
   return (
     <div className="space-y-4">
+      {recoveryError && (
+        <p role="alert" className="text-destructive text-sm">
+          Your saved submission could not be recovered. Contact support before
+          starting another dubbing request.
+        </p>
+      )}
       <FileDropInput
         accept="video/*"
         label="Drop a video, or click to browse"
         preview="video"
         onFile={setFile}
-        disabled={busy}
+        disabled={busy || !!pending || !ready}
       />
+      {pending && (
+        <p role="status" className="text-muted-foreground text-sm">
+          A previous submission has not been confirmed. Recover it using the
+          same uploaded video and settings before starting another.
+        </p>
+      )}
       <DirectUploadStatus progress={progress} stage={stage} />
-      <Select value={targetLanguage} onValueChange={setTargetLanguage}>
+      <Select
+        value={targetLanguage}
+        onValueChange={setTargetLanguage}
+        disabled={busy || !!pending || !ready}
+      >
         <SelectTrigger className="w-full">
           <SelectValue />
         </SelectTrigger>
@@ -94,15 +147,24 @@ export function DubbingForm() {
       </Select>
       <label className="flex items-center justify-between rounded-lg border p-3">
         <p className="text-sm font-medium">Lip-sync</p>
-        <Switch checked={lipSync} onCheckedChange={setLipSync} />
+        <Switch
+          checked={lipSync}
+          onCheckedChange={setLipSync}
+          disabled={busy || !!pending || !ready}
+        />
       </label>
       <div className="flex justify-end border-t pt-4">
-        <Button onClick={() => void onSubmit()} disabled={busy}>
+        <Button
+          onClick={() => void onSubmit()}
+          disabled={busy || !ready || (!file && !pending)}
+        >
           {uploading
             ? "Uploading\u2026"
             : submitting
               ? "Starting\u2026"
-              : "Dub video"}
+              : pending
+                ? "Recover submission"
+                : "Dub video"}
         </Button>
       </div>
       {result && <GenerationResultPanel initial={result} />}

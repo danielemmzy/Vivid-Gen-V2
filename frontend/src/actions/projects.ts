@@ -575,6 +575,7 @@ export async function listProjects(
   offset = 0,
   query = "",
   status = "",
+  cursor: string | null = null,
 ) {
   const uid = await userId();
   return backendFetch<{
@@ -583,9 +584,14 @@ export async function listProjects(
     offset: number;
     /** True when at least one older project exists beyond this page. */
     has_more: boolean;
-  }>(uid, `/projects?${buildProjectListSearch(limit, offset, query, status)}`, {
-    method: "GET",
-  });
+    next_cursor: string | null;
+  }>(
+    uid,
+    `/projects?${buildProjectListSearch(limit, offset, query, status, cursor)}`,
+    {
+      method: "GET",
+    },
+  );
 }
 
 export async function getProject(id: string) {

@@ -19,11 +19,13 @@ export function buildProjectListSearch(
   offset: number,
   query = "",
   status = "",
+  cursor: string | null = null,
 ) {
   const search = new URLSearchParams({
     limit: String(limit),
-    offset: String(offset),
   });
+  if (cursor) search.set("cursor", cursor);
+  else search.set("offset", String(offset));
   if (query.trim()) search.set("q", query.trim());
   if (status) search.set("status", status);
   return search.toString();

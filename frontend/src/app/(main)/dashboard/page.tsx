@@ -42,6 +42,7 @@ export default async function Page() {
               limit: 0,
               offset: 0,
               has_more: false,
+              next_cursor: null,
             }),
       ),
     ]);
@@ -62,6 +63,7 @@ export default async function Page() {
       }}
       emailVerified={verified}
       generations={generations}
+      generationsHasMore={generationsResult?.has_more ?? false}
       balance={balance}
       transactions={transactions}
       projectsCount={

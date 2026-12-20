@@ -17,7 +17,6 @@ condition and never reports leadership loss.
 from __future__ import annotations
 
 import asyncio
-import time
 import types
 from types import SimpleNamespace
 
@@ -69,6 +68,7 @@ def _patch_sweep(monkeypatch, on_sweep) -> None:
         return 0
 
     monkeypatch.setattr(scheduler_module, "sweep_stuck_generations", on_sweep)
+    monkeypatch.setattr(scheduler_module, "recover_pending_production_task_dispatches", noop)
     monkeypatch.setattr(scheduler_module, "replay_pending_fal_callbacks", noop)
     monkeypatch.setattr(scheduler_module, "process_due_production_settlements", noop)
     # `raising=False`: the cleanup helpers are unrelated to leadership and may
@@ -290,6 +290,7 @@ async def test_demoted_scheduler_reacquires_and_resumes_sweeping(monkeypatch):
     _patch_sweep(monkeypatch, fake_sweep)
 
     acquisitions: list[str] = []
+    reacquired = asyncio.Event()
     standby_attempts = {"count": 0}
     original_set = FakeRedis.set
 
@@ -304,6 +305,12 @@ async def test_demoted_scheduler_reacquires_and_resumes_sweeping(monkeypatch):
         acquired = await original_set(self, key, value, nx=nx, ex=ex)
         if acquired:
             acquisitions.append(value)
+            if len(acquisitions) == 2:
+                # Sample the boundary here, before the resumed scheduler can
+                # run. Polling every 10ms can observe several healthy sweeps
+                # after takeover and misclassify them as standby execution.
+                sweeps["at_reacquire"] = sweeps["count"]
+                reacquired.set()
         return acquired
 
     monkeypatch.setattr(client, "set", types.MethodType(set_tracking, client))
@@ -321,11 +328,9 @@ async def test_demoted_scheduler_reacquires_and_resumes_sweeping(monkeypatch):
     )
 
     try:
-        deadline = time.perf_counter() + 5
-        while len(acquisitions) < 2 and time.perf_counter() < deadline:
-            await asyncio.sleep(0.01)
+        await asyncio.wait_for(reacquired.wait(), timeout=5)
         assert len(acquisitions) == 2, "the process must take the lock back"
-        sweeps_at_reacquire = sweeps["count"]
+        sweeps_at_reacquire = sweeps["at_reacquire"]
 
         await asyncio.sleep(0.06)
         sweeps_after_resume = sweeps["count"]

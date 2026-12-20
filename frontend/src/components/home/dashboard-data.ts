@@ -21,6 +21,10 @@ export function formatDashboardCount(count: number, hasMore: boolean) {
   return hasMore ? `${count}+` : String(count);
 }
 
+export function processingMetricLabel(hasMore: boolean) {
+  return hasMore ? "Processing (recent)" : "Processing";
+}
+
 export type DashboardDataStatus = Record<
   "generations" | "balance" | "transactions" | "projects",
   "ready" | "unavailable"

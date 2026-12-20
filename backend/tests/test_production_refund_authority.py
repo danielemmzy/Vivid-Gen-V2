@@ -3,7 +3,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-
 from app.core.exceptions import InvalidGenerationParamsError, ProductionBudgetNotFoundError
 from app.services.production.budget_service import ProductionBudgetService
 

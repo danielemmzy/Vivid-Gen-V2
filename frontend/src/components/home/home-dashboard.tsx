@@ -26,7 +26,11 @@ import {
 } from "~/components/generation-status-badge";
 import { HomePromptBar } from "~/components/home/prompt-bar";
 import { DashboardRefreshButton } from "~/components/home/dashboard-refresh-button";
-import { hasDashboardUnavailableData } from "~/components/home/dashboard-data";
+import {
+  formatDashboardCount,
+  hasDashboardUnavailableData,
+  processingMetricLabel,
+} from "~/components/home/dashboard-data";
 import { LottieMark } from "~/components/lottie-mark";
 import { VerificationNotice } from "~/components/account/verification-notice";
 import { ProjectStatusBadge } from "~/components/projects/status-badges";
@@ -130,6 +134,7 @@ export function HomeDashboard({
   user,
   emailVerified = true,
   generations,
+  generationsHasMore,
   balance,
   transactions,
   projectsCount,
@@ -144,6 +149,7 @@ export function HomeDashboard({
   user: { name: string; email: string; image: string | null };
   emailVerified?: boolean;
   generations: GenerationResult[];
+  generationsHasMore: boolean;
   balance: CreditBalance | null;
   transactions: CreditTransaction[];
   projectsCount: string | null;
@@ -319,16 +325,14 @@ export function HomeDashboard({
             label="Generations"
             value={
               dataStatus.generations === "ready"
-                ? generations.length >= 50
-                  ? "50+"
-                  : String(generations.length)
+                ? formatDashboardCount(generations.length, generationsHasMore)
                 : "Unavailable"
             }
             href="/generations"
           />
           <Metric
             icon={LoaderCircle}
-            label="Processing"
+            label={processingMetricLabel(generationsHasMore)}
             value={
               dataStatus.generations === "ready"
                 ? String(inFlight.length)

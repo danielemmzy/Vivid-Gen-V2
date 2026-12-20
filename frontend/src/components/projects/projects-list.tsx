@@ -3,7 +3,7 @@
 import { ArrowUpRight, FolderOpen, Loader2, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createProject, listProjects, type Project } from "~/actions/projects";
 import { ProjectStatusBadge } from "~/components/projects/status-badges";
@@ -39,12 +39,16 @@ const PAGE_SIZE = 50;
 export function ProjectsList({
   projects,
   initialHasMore = false,
+  initialNextCursor = null,
 }: {
   projects: Project[];
   initialHasMore?: boolean;
+  initialNextCursor?: string | null;
 }) {
   const [items, setItems] = useState(projects);
   const [hasMore, setHasMore] = useState(initialHasMore);
+  const [nextCursor, setNextCursor] = useState(initialNextCursor);
+  const requestInFlight = useRef(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -61,6 +65,8 @@ export function ProjectsList({
 
   async function searchProjects(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setSearching(true);
     setLoadError(null);
     const nextQuery = query.trim();
@@ -69,6 +75,7 @@ export function ProjectsList({
       const result = await listProjects(PAGE_SIZE, 0, nextQuery, nextStatus);
       setItems(result.projects);
       setHasMore(result.has_more);
+      setNextCursor(result.next_cursor);
       setAppliedQuery(nextQuery);
       setAppliedStatus(nextStatus);
     } catch (err) {
@@ -78,11 +85,14 @@ export function ProjectsList({
           : "Couldn’t search projects. Try again.",
       );
     } finally {
+      requestInFlight.current = false;
       setSearching(false);
     }
   }
 
   async function clearSearch() {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setQuery("");
     setStatus("all");
     setSearching(true);
@@ -91,6 +101,7 @@ export function ProjectsList({
       const result = await listProjects(PAGE_SIZE, 0);
       setItems(result.projects);
       setHasMore(result.has_more);
+      setNextCursor(result.next_cursor);
       setAppliedQuery("");
       setAppliedStatus("");
     } catch (err) {
@@ -100,21 +111,29 @@ export function ProjectsList({
           : "Couldn’t reload projects. Try again.",
       );
     } finally {
+      requestInFlight.current = false;
       setSearching(false);
     }
   }
 
   async function loadMore() {
+    if (requestInFlight.current || !hasMore) return;
+    if (!nextCursor) {
+      setLoadError("Refresh the project library before loading another page.");
+      return;
+    }
+    requestInFlight.current = true;
     setLoadingMore(true);
     setLoadError(null);
     try {
-      // Offset-paged, newest first. A project created between pages can shift
-      // the offset, so results are de-duplicated by id before appending.
+      // Server continuation is stable across newer inserts/deletions and is
+      // bound to this owner and the applied filters, not the loaded row count.
       const next = await listProjects(
         PAGE_SIZE,
-        items.length,
+        0,
         appliedQuery,
         appliedStatus,
+        nextCursor,
       );
       setItems((current) => {
         const seen = new Set(current.map((project) => project.id));
@@ -124,6 +143,7 @@ export function ProjectsList({
         ];
       });
       setHasMore(next.has_more);
+      setNextCursor(next.next_cursor);
     } catch (err) {
       setLoadError(
         err instanceof Error
@@ -131,6 +151,7 @@ export function ProjectsList({
           : "Couldn\u2019t load more projects. Try again.",
       );
     } finally {
+      requestInFlight.current = false;
       setLoadingMore(false);
     }
   }

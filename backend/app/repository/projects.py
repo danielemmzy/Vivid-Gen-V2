@@ -1,4 +1,6 @@
-from sqlalchemy import func, or_, select
+from datetime import datetime
+
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
@@ -24,6 +26,7 @@ class ProjectRepository:
         offset: int = 0,
         query: str | None = None,
         status: str | None = None,
+        cursor: tuple[datetime, str] | None = None,
     ) -> list[Project]:
         stmt = (
             select(Project).options(
@@ -44,7 +47,7 @@ class ProjectRepository:
                 )
             )
             .where(Project.user_id == user_id)
-            .order_by(Project.created_at.desc())
+            .order_by(Project.created_at.desc(), Project.id.desc())
             .limit(limit)
             .offset(offset)
         )
@@ -59,6 +62,12 @@ class ProjectRepository:
             )
         if status:
             stmt = stmt.where(Project.status == status)
+        if cursor:
+            created_at, project_id = cursor
+            stmt = stmt.where(or_(
+                Project.created_at < created_at,
+                and_(Project.created_at == created_at, Project.id < project_id),
+            ))
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def count_for_user(self, user_id: str) -> int:

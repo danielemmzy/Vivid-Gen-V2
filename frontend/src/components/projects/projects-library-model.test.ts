@@ -39,3 +39,15 @@ void test("project list request uses only supported search and status filters", 
   );
   assert.equal(buildProjectListSearch(50, 0, "", ""), "limit=50&offset=0");
 });
+
+void test("project continuation carries the server cursor instead of a moving offset", async () => {
+  const { buildProjectListSearch } =
+    await import("./projects-library-model.ts");
+  const params = new URLSearchParams(
+    buildProjectListSearch(50, 0, "  launch  ", "ready", "opaque-cursor"),
+  );
+  assert.equal(params.get("cursor"), "opaque-cursor");
+  assert.equal(params.has("offset"), false);
+  assert.equal(params.get("q"), "launch");
+  assert.equal(params.get("status"), "ready");
+});

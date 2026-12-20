@@ -20,7 +20,7 @@ plan before anything costs money (spec §16, §53)."""
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
@@ -1093,20 +1093,34 @@ async def list_projects(
     status: ProjectStatus | None = Query(default=None),
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
+    cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
 ):
+    from app.services.movie.project_cursor import decode_project_cursor, encode_project_cursor
+
+    if cursor and offset:
+        raise InvalidGenerationParamsError("Project cursor and offset cannot be combined")
+    seek = decode_project_cursor(
+        cursor, user_id=user_id, query=q, status=status.value if status else None,
+    ) if cursor else None
     projects = await MovieService(session).repo.list_for_user(
         user_id,
         limit=limit + 1,
         offset=offset,
         query=q,
         status=status.value if status else None,
+        cursor=seek,
     )
     has_more = len(projects) > limit
+    page = projects[:limit]
     return {
-        "projects": [_project_dict(p) for p in projects[:limit]],
+        "projects": [_project_dict(p) for p in page],
         "limit": limit,
         "offset": offset,
         "has_more": has_more,
+        "next_cursor": encode_project_cursor(
+            user_id=user_id, created_at=page[-1].created_at, project_id=page[-1].id,
+            query=q, status=status.value if status else None,
+        ) if has_more and page else None,
     }
 
 
