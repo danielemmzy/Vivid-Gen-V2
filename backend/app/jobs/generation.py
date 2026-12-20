@@ -18,13 +18,14 @@ orchestration/scheduler.py's on_task_completed for that shot's SCENE task
 refunds and updates the latest GenerationAttempt row (additive audit
 history — see models/generation_attempt.py)."""
 import asyncio
+import hashlib
 import tempfile
 from datetime import datetime, timezone
 from math import isfinite
 from pathlib import Path
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.core.constants import GenerationAttemptStatus, GenerationStatus
@@ -43,10 +44,15 @@ from app.services.media.ffmpeg import (
     resize_video_to_output_resolution,
 )
 from app.services.providers.fal.catalog import get_model
-from app.services.storage.s3 import object_exists, upload_from_path
+from app.services.storage.s3 import download_to_path, object_exists, object_size, upload_from_path
 from app.services.storage.upload_validation import validate_uploaded_file
 
 logger = get_logger(__name__)
+
+
+async def _ensure_system_context(session) -> None:
+    """Re-establish transaction-local RLS system context after commit/rollback."""
+    await session.execute(text("SELECT set_config('app.is_system_context', 'true', true)"))
 
 
 async def _validate_provider_output(local_path: str, content_type: str, *, is_video: bool) -> float | None:
@@ -62,11 +68,151 @@ async def _validate_provider_output(local_path: str, content_type: str, *, is_vi
     return float(duration)
 
 
-def _store_validated_output(local_path: str, output_key: str, content_type: str) -> None:
-    """Persist validated output and confirm Vivid storage can read it back."""
-    upload_from_path(local_path, output_key, content_type)
+def _file_digest(local_path: str) -> tuple[str, int]:
+    """Bind a validated local media file to its exact bytes and size."""
+    digest = hashlib.sha256()
+    size_bytes = 0
+    with open(local_path, "rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            digest.update(chunk)
+            size_bytes += len(chunk)
+    return digest.hexdigest(), size_bytes
+
+
+def _validated_output_key(row: Generation, digest: str, *, is_video: bool) -> str:
+    """Content-addressed key: a later publish can never swap validated bytes."""
+    extension = "mp4" if is_video else "png"
+    return f"{settings.s3_output_prefix}/{row.user_id}/{row.id}-{digest}.{extension}"
+
+
+def _publication_from_metadata(metadata: dict | None) -> dict:
+    publication = dict((metadata or {}).get("result_publication") or {})
+    if publication.get("status") not in {"validated", "published"}:
+        return {}
+    if not (
+        isinstance(publication.get("object_key"), str)
+        and isinstance(publication.get("sha256"), str)
+        and isinstance(publication.get("size_bytes"), int)
+    ):
+        return {}
+    return publication
+
+
+def _stored_output_matches(publication: dict) -> bool:
+    stored_size = object_size(publication["object_key"])
+    if stored_size is None:
+        return False
+    if stored_size != publication["size_bytes"]:
+        raise ValueError("Stored provider output does not match the validated result identity.")
+    return True
+
+
+def _publish_validated_output(local_path: str, output_key: str, content_type: str, size_bytes: int) -> None:
+    """Publish validated bytes to their content-addressed key and confirm size."""
     if not object_exists(output_key):
-        raise ValueError("The provider output is not available in Vivid storage.")
+        upload_from_path(local_path, output_key, content_type)
+    if object_size(output_key) != size_bytes:
+        raise ValueError("The provider output is not available in Vivid storage with the validated size.")
+
+
+async def _build_thumbnail(local_media: Path, tmpdir: str, output_key: str, *, generation_id: str) -> dict | None:
+    thumb_path = Path(tmpdir) / "thumb.jpg"
+    try:
+        await generate_thumbnail(str(local_media), str(thumb_path))
+        thumb_key = f"{output_key}.thumb.jpg"
+        await asyncio.to_thread(upload_from_path, str(thumb_path), thumb_key, "image/jpeg")
+        if await asyncio.to_thread(object_exists, thumb_key):
+            return {
+                "object_key": thumb_key,
+                "content_type": "image/jpeg",
+                "size_bytes": thumb_path.stat().st_size,
+            }
+    except Exception as exc:  # noqa: BLE001 - a missing thumbnail must not fail the whole generation
+        logger.warning("thumbnail_generation_failed", generation_id=generation_id, error=str(exc))
+    return None
+
+
+async def _recover_thumbnail(publication: dict, tmpdir: str, *, generation_id: str) -> dict | None:
+    thumb_key = f"{publication['object_key']}.thumb.jpg"
+    try:
+        thumb_size = await asyncio.to_thread(object_size, thumb_key)
+        if thumb_size is not None and thumb_size > 0:
+            return {"object_key": thumb_key, "content_type": "image/jpeg", "size_bytes": thumb_size}
+        local_media = Path(tmpdir) / "clip.mp4"
+        await asyncio.to_thread(download_to_path, publication["object_key"], str(local_media))
+        return await _build_thumbnail(local_media, tmpdir, publication["object_key"], generation_id=generation_id)
+    except Exception as exc:  # noqa: BLE001 - a missing thumbnail must not fail the whole generation
+        logger.warning("thumbnail_generation_failed", generation_id=generation_id, error=str(exc))
+        return None
+
+
+async def _prepare_published_output(
+    session,
+    row: Generation,
+    *,
+    content_type: str,
+    is_video: bool,
+    output_url: str | None,
+    tmpdir: str,
+) -> tuple[dict, dict | None]:
+    """Acquire, validate, durably mark and publish the exact provider result.
+
+    A completed publication at the content-addressed key is adopted across a
+    worker restart without re-downloading from an expiring provider URL, while
+    an interrupted publication re-acquires and must match the persisted
+    validated identity before it can be published.
+    """
+    publication = _publication_from_metadata(row.metadata_json)
+    if publication and await asyncio.to_thread(_stored_output_matches, publication):
+        published = {**publication, "status": "published"}
+        thumbnail = (
+            await _recover_thumbnail(published, tmpdir, generation_id=row.id) if is_video else None
+        )
+        return published, thumbnail
+    if not output_url:
+        raise ValueError("Provider output URL is missing.")
+
+    local_media = Path(tmpdir) / ("clip.mp4" if is_video else "image.png")
+    await _download(output_url, str(local_media))
+    # `resolution` on text/image-to-video generations is the final output
+    # target (420p/720p), not a provider generation knob. Normalize after
+    # provider output so the selectable setting is true in the delivered file
+    # even for provider-native models.
+    if is_video and row.type in ("text_to_video", "image_to_video") and row.resolution in ("420p", "720p"):
+        normalized_media = Path(tmpdir) / "normalized.mp4"
+        await resize_video_to_output_resolution(
+            str(local_media), str(normalized_media), resolution=row.resolution,
+        )
+        if normalized_media.exists():
+            local_media = normalized_media
+
+    digest, size_bytes = await asyncio.to_thread(_file_digest, str(local_media))
+    if publication and (publication["sha256"] != digest or publication["size_bytes"] != size_bytes):
+        raise ValueError("Provider output does not match the persisted validated result identity.")
+    actual_duration_seconds = await _validate_provider_output(
+        str(local_media), content_type, is_video=is_video,
+    )
+    output_key = publication.get("object_key") or _validated_output_key(row, digest, is_video=is_video)
+    validated = {
+        "status": "validated",
+        "object_key": output_key,
+        "content_type": content_type,
+        "sha256": digest,
+        "size_bytes": size_bytes,
+        "duration_seconds": actual_duration_seconds,
+    }
+    # Persist the validated identity before storage I/O so a crash after the
+    # upload can adopt the exact same immutable object instead of losing it.
+    row.metadata_json = {**dict(row.metadata_json or {}), "result_publication": validated}
+    await session.commit()
+    await _ensure_system_context(session)
+    await asyncio.to_thread(_publish_validated_output, str(local_media), output_key, content_type, size_bytes)
+    published = {**validated, "status": "published"}
+    row.metadata_json = {**dict(row.metadata_json or {}), "result_publication": published}
+    thumbnail = None
+    if is_video:
+        thumbnail = await _build_thumbnail(local_media, tmpdir, output_key, generation_id=row.id)
+    return published, thumbnail
 
 
 async def submit_generation(ctx, generation_id: str) -> None:
@@ -84,73 +230,59 @@ async def finalize_generation(ctx, generation_id: str) -> None:
         if not row or GenerationStatus(row.status).is_terminal:
             return
 
-        output_url = (row.metadata_json or {}).get("provider_output_url")
-        content_type = (row.metadata_json or {}).get("provider_content_type") or (
+        metadata = dict(row.metadata_json or {})
+        output_url = metadata.get("provider_output_url")
+        content_type = metadata.get("provider_content_type") or (
             "video/mp4" if "video" in row.type or row.type in ("avatar", "video_translation", "audio_replace") else "image/png"
         )
-        if not output_url:
+        if not output_url and not _publication_from_metadata(metadata):
             logger.error("finalize_missing_output_url", generation_id=generation_id)
             return
 
         is_video = content_type.startswith("video/")
         try:
             with tempfile.TemporaryDirectory() as tmpdir:
-                local_media = Path(tmpdir) / ("clip.mp4" if is_video else "image.png")
-                await _download(output_url, str(local_media))
-
-                # `resolution` on text/image-to-video generations is the final
-                # output target (420p/720p), not a provider generation knob.
-                # Normalize after provider output so the selectable setting is
-                # true in the delivered file even for provider-native models.
-                if is_video and row.type in ("text_to_video", "image_to_video") and row.resolution in ("420p", "720p"):
-                    normalized_media = Path(tmpdir) / "normalized.mp4"
-                    await resize_video_to_output_resolution(
-                        str(local_media), str(normalized_media), resolution=row.resolution,
-                    )
-                    if normalized_media.exists():
-                        local_media = normalized_media
-
-                actual_duration_seconds = await _validate_provider_output(
-                    str(local_media), content_type, is_video=is_video,
+                publication, thumbnail = await _prepare_published_output(
+                    session,
+                    row,
+                    content_type=content_type,
+                    is_video=is_video,
+                    output_url=output_url,
+                    tmpdir=tmpdir,
                 )
 
-                key = f"{row.id}.{'mp4' if is_video else 'png'}"
-                output_key = f"{settings.s3_output_prefix}/{row.user_id}/{key}"
-                _store_validated_output(str(local_media), output_key, content_type)
-                row.output_s3_key = output_key
+            # Re-lock and re-check after publication's durable marker commit.
+            row = await repo.get_for_update(generation_id)
+            if not row or GenerationStatus(row.status).is_terminal:
+                return
+            output_key = publication["object_key"]
+            row.output_s3_key = output_key
+            await register_stored_file(
+                session,
+                user_id=row.user_id,
+                project_id=row.project_id,
+                storage_key=output_key,
+                category="generated",
+                source_record_type="generation",
+                source_record_id=row.id,
+                content_type=content_type,
+                size_bytes=publication["size_bytes"],
+            )
+            if thumbnail:
+                row.thumbnail_s3_key = thumbnail["object_key"]
                 await register_stored_file(
                     session,
                     user_id=row.user_id,
                     project_id=row.project_id,
-                    storage_key=output_key,
-                    category="generated",
-                    source_record_type="generation",
+                    storage_key=thumbnail["object_key"],
+                    category="derivative",
+                    source_record_type="generation_thumbnail",
                     source_record_id=row.id,
-                    content_type=content_type,
-                    size_bytes=local_media.stat().st_size,
+                    content_type=thumbnail["content_type"],
+                    size_bytes=thumbnail["size_bytes"],
                 )
+            actual_duration_seconds = publication.get("duration_seconds")
 
-                if is_video:
-                    thumb_path = Path(tmpdir) / "thumb.jpg"
-                    try:
-                        await generate_thumbnail(str(local_media), str(thumb_path))
-                        thumb_key = f"{output_key}.thumb.jpg"
-                        upload_from_path(str(thumb_path), thumb_key, "image/jpeg")
-                        row.thumbnail_s3_key = thumb_key
-                        if object_exists(thumb_key):
-                            await register_stored_file(
-                                session,
-                                user_id=row.user_id,
-                                project_id=row.project_id,
-                                storage_key=thumb_key,
-                                category="derivative",
-                                source_record_type="generation_thumbnail",
-                                source_record_id=row.id,
-                                content_type="image/jpeg",
-                                size_bytes=thumb_path.stat().st_size,
-                            )
-                    except Exception as exc:  # noqa: BLE001 - a missing thumbnail must not fail the whole generation
-                        logger.warning("thumbnail_generation_failed", generation_id=generation_id, error=str(exc))
             # Billing reconciliation (round 2): recompute the true cost
             # from the actual duration when it came in shorter than what
             # was reserved for, refunding the rest. Never charges MORE
@@ -248,6 +380,7 @@ async def finalize_generation(ctx, generation_id: str) -> None:
                 evidence={"output_saved": bool(row.output_s3_key), "credits_charged": row.credits_charged},
             )
             await session.commit()
+            await _ensure_system_context(session)
 
             await _mark_latest_attempt(
                 session, row, status=GenerationAttemptStatus.SUCCEEDED,
@@ -280,6 +413,7 @@ async def _advance_production_after_generation(session, generation_id: str) -> N
     from app.models.project import Shot
     from app.orchestration import dag, scheduler
 
+    await _ensure_system_context(session)
     generation = (await session.execute(
         select(Generation)
         .where(Generation.id == generation_id)
@@ -316,6 +450,7 @@ async def _advance_production_after_generation(session, generation_id: str) -> N
         elif shot.status != ShotStatus.COMPLETED:
             shot.status = ShotStatus.FAILED
         await session.commit()
+        await _ensure_system_context(session)
 
     task = await dag.get_task_for_shot(session, shot_id)
     if task:
@@ -324,6 +459,7 @@ async def _advance_production_after_generation(session, generation_id: str) -> N
             task.error = None if succeeded else generation.error_message or "Generation failed"
             task.completed_at = datetime.now(timezone.utc)
             await session.commit()
+        await _ensure_system_context(session)
         await scheduler.on_task_completed(
             session,
             task.id,
@@ -334,6 +470,7 @@ async def _advance_production_after_generation(session, generation_id: str) -> N
     # Persist completion only after task progression has been durably applied.
     # A crash before this commit replays the handoff; task READY->RUNNING locks
     # and idempotent production transitions prevent duplicate queue work.
+    await _ensure_system_context(session)
     generation = (await session.execute(
         select(Generation)
         .where(Generation.id == generation_id)
@@ -362,6 +499,7 @@ async def _mark_latest_attempt(session, generation: Generation, *, status: str, 
 
     from app.models.generation_attempt import GenerationAttempt
 
+    await _ensure_system_context(session)
     attempt = (
         await session.execute(
             select(GenerationAttempt).where(GenerationAttempt.generation_id == generation.id)
@@ -456,6 +594,7 @@ async def _download(url: str, local_path: str) -> None:
 
 
 async def _fail_and_refund(session, generation_id: str, error_code: str, error_message: str) -> None:
+    await _ensure_system_context(session)
     repo = GenerationRepository(session)
     row = await repo.get_for_update(generation_id)
     if not row or GenerationStatus(row.status).is_terminal:

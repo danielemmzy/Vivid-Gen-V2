@@ -43,8 +43,9 @@ def test_output_store_rejects_a_missing_object_after_upload(monkeypatch):
     calls = []
     monkeypatch.setattr(generation, "upload_from_path", lambda *args: calls.append(("upload", args)))
     monkeypatch.setattr(generation, "object_exists", lambda _key: False)
+    monkeypatch.setattr(generation, "object_size", lambda _key: None)
 
     with pytest.raises(ValueError, match="not available in Vivid storage"):
-        generation._store_validated_output("/tmp/output.mp4", "outputs/gen-1.mp4", "video/mp4")
+        generation._publish_validated_output("/tmp/output.mp4", "outputs/gen-1.mp4", "video/mp4", 12)
 
     assert calls == [("upload", ("/tmp/output.mp4", "outputs/gen-1.mp4", "video/mp4"))]
