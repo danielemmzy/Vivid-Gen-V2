@@ -198,3 +198,61 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 - A production frontend build was actually attempted under a transient user-owned systemd scope capped at 1 GiB memory, zero swap and one CPU, with synthetic disabled endpoints/credentials. It reached `Creating an optimized production build` and exited 143. Scope `run-r87b9ebdf69e5403b8264eb4223e781b8.scope` reports `Result=oom-kill`, `MemoryMax=1073741824`. This is a contained resource failure, NOT a build pass. No other application's process was stopped. More build headroom remains an operator dependency.
 - Original Stitch checklist parsed as exactly 58 unique artifact rows: 1 source-level Complete, 27 In progress, 4 Backend blocked, 3 Product decision blocked, 23 approved exclusions. No new browser evidence or independent screen acceptance exists; counts are not promoted.
 - Existing browser SQL fixtures also need correction before execution: `frontend/e2e/library.spec.ts` uses hardcoded legacy database/role and interpolated SQL. This was discovered without executing those writes. Keep the fail-closed preflight; do not treat these fixtures as acceptance-ready.
+
+---
+
+## Producer checkpoint — FreePi takeover, 2026-12-20 (second engineer)
+
+Current engineer: **FreePi** (sole implementation engineer; no subagents). Lead Architect: ChatGPT. Independent reviewer: Kevin-Developer. Branch `codex/performance-integration-clean`. The inherited published tip was `1dca1d818919314e3a7a2234c8ac93db8796cb85` (OpenCode's documentation checkpoint over implementation `2528b82`). That state was verified clean and preserved; nothing was reset, stashed, cleaned or discarded. An uncommitted Workstream A slice (`backend/app/jobs/generation.py`, `backend/tests/test_generation_result_adoption.py`, `backend/tests/test_generation_output_validation.py`) was found in the working tree from the previous session, reviewed, corrected where it failed its own tests, and published.
+
+**This is producer implementation evidence. It is not independent acceptance, not a composed acceptance run, and not production readiness.**
+
+### Published commits in this checkpoint
+
+| Commit | Change |
+|---|---|
+| `459aa33` | Terminal generation result adoption: content-addressed validated bytes, durable validated identity before storage I/O, restart adoption without provider re-download, re-lock + terminal recheck after publication, single settlement from the adopted result. |
+| `7ea8cd4` | Recoverable 30-day stored-file trash: active/trash API views, trash/restore/permanent-delete transitions, expiry sweep that defers on storage failure and never deletes a still-referenced key, library controls. |
+| `50adaf1` | Render interruption recovery: a retried render retires the crashed attempt's non-terminal job, and a sweep fails jobs that outlast a full ARQ retry cycle, propagates the DAG failure, and never discards a playable master. |
+| `1727341` | Shorts runs are persisted (processing/completed/failed + produced clip ids), a completed run is read back instead of re-run, a duplicate submission while processing is refused, and the form recovers after a lost response. |
+| `a24ca6f` | Consolidated owner decision sheet, PC launcher full backend inventory, gated trash browser journey. |
+
+Published candidate after this checkpoint: see `git ls-remote origin codex/performance-integration-clean` (the documentation commit that records this section follows the implementation commits and changes no source).
+
+### Workstream outcomes
+
+- **A — terminal result adoption (VG-GEN-002 / VG-MED-001):** the ordinary `finalize_generation` worker path now hashes the acquired media, persists `result_publication` (`validated` with sha256 + size + content type) before any storage write, publishes to a content-addressed key derived from that digest, verifies the stored size, marks `published`, then re-locks the generation, re-checks terminal state and registers inventory before a single settlement. An interrupted run adopts the already-published immutable object instead of re-downloading an expiring provider URL; a changed provider payload is rejected rather than published under a previously validated identity. Focused coverage: `tests/test_generation_result_adoption.py` (5) plus the existing acquisition/validation cohort.
+- **B — media lifecycle:** the 30-day trash policy (PD-71/74/76) was implemented but unreachable: `services/storage/lifecycle.py` transitions had no route, no sweep and no UI. Now `/uploads/files?view=trash`, `POST /files/{id}/trash`, `POST /files/{id}/restore`, `DELETE /files/{id}` (intent only, after the window), and `purge_expired_trashed_files` (deletion intent committed before storage I/O, reference re-check across project/generation/render/kit/variant/export/character/director-plan, deferral on storage error). The storage screen exposes active/trash views with restore and post-window delete. Coverage: `tests/test_storage_trash_lifecycle.py` (15) and `frontend/src/lib/stored-file-lifecycle.test.ts` (5).
+- **C — render and Shorts recovery:** interrupted render jobs previously stayed in `preparing`/`rendering` forever with no sweep, and a retried render task left the crashed attempt's row live. Both are corrected (`supersede_previous_attempt`, `recover_interrupted_render_jobs`); Shorts now persists and recovers its run. Coverage: `tests/test_render_state.py` (+2), `tests/test_storage_trash_lifecycle.py` (3 render-sweep cases), `tests/test_shorts_recovery.py` (7).
+- **D/E/F/G/H:** unchanged from the previous producer checkpoint except the new owner decision sheet (`docs/audits/OWNER_DECISION_SHEET.md`), the launcher inventory extension, and the new browser journey. No frontend screen was redesigned; no approved Stitch state was removed.
+
+### Executed verification (VPS, this checkpoint)
+
+Environment: shared VPS, no Docker/Podman/Redis, no PowerShell, Python 3.12.3 in `/home/developer/.hermes/cache/scratch/vivid-closure-venv`, Node 22.23.5, bundled FFmpeg 9.0.1 at `/home/developer/.hermes/tools/ffmpeg-9.0.1-linux-x64/bin`.
+
+| Command scope | Result |
+|---|---|
+| Backend unit cohort `pytest tests --ignore=tests/integration --ignore=tests/integration_recovered` | **711 passed, 0 skipped, exit 0** (16.7 s) with FFmpeg on `PATH`; **705 passed, 6 skipped** without it (the 5 real-FFmpeg media tests plus the deployment-image preflight skip only because the tool is absent) |
+| Real-media cohort `tests/test_media_ffmpeg_real.py tests/test_media_preflight.py` with FFmpeg on `PATH` | **12 passed, exit 0** |
+| Frontend `npm run test:unit` | **108 passed, exit 0** |
+| Frontend `npm run test:email` | **24 passed, exit 0** |
+| Frontend `npm run typecheck` | exit 0 |
+| Changed-file ESLint (`next lint --file …`) | no warnings or errors |
+| Ruff differential against the campaign baseline | no introduced diagnostics (`F841`/`UP017`/`ASYNC230`/`SIM117` are inherited) |
+| `git diff --check`, `compileall` on every changed module | passed |
+
+Raw evidence: `/tmp/vg-evidence/backend-unit-2026-12-20.log` (+ `.xml`), `/tmp/vg-evidence/backend-unit-ffmpeg-2026-12-20.log` (+ `.xml`). These are ephemeral VPS paths and are summarised here because they are not committed.
+
+**Not executed and not claimed:** Docker/Compose image builds, registered-worker + Redis execution, `tests/integration` and `tests/integration_recovered` (both need a live isolated PostgreSQL/Redis), Playwright browser journeys (needs the PC runtime), a production Next.js build (explicitly forbidden on this shared VPS), and any live provider, payment, email or S3 effect.
+
+### Disposition deltas (other dispositions unchanged)
+
+| Item | Previous | Now |
+|---|---|---|
+| VG-GEN-002 / VG-MED-001 | OPEN — product defect (adoption/identity/publication) | **CORRECTION IMPLEMENTED** (unit evidence); composed worker/restart execution still open |
+| VG-MED-003 / VG-MED-004 (storage retry/cleanup fairness, preservation) | CORRECTION REPORTED | Preserved; deletion-path reference preservation now has executable coverage |
+| Trash/quota UI (VG-CLOSE-03, PD-71/74/76) | OPEN — feature not reachable | **IMPLEMENTED** (numeric quota value still an owner input) |
+| Interrupted render recovery | OPEN — false progress | **IMPLEMENTED** (sweep + retry supersession) |
+| Shorts recovery | OPEN | **IMPLEMENTED** (persisted job state + read-back) |
+
+All 33 findings, 35 launch artifacts, 58 Stitch artifacts, 23 exclusions, six release groups and PD-01–109 remain the frozen inventory. No new finding, ticket, screen or artifact was created.

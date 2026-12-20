@@ -1,5 +1,37 @@
 # Hermes final closure continuation
 
+## FreePi takeover checkpoint — 2026-12-20 (current)
+
+Current engineer: **FreePi** (sole engineer; no subagents). Branch `codex/performance-integration-clean`. Inherited published tip `1dca1d8` (OpenCode documentation checkpoint over implementation `2528b82`), verified clean before any change. The inherited dirty Workstream A slice was preserved, corrected where it failed, and published. Detailed dispositions and evidence table: `docs/audits/VG_FINAL_CLOSURE_REGISTER.md` ("Producer checkpoint — FreePi takeover"). Owner inputs: `docs/audits/OWNER_DECISION_SHEET.md`.
+
+### Published in this checkpoint
+
+- `459aa33` terminal generation result adoption (content-addressed validated bytes, durable validated identity before storage I/O, restart adoption, single settlement);
+- `7ea8cd4` recoverable 30-day stored-file trash (API views, transitions, expiry sweep, library controls);
+- `50adaf1` render interruption recovery (retry supersession + stale-render sweep with DAG propagation);
+- `1727341` persisted/recoverable Shorts runs (read-back endpoint, duplicate submission refusal, form recovery);
+- `a24ca6f` owner decision sheet, PC launcher full backend inventory, gated trash browser journey.
+
+### Executed verification (VPS only)
+
+- Backend unit cohort: **711 passed, 0 skipped, exit 0** with bundled FFmpeg on `PATH`; 705 passed / 6 skipped without it.
+- Real-media cohort: **12 passed** with FFmpeg available.
+- Frontend: `test:unit` **108 passed**, `test:email` **24 passed**, `typecheck` exit 0, changed-file ESLint clean.
+- `git diff --check`, `compileall`, Ruff differential: clean (no introduced diagnostics).
+- Raw logs: `/tmp/vg-evidence/backend-unit-2026-12-20.{log,xml}`, `/tmp/vg-evidence/backend-unit-ffmpeg-2026-12-20.{log,xml}` (ephemeral, summarised in the register).
+
+### Still not executed (unchanged gates)
+
+Docker/Compose builds, registered worker + Redis interruption runs, `tests/integration` and `tests/integration_recovered` against a live isolated PostgreSQL/Redis, Playwright browser journeys, production Next.js build (forbidden on this VPS), and every live provider/payment/email/S3 effect.
+
+### Exact next actions
+
+1. Push this checkpoint; verify the remote SHA equals the local tip.
+2. Kevin: independent review of the launcher, then of the new adoption/trash/render/Shorts slices.
+3. PC: run `backend/scripts/run_pc_acceptance.ps1` from the clean published tip (commands in `docs/audits/PC_ACCEPTANCE_RUNBOOK.md`).
+4. Owner: answer `OWNER_DECISION_SHEET.md` items 1–6 for the complete approved product, 7–9 for production deployment.
+5. After the composed run, send Kevin the candidate-bound evidence; do not merge to `main` or deploy without Product Owner authorisation.
+
 ## OpenCode closure checkpoint — 2026-12-20
 
 Current engineer: OpenCode (sole engineer; no subagents). Branch: `codex/performance-integration-clean`, source base `b7c71f344822e364d674a6affc04775e07cd4abe` (remote SHA previously verified). All dirty work was preserved; nothing was stashed, reset, cleaned or discarded. This is producer implementation and bounded verification only, not independent acceptance or production readiness.
