@@ -159,24 +159,164 @@
       },
       "application": {
         "title": "Vivid Gen",
-        "surfacePalette": [],
-        "typographyPalette": [],
-        "radiusPalette": [],
-        "borderPalette": [],
+        "surfacePalette": [
+          {
+            "key": "rgb(14, 14, 16)",
+            "share": 0.2498
+          },
+          {
+            "key": "rgb(27, 27, 29)",
+            "share": 0.0553
+          },
+          {
+            "key": "color(srgb 0.13051 0.0759216 0.0909804)",
+            "share": 0.0162
+          },
+          {
+            "key": "color(srgb 1 0.317647 0.415686 / 0.1)",
+            "share": 0.0093
+          },
+          {
+            "key": "oklab(0.16467 0.00114718 -0.00398837 / 0.8)",
+            "share": 0.0057
+          },
+          {
+            "key": "color(srgb 0.101804 0.101804 0.109647)",
+            "share": 0.0038
+          },
+          {
+            "key": "color(srgb 0.0829412 0.0829412 0.0907843)",
+            "share": 0.0025
+          },
+          {
+            "key": "oklab(0.293011 0.00518115 -0.00211923 / 0.3)",
+            "share": 0.0015
+          }
+        ],
+        "typographyPalette": [
+          {
+            "key": "Geist|13px|400",
+            "share": 0.2767
+          },
+          {
+            "key": "Geist|13px|500",
+            "share": 0.17
+          },
+          {
+            "key": "Geist|12px|400",
+            "share": 0.1529
+          },
+          {
+            "key": "Space Mono|11px|400",
+            "share": 0.1318
+          },
+          {
+            "key": "Geist|11px|400",
+            "share": 0.0584
+          },
+          {
+            "key": "Geist|11px|500",
+            "share": 0.0513
+          },
+          {
+            "key": "Geist|16px|600",
+            "share": 0.0443
+          },
+          {
+            "key": "Geist|32px|600",
+            "share": 0.0231
+          }
+        ],
+        "radiusPalette": [
+          {
+            "key": "8px",
+            "share": 0.6691
+          },
+          {
+            "key": "9999px",
+            "share": 0.2102
+          },
+          {
+            "key": "16px",
+            "share": 0.0725
+          },
+          {
+            "key": "2px",
+            "share": 0.0379
+          },
+          {
+            "key": "11px",
+            "share": 0.006
+          },
+          {
+            "key": "33554400px",
+            "share": 0.0028
+          },
+          {
+            "key": "50px",
+            "share": 0.0015
+          }
+        ],
+        "borderPalette": [
+          {
+            "key": "color(srgb 0.180392 0.168627 0.176471 / 0.78)",
+            "share": 0.8416
+          },
+          {
+            "key": "color(srgb 0.409882 0.210353 0.243451)",
+            "share": 0.079
+          },
+          {
+            "key": "rgb(46, 43, 45)",
+            "share": 0.0355
+          },
+          {
+            "key": "color(srgb 0.180392 0.168627 0.176471 / 0.6)",
+            "share": 0.035
+          },
+          {
+            "key": "rgba(0, 0, 0, 0)",
+            "share": 0.0089
+          }
+        ],
         "geometry": {
-          "sidebar": null,
-          "header": null,
-          "main": null,
-          "heading": null
+          "sidebar": {
+            "width": 255,
+            "height": 1280,
+            "x": 0,
+            "y": 0
+          },
+          "header": {
+            "width": 1344,
+            "height": 64,
+            "x": 256,
+            "y": 0
+          },
+          "main": {
+            "width": 1344,
+            "height": 1280,
+            "x": 256,
+            "y": 0
+          },
+          "heading": {
+            "width": 352,
+            "height": 38,
+            "x": 752,
+            "y": 124
+          }
         },
-        "headingType": null
+        "headingType": {
+          "fontFamily": "Geist",
+          "fontSize": "32px",
+          "fontWeight": "600",
+          "lineHeight": "38px",
+          "letterSpacing": "-0.64px"
+        }
       },
       "deltas": [
         {
           "kind": "surfaces",
           "missingFromApplication": [
-            "rgb(14, 14, 16)",
-            "rgb(27, 27, 29)",
             "rgba(255, 81, 106, 0.1)",
             "rgba(27, 27, 29, 0.95)",
             "rgba(14, 14, 16, 0.8)",
@@ -184,46 +324,79 @@
             "rgb(255, 81, 106)",
             "rgba(42, 42, 44, 0.9)"
           ],
-          "extraInApplication": [],
-          "shared": []
+          "extraInApplication": [
+            "color(srgb 0.13051 0.0759216 0.0909804)",
+            "color(srgb 1 0.317647 0.415686 / 0.1)",
+            "oklab(0.16467 0.00114718 -0.00398837 / 0.8)",
+            "color(srgb 0.101804 0.101804 0.109647)",
+            "color(srgb 0.0829412 0.0829412 0.0907843)",
+            "oklab(0.293011 0.00518115 -0.00211923 / 0.3)"
+          ],
+          "shared": [
+            "rgb(14, 14, 16)",
+            "rgb(27, 27, 29)"
+          ]
         },
         {
           "kind": "typography",
           "missingFromApplication": [
-            "Space Mono|11px|400",
             "Geist|16px|500",
             "Material Symbols Outlined|15px|400",
-            "Geist|12px|400",
             "Material Symbols Outlined|18px|400",
-            "Geist|13px|400",
             "Material Symbols Outlined|12px|400",
             "Material Symbols Outlined|20px|400"
           ],
-          "extraInApplication": [],
-          "shared": []
+          "extraInApplication": [
+            "Geist|13px|500",
+            "Geist|11px|400",
+            "Geist|11px|500",
+            "Geist|16px|600",
+            "Geist|32px|600"
+          ],
+          "shared": [
+            "Space Mono|11px|400",
+            "Geist|12px|400",
+            "Geist|13px|400"
+          ]
         },
         {
           "kind": "radius",
           "missingFromApplication": [
-            "8px",
             "12px",
-            "4px",
-            "2px"
+            "4px"
           ],
-          "extraInApplication": [],
-          "shared": []
+          "extraInApplication": [
+            "9999px",
+            "16px",
+            "11px",
+            "33554400px",
+            "50px"
+          ],
+          "shared": [
+            "8px",
+            "2px"
+          ]
         },
         {
           "kind": "sidebar",
-          "comparable": false
+          "comparable": true,
+          "widthDelta": -1,
+          "heightDelta": 0,
+          "xDelta": 0
         },
         {
           "kind": "header",
-          "comparable": false
+          "comparable": true,
+          "widthDelta": 0,
+          "heightDelta": 0,
+          "xDelta": 0
         },
         {
           "kind": "heading",
-          "comparable": false
+          "comparable": true,
+          "widthDelta": 1,
+          "heightDelta": 0,
+          "xDelta": -1
         }
       ],
       "notes": []

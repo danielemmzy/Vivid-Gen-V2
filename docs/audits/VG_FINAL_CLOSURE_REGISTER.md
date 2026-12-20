@@ -256,3 +256,43 @@ Raw evidence: `/tmp/vg-evidence/backend-unit-2026-12-20.log` (+ `.xml`), `/tmp/v
 | Shorts recovery | OPEN | **IMPLEMENTED** (persisted job state + read-back) |
 
 All 33 findings, 35 launch artifacts, 58 Stitch artifacts, 23 exclusions, six release groups and PD-01–109 remain the frozen inventory. No new finding, ticket, screen or artifact was created.
+
+---
+
+## Producer checkpoint — Stitch visual convergence, 2026-12-20 (FreePi, third slice)
+
+Published implementation commit: `4192609` on `origin/codex/performance-integration-clean` (verified matching remote). Previous published tip `b958051` was recovered clean and preserved; nothing was reset, stashed or discarded.
+
+**Design authority recovered:** the 58 approved Stitch artifacts are present in `design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/` (54 `code.html` + 58 `screen.png` + 4 design documents). The launch inventory (35) and exclusions (23) were reused from `2026-12-08_STITCH_SCREEN_TO_V2_MAPPING.md`; no new inventory was created.
+
+**Implemented (VG-CLOSE-04, visual convergence):**
+
+- The application now uses the approved typography (Geist UI, Space Mono parametric labels), the frame type scale (11/12/13/15/16 px), and the frame dark palette (canvas `#0e0e10`, panel `#1b1b1d`, container `#201f21`, hover `#2a2a2c`, accent `#ff516a` with on-primary `#5b0017`, container radius 8 px) across all three root layouts.
+- The application header is the frame's 64 px bar (was 53 px).
+- `studio_dashboard` was restructured to the approved composition: centred hero, prompt hub, workflow pills, **Active production sessions** with a dashed *New project* card, and a 4-up **Recent generations** grid. Frame elements with no V2 contract (engine badge, token counter, sample balances, GPU/queue telemetry) are not fabricated.
+- Measured on the running application at 1600×1280: sidebar 255 vs 256 px, header 64 vs 64 px, content origin x=256, H1 352×38 at (752,124) vs 351×38 at (753,126), identical canvas/elevation surfaces, Geist 32/38/600/-0.02em.
+
+**New maintained capability (visual acceptance infrastructure):** `frontend/scripts/visual/` provides `capture.mjs` (real application at each reference viewport through an authenticated session), `compare.mjs` (side-by-side, overlay, amplified difference, per-channel metrics), `geometry.mjs` (renders the approved `code.html` and the live route in the same browser and diffs surface/typography/radius/border palettes plus shell geometry), and `audit-overflow.mjs` (responsive overflow). Contained fixtures come from `backend/scripts/seed_visual_fixtures.py`, which refuses non-loopback targets and writes only the seeded user's rows.
+
+**Executed verification (VPS, throwaway local PostgreSQL 16 + local FastAPI with `GENERATION_PROVIDER=fake` + `next dev`, synthetic session, no external effect):**
+
+| Scope | Result |
+|---|---|
+| Launch routes captured at reference viewports | **35/35** |
+| Pixel comparison produced | **35/35** compared |
+| Structural fingerprint (reference DOM vs live DOM) | **35/35** measured |
+| Responsive overflow audit | **0/35** routes overflow |
+| Header within ±2 px of reference | **26/34** measurable |
+| Sidebar within ±2 px of reference | **23/26** measurable |
+| Dominant painted surface identical | **13/35** |
+| Frontend `npm run test:unit` | **108 passed, 0 failed** |
+| `npm run typecheck` | exit 0 |
+| Changed-file ESLint | 0 errors; one inherited `<img>` warning |
+
+Evidence: `docs/audits/evidence/stitch-visual/2026-12-20-freepi-tokens/` (capture manifest, comparison, geometry, overflow, contact sheet; raw PNGs are gitignored and regenerable) and `docs/audits/STITCH_VISUAL_FIDELITY_REPORT.md` (35-artifact table).
+
+**Disposition change:** VG-CLOSE-04 moves from "several UI corrections reported; adaptation unverified" to **design system converged and measured; dashboard frame composition implemented; the other 34 artifacts are partially converged**. Pixel-perfect acceptance is explicitly **not** claimed: individual screen grammar still differs from each approved frame, and no independent review has evaluated the new evidence.
+
+**Owner tie-breaks newly needed (design authority conflict):** the approved `DESIGN.md` specifies JetBrains Mono and `#eb3a46`; every approved frame specifies Space Mono and `#ff516a`/`#5b0017`. Producer followed the frames because acceptance is frame-by-frame. Owner confirmation requested; nothing functional is blocked.
+
+**Still open and unchanged:** Docker/Compose execution, registered worker/Redis integration, both PostgreSQL integration trees, authenticated Playwright journeys, production Next.js build, and all commercial configuration categories. No paid provider, payment, email, storage or production effect was used.

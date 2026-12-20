@@ -254,22 +254,29 @@ for (const artifact of LAUNCH_ARTIFACTS) {
     notes.push(`application load failed: ${String(error?.message ?? error).slice(0, 200)}`);
   }
 
+  // An empty surface palette means the page had not painted (a recompiling
+  // dev server, for example). Never record that as a comparable measurement.
+  const referenceUsable = Boolean(referenceFingerprint?.surfacePalette?.length);
+  const applicationUsable = Boolean(applicationFingerprint?.surfacePalette?.length);
+  if (!referenceUsable && referenceFingerprint) notes.push("reference produced no painted surfaces");
+  if (!applicationUsable && applicationFingerprint) notes.push("application produced no painted surfaces");
+
   results.push({
     id: artifact.id,
     route: artifact.route,
     state: artifact.state,
     viewport: artifact.viewport,
-    compared: Boolean(referenceFingerprint && applicationFingerprint),
+    compared: referenceUsable && applicationUsable,
     reference: referenceFingerprint,
     application: applicationFingerprint,
     deltas:
-      referenceFingerprint && applicationFingerprint
+      referenceUsable && applicationUsable
         ? delta(referenceFingerprint, applicationFingerprint)
         : null,
     notes,
   });
   process.stdout.write(
-    `${artifact.id}: ${referenceFingerprint && applicationFingerprint ? "measured" : "incomplete"} ${notes.join("; ")}\n`,
+    `${artifact.id}: ${referenceUsable && applicationUsable ? "measured" : "incomplete"} ${notes.join("; ")}\n`,
   );
 }
 
