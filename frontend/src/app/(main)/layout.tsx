@@ -61,7 +61,7 @@ export default async function RootLayout({
             <SidebarProvider defaultOpen={true}>
               <AppSidebar />
               <SidebarInset className="flex h-svh flex-col">
-                <header className="bg-background/80 sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b px-6 backdrop-blur-xl">
+                <header className="bg-background/80 sticky top-0 z-10 flex h-14 items-center justify-between gap-2 border-b px-4 backdrop-blur-xl md:h-16 md:px-6">
                   <div className="flex shrink-0 grow items-center gap-2">
                     <SidebarTrigger className="-ml-1" />
                     <Separator

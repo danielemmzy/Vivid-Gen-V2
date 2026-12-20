@@ -8,12 +8,18 @@ export default async function BrandKitsPage() {
     getUsageSummary(),
   ]);
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold">Brand Kits</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Logo and background music applied automatically when a production plan has branding enabled.
-        </p>
+    <div className="studio-page max-w-5xl space-y-6">
+      <div className="studio-page-head">
+        <div>
+          <p className="studio-kicker">
+            Studio workspace <span aria-hidden="true">/</span> Settings
+          </p>
+          <h1 className="studio-page-title">Brand kits</h1>
+          <p className="studio-page-sub">
+            Logo and background music applied automatically when a production
+            plan has branding enabled.
+          </p>
+        </div>
       </div>
       <BrandKitsList brandKits={brand_kits} planKey={usage.plan_key} />
     </div>

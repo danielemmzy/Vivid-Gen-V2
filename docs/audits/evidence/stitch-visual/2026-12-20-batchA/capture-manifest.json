@@ -1,0 +1,271 @@
+{
+  "kind": "vividgen-stitch-visual-capture",
+  "capturedAt": "2026-12-20T18:38:58.585Z",
+  "sourceSha": "3c5429dcdcdc2469a14d9557831c313c0f57ce98",
+  "workingTreeDirty": true,
+  "baseUrl": "http://127.0.0.1:3001",
+  "referenceRoot": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign",
+  "deviceScaleFactor": 1,
+  "colorScheme": "dark",
+  "artifacts": [
+    {
+      "id": "projects_library_1",
+      "route": "/projects",
+      "viewport": {
+        "width": 1600,
+        "height": 1321
+      },
+      "state": "populated",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_1/screen.png",
+      "appPng": "app/projects_library_1.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/projects_library_1.full.png",
+      "captured": true
+    },
+    {
+      "id": "projects_library_2",
+      "route": "/projects",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "state": "populated",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_2/screen.png",
+      "appPng": "app/projects_library_2.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/projects_library_2.full.png",
+      "captured": true
+    },
+    {
+      "id": "projects_library_no_search_results_state",
+      "route": "/projects?q=zzz-no-match",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "state": "no-results",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_no_search_results_state/screen.png",
+      "appPng": "app/projects_library_no_search_results_state.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/projects_library_no_search_results_state.full.png",
+      "captured": true
+    },
+    {
+      "id": "mobile_projects_library",
+      "route": "/projects",
+      "viewport": {
+        "width": 536,
+        "height": 1600
+      },
+      "state": "populated",
+      "mobile": true,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_projects_library/screen.png",
+      "appPng": "app/mobile_projects_library.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/mobile_projects_library.full.png",
+      "captured": true
+    },
+    {
+      "id": "mobile_projects_vault_empty_states",
+      "route": "/projects",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "state": "empty",
+      "mobile": true,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_projects_vault_empty_states/screen.png",
+      "appPng": "app/mobile_projects_vault_empty_states.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/mobile_projects_vault_empty_states.full.png",
+      "captured": true
+    },
+    {
+      "id": "generations_library",
+      "route": "/generations",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "state": "populated",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/generations_library/screen.png",
+      "appPng": "app/generations_library.png",
+      "errors": [
+        "console: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING",
+        "console: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING"
+      ],
+      "httpStatus": 200,
+      "fullPagePng": "app/generations_library.full.png",
+      "captured": true
+    },
+    {
+      "id": "credits_billing_minimalist",
+      "route": "/credits",
+      "viewport": {
+        "width": 1600,
+        "height": 1332
+      },
+      "state": "populated",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/credits_billing_minimalist/screen.png",
+      "appPng": "app/credits_billing_minimalist.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/credits_billing_minimalist.full.png",
+      "captured": true
+    },
+    {
+      "id": "credit_packs_invoicing",
+      "route": "/credits",
+      "viewport": {
+        "width": 1455,
+        "height": 1600
+      },
+      "state": "packs",
+      "mobile": false,
+      "blocked": "credit pack prices / currency / Polar product ids (owner decision)",
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/credit_packs_invoicing/screen.png",
+      "appPng": "app/credit_packs_invoicing.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/credit_packs_invoicing.full.png",
+      "captured": true
+    },
+    {
+      "id": "mobile_account_credits_top_up",
+      "route": "/credits",
+      "viewport": {
+        "width": 509,
+        "height": 1600
+      },
+      "state": "packs",
+      "mobile": true,
+      "blocked": "credit pack prices / currency / Polar product ids (owner decision)",
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_account_credits_top_up/screen.png",
+      "appPng": "app/mobile_account_credits_top_up.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/mobile_account_credits_top_up.full.png",
+      "captured": true
+    },
+    {
+      "id": "brand_kit_editor_modal",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "state": "editor-open",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/brand_kit_editor_modal/screen.png",
+      "appPng": "app/brand_kit_editor_modal.png",
+      "errors": [
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+      ],
+      "captured": false,
+      "failure": "page.goto: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/brand-kits\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    },
+    {
+      "id": "studio_settings_brand_kits",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1563,
+        "height": 1600
+      },
+      "state": "populated",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_brand_kits/screen.png",
+      "appPng": "app/studio_settings_brand_kits.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/studio_settings_brand_kits.full.png",
+      "captured": true
+    },
+    {
+      "id": "studio_settings_brand_kits_empty_state",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1440,
+        "height": 1600
+      },
+      "state": "empty",
+      "mobile": false,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_brand_kits_empty_state/screen.png",
+      "appPng": "app/studio_settings_brand_kits_empty_state.png",
+      "errors": [
+        "console: Failed to load resource: net::ERR_INCOMPLETE_CHUNKED_ENCODING",
+        "console: Failed to load resource: net::ERR_CONNECTION_RESET",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_EMPTY_RESPONSE",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "console: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+        "console: Failed to load resource: net::ERR_CONNECTION_RESET",
+        "console: Failed to load resource: net::ERR_CONNECTION_RESET"
+      ],
+      "captured": false,
+      "failure": "page.goto: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/brand-kits\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    },
+    {
+      "id": "mobile_asset_vault",
+      "route": "/storage",
+      "viewport": {
+        "width": 596,
+        "height": 1600
+      },
+      "state": "populated",
+      "mobile": true,
+      "blocked": null,
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_asset_vault/screen.png",
+      "appPng": "app/mobile_asset_vault.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/mobile_asset_vault.full.png",
+      "captured": true
+    },
+    {
+      "id": "studio_settings_workspace_defaults",
+      "route": "/storage",
+      "viewport": {
+        "width": 1380,
+        "height": 1600
+      },
+      "state": "usage",
+      "mobile": false,
+      "blocked": "no workspace-defaults resource (backend contract absent)",
+      "referencePng": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_workspace_defaults/screen.png",
+      "appPng": "app/studio_settings_workspace_defaults.png",
+      "errors": [],
+      "httpStatus": 200,
+      "fullPagePng": "app/studio_settings_workspace_defaults.full.png",
+      "captured": true
+    }
+  ]
+}

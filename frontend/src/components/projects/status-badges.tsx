@@ -29,6 +29,11 @@ const SHOT_STATUS: Record<string, { label: string; className: string }> = {
 // `~/lib/project-poll-status` so it can be unit-tested without pulling in
 // JSX — see project-poll-status.test.ts.
 
+/** Shared label lookup so non-badge surfaces (chips, filters) stay consistent. */
+export const PROJECT_STATUS_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(PROJECT_STATUS).map(([key, value]) => [key, value.label]),
+);
+
 export function ProjectStatusBadge({ status }: { status: string }) {
   const meta = PROJECT_STATUS[status] ?? { label: status, className: "text-muted-foreground" };
   return (

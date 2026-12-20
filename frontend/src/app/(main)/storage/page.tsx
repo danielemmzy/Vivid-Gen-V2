@@ -1,4 +1,3 @@
-import { HardDrive } from "lucide-react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getStorageUsage, listStoredFiles } from "~/actions/storage";
@@ -13,16 +12,15 @@ export default async function StoragePage() {
 
   if (!session.user.emailVerified) {
     return (
-      <main className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-8">
-        <header className="space-y-2">
-          <div className="text-muted-foreground flex items-center gap-2 text-sm">
-            <HardDrive className="size-4" aria-hidden="true" />
-            Your files
+      <main className="studio-page max-w-5xl space-y-6">
+        <div className="studio-page-head">
+          <div>
+            <p className="studio-kicker">
+              Studio workspace <span aria-hidden="true">/</span> Vault
+            </p>
+            <h1 className="studio-page-title">Storage</h1>
           </div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight">
-            Storage
-          </h1>
-        </header>
+        </div>
         <VerificationNotice context="view your stored media" />
       </main>
     );
@@ -34,19 +32,19 @@ export default async function StoragePage() {
   ]);
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:px-8">
-      <header className="space-y-2">
-        <div className="text-muted-foreground flex items-center gap-2 text-sm">
-          <HardDrive className="size-4" aria-hidden="true" />
-          Your files
+    <main className="studio-page max-w-5xl space-y-6">
+      <div className="studio-page-head">
+        <div>
+          <p className="studio-kicker">
+            Studio workspace <span aria-hidden="true">/</span> Vault
+          </p>
+          <h1 className="studio-page-title">Storage</h1>
+          <p className="studio-page-sub">
+            See the files Vivid has saved, the 30-day trash, and uploads that are
+            still in progress.
+          </p>
         </div>
-        <h1 className="font-display text-3xl font-semibold tracking-tight">
-          Storage
-        </h1>
-        <p className="text-muted-foreground max-w-2xl text-sm leading-relaxed">
-          See the files Vivid has saved and uploads that are still in progress.
-        </p>
-      </header>
+      </div>
       <StorageUsagePanel initialUsage={usage} />
       <StoredFilesPanel
         initialFiles={filePage?.files ?? null}

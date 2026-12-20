@@ -21,12 +21,18 @@ export default async function CreditsPage() {
   const analyticsLimit = usage.monthly_video_seconds_limit;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8 p-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold">Credits</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Your balance and every reservation, charge, and refund against it.
-        </p>
+    <div className="studio-page max-w-5xl space-y-8">
+      <div className="studio-page-head">
+        <div>
+          <p className="studio-kicker">
+            Studio workspace <span aria-hidden="true">/</span> Billing
+          </p>
+          <h1 className="studio-page-title">Credits &amp; billing</h1>
+          <p className="studio-page-sub">
+            Manage your studio balance and review every reservation, charge and
+            refund against it.
+          </p>
+        </div>
       </div>
 
       <Card>

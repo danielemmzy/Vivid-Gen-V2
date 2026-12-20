@@ -2,7 +2,10 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "~/lib/auth";
 import { listProjects } from "~/actions/projects";
-import { ProjectsList } from "~/components/projects/projects-list";
+import {
+  NewProjectDialog,
+  ProjectsList,
+} from "~/components/projects/projects-list";
 import { VerificationNotice } from "~/components/account/verification-notice";
 import { ProjectsLoadError } from "~/components/projects/projects-load-error";
 
@@ -24,20 +27,31 @@ export default async function ProjectsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-      <div className="flex flex-col gap-3 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="studio-page">
+      <div className="studio-page-head">
         <div>
-          <p className="text-muted-foreground font-data text-[0.65rem] font-semibold tracking-[0.16em] uppercase">
-            Studio workspace / productions
+          <p className="studio-kicker">
+            Studio workspace <span aria-hidden="true">/</span> Productions
           </p>
-          <h1 className="font-display mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">
-            Projects
+          <h1 className="studio-page-title">
+            Projects library
+            {page ? (
+              <span className="studio-page-count">
+                {page.has_more ? `${page.projects.length}+` : page.projects.length}{" "}
+                total
+              </span>
+            ) : null}
           </h1>
-          <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-relaxed">
-            Organize storyboards and multi-shot productions, then open a project
-            to review its plan, shots, and edit.
+          <p className="studio-page-sub">
+            Organize scenes, storyboards, and multi-shot cinematic productions,
+            then open a project to review its plan and edit.
           </p>
         </div>
+        {session.user.emailVerified ? (
+          <div className="flex items-center gap-2">
+            <NewProjectDialog label="New project" />
+          </div>
+        ) : null}
       </div>
       {!session.user.emailVerified ? (
         <VerificationNotice context="create and open production projects" />

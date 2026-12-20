@@ -1,12 +1,20 @@
 "use client";
 
-import { ArrowUpRight, FolderOpen, Loader2, Plus, Search } from "lucide-react";
+import {
+  ArrowUpRight,
+  Clapperboard,
+  Loader2,
+  Plus,
+  Search,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { createProject, listProjects, type Project } from "~/actions/projects";
-import { ProjectStatusBadge } from "~/components/projects/status-badges";
+import {
+  PROJECT_STATUS_LABEL,
+} from "~/components/projects/status-badges";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -23,16 +31,20 @@ import {
   completeIdempotentAction,
 } from "~/lib/idempotency-key";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "~/components/ui/select";
 import {
   getProjectLibraryState,
   getProjectSummary,
 } from "~/components/projects/projects-library-model";
+
+// Status groups exposed by GET /projects (backend enum-validated). The frames
+// show four tabs; V2 keeps real backend groups and maps them onto that shape.
+const STATUS_TABS = [
+  { value: "all", label: "All projects" },
+  { value: "generating", label: "In production" },
+  { value: "ready", label: "Completed" },
+  { value: "awaiting_approval", label: "Needs review" },
+] as const;
 
 const PAGE_SIZE = 50;
 
@@ -49,6 +61,18 @@ export function ProjectsList({
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
   const requestInFlight = useRef(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -83,6 +107,34 @@ export function ProjectsList({
         err instanceof Error
           ? err.message
           : "Couldn’t search projects. Try again.",
+      );
+    } finally {
+      requestInFlight.current = false;
+      setSearching(false);
+    }
+  }
+
+  // Tab click applies the status group immediately, keeping the current query.
+  // Guarded by the same in-flight lock so a stale response cannot overwrite a
+  // newer tab selection.
+  async function selectStatus(nextStatus: string) {
+    if (requestInFlight.current || nextStatus === status) return;
+    requestInFlight.current = true;
+    setStatus(nextStatus);
+    setSearching(true);
+    setLoadError(null);
+    const nextQuery = query.trim();
+    const backendStatus = nextStatus === "all" ? "" : nextStatus;
+    try {
+      const result = await listProjects(PAGE_SIZE, 0, nextQuery, backendStatus);
+      setItems(result.projects);
+      setHasMore(result.has_more);
+      setNextCursor(result.next_cursor);
+      setAppliedQuery(nextQuery);
+      setAppliedStatus(backendStatus);
+    } catch (err) {
+      setLoadError(
+        err instanceof Error ? err.message : "Couldn’t filter projects. Try again.",
       );
     } finally {
       requestInFlight.current = false;
@@ -157,89 +209,100 @@ export function ProjectsList({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="bg-card/40 flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:items-end sm:justify-between sm:p-4">
+    <div className="space-y-5">
+      {/* Frame grammar (projects_library_1/2): segmented status tabs with a
+          live search field and grid/list affordance. Counts are omitted because
+          the API returns pages, not account-wide aggregates; inventing them
+          would be false data. */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div
+          className="studio-tabbar flex flex-wrap items-center gap-1"
+          role="tablist"
+          aria-label="Filter projects by status group"
+        >
+          {STATUS_TABS.map((tab) => {
+            const active = status === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => void selectStatus(tab.value)}
+                disabled={searching || loadingMore}
+                className={`studio-tab${active ? " is-active" : ""}`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
         <form
           onSubmit={(event) => void searchProjects(event)}
-          className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row"
+          className="flex min-w-0 items-center gap-2"
         >
           <div className="relative min-w-0 flex-1">
             <Search
               aria-hidden="true"
-              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2"
             />
             <Input
               aria-label="Search projects"
+              ref={searchInputRef}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search all projects…"
-              className="pl-9"
+              placeholder="Search productions…"
+              className="h-9 pr-14 pl-8 text-[13px]"
               maxLength={200}
             />
+            <kbd className="studio-kbd" aria-hidden="true">
+              ⌘K
+            </kbd>
           </div>
-          <Select value={status} onValueChange={setStatus}>
-            <SelectTrigger
-              aria-label="Filter projects by status"
-              className="min-h-11 w-full sm:min-h-9 sm:w-44"
-            >
-              <SelectValue placeholder="All statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="draft">Draft</SelectItem>
-              <SelectItem value="planning">Planning</SelectItem>
-              <SelectItem value="awaiting_approval">Needs review</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="generating">Generating</SelectItem>
-              <SelectItem value="assembling">Assembling</SelectItem>
-              <SelectItem value="ready">Ready</SelectItem>
-              <SelectItem value="failed">Failed</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
+          <button
             type="submit"
-            className="min-h-11 sm:min-h-9"
+            className="studio-btn-secondary h-9"
             disabled={searching || loadingMore}
           >
             {searching ? "Searching…" : "Search"}
-          </Button>
+          </button>
           {appliedQuery || appliedStatus ? (
-            <Button
+            <button
               type="button"
-              variant="outline"
-              className="min-h-11 sm:min-h-9"
+              className="studio-btn-ghost h-9"
               onClick={() => void clearSearch()}
               disabled={searching || loadingMore}
             >
               Clear
-            </Button>
+            </button>
           ) : null}
         </form>
-        <NewProjectDialog />
       </div>
 
       {libraryState === "empty" ? (
-        <div className="rounded-xl border border-dashed px-5 py-16 text-center text-sm">
-          <FolderOpen
-            className="text-primary mx-auto size-8"
-            aria-hidden="true"
-          />
+        <div className="studio-empty-panel">
+          <span className="studio-empty-icon" aria-hidden="true">
+            <Clapperboard className="size-6" />
+          </span>
           <p className="text-foreground mt-4 text-base font-medium">
-            No projects yet
+            No production projects yet
           </p>
-          <p className="text-muted-foreground mx-auto mt-2 max-w-md">
-            Start with a free AI storyboard, review and edit it, then decide
-            whether to generate the video. Generation always requires a separate
-            quote and approval.
+          <p className="text-muted-foreground mx-auto mt-2 max-w-md text-[13px] leading-relaxed">
+            Create your first cinematic production workbench, or start from a
+            brief with the AI Director to draft a shot breakdown first.
           </p>
-          <div className="mt-5">
-            <Button asChild className="min-h-11">
-              <Link href="/create/text-to-video">Create a storyboard</Link>
-            </Button>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+            <NewProjectDialog />
+            <Link
+              href="/create/text-to-video"
+              className="studio-btn-secondary h-9"
+            >
+              Launch AI Director brief
+            </Link>
           </div>
         </div>
       ) : libraryState === "no-results" ? (
-        <div className="rounded-xl border border-dashed px-5 py-16 text-center text-sm">
+        <div className="studio-empty-panel">
           <Search
             className="text-muted-foreground mx-auto size-8"
             aria-hidden="true"
@@ -266,41 +329,36 @@ export function ProjectsList({
           </Button>
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="studio-project-grid">
           {filteredProjects.map((p) => (
             <Link
               key={p.id}
               href={`/projects/${p.id}`}
-              className="group bg-card/40 hover:border-primary/60 hover:bg-muted/40 focus-visible:ring-primary flex min-h-40 flex-col justify-between rounded-xl border p-4 transition-colors focus-visible:ring-2 focus-visible:outline-none sm:p-5"
+              className="studio-project-card group"
             >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="bg-primary/10 text-primary grid size-9 shrink-0 place-items-center rounded-lg">
-                    <FolderOpen className="size-4" aria-hidden="true" />
+              <span className="studio-project-media">
+                <span className="studio-project-chip">
+                  {PROJECT_STATUS_LABEL[p.status] ?? p.status}
+                </span>
+                <span className="studio-project-media-icon" aria-hidden="true">
+                  <Clapperboard className="size-6" />
+                </span>
+              </span>
+              <span className="studio-project-body">
+                <span className="studio-project-title">{p.title}</span>
+                <span className="studio-project-desc">
+                  {p.description ?? "Storyboard project"}
+                </span>
+                <span className="studio-project-foot">
+                  <span className="studio-chip-mono">
+                    {getProjectSummary(p).join(" · ")}
                   </span>
-                  <ProjectStatusBadge status={p.status} />
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">{p.title}</p>
-                  {p.description ? (
-                    <p className="text-muted-foreground mt-1 line-clamp-2 text-xs leading-relaxed">
-                      {p.description}
-                    </p>
-                  ) : (
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      Storyboard project
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="text-muted-foreground mt-5 flex items-center justify-between gap-3 text-xs">
-                <span className="font-data truncate">
-                  {getProjectSummary(p).join(" · ")}
+                  <span className="studio-project-action">
+                    Open
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </span>
                 </span>
-                <span className="text-foreground inline-flex shrink-0 items-center gap-1 font-medium">
-                  Open <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                </span>
-              </div>
+              </span>
             </Link>
           ))}
         </div>
@@ -351,7 +409,7 @@ export function ProjectsList({
   );
 }
 
-function NewProjectDialog() {
+export function NewProjectDialog({ label = "New project" }: { label?: string } = {}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState("");
@@ -389,9 +447,9 @@ function NewProjectDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" className="min-h-11 sm:min-h-9">
+        <Button size="sm" className="min-h-9">
           <Plus className="size-4" />
-          New project
+          {label}
         </Button>
       </DialogTrigger>
       <DialogContent>

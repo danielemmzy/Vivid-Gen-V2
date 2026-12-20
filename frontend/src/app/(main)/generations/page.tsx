@@ -33,12 +33,17 @@ export default async function GenerationsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl p-6">
-      <div className="mb-6">
-        <h1 className="font-display text-3xl font-semibold">Generations</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Everything you&apos;ve created, across every workflow.
-        </p>
+    <div className="studio-page">
+      <div className="studio-page-head">
+        <div>
+          <p className="studio-kicker">
+            Studio workspace <span aria-hidden="true">/</span> Library
+          </p>
+          <h1 className="studio-page-title">Generations</h1>
+          <p className="studio-page-sub">
+            Everything you&apos;ve created, across every workflow.
+          </p>
+        </div>
       </div>
       {!session.user.emailVerified ? (
         <div className="mb-6">
