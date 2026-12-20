@@ -15,6 +15,8 @@ Current engineer: OpenCode (sole engineer; no subagents). Base: `codex/performan
 
 **Open gates:** PC launcher execution on the clean published tip after Kevin's independent runner review; real browser/worker/recovered integration acceptance; owner numeric/business/Polar/quota/ops inputs remain external. Production-ready status is not claimed. Detailed evidence and commands are in `docs/audits/HERMES_CONTINUATION.md`.
 
+Published implementation successor: `2528b82ab781b450b05ffa604e7b0abbc75eeb40` on `origin/codex/performance-integration-clean`; exact remote SHA verified. The following evidence-only documentation checkpoint leaves the published tip clean; PC acceptance must run from that clean published tip and record its exact SHA.
+
 ## Six release groups
 
 | Group | Original IDs / scope | Current disposition | Remaining work and minimum evidence |
