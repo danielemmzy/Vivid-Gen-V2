@@ -482,3 +482,67 @@ async def purge_expired_trashed_files(*, limit: int = 100) -> int:
             purged += 1
             await session.commit()
     return purged
+
+
+async def recover_interrupted_render_jobs(*, limit: int = 50) -> int:
+    """Fail renders whose worker died, so a job never reports progress forever.
+
+    ARQ stops a job at its timeout and retries it, so this only touches rows
+    that stayed non-terminal well past a full retry cycle. A failed master
+    render leaves the previous master export and its playable project intact;
+    only a project with no export at all is marked failed.
+    """
+    from app.core.constants import ProductionTaskStatus, ProjectStatus
+    from app.models.production_task import ProductionTask
+    from app.orchestration import scheduler as dag_scheduler
+    from app.services.editor import render_state
+
+    deadline = render_state.interrupted_render_deadline_seconds(settings.movie_assembly_max_seconds)
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(seconds=deadline)
+    recovered = 0
+    async with system_session() as session:
+        jobs = (await session.execute(
+            select(RenderJob)
+            .where(
+                RenderJob.status.in_(tuple(render_state.ACTIVE_STATUSES)),
+                RenderJob.started_at.is_not(None),
+                RenderJob.started_at <= cutoff,
+            )
+            .order_by(RenderJob.started_at.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )).scalars().all()
+
+        for job in jobs:
+            job_id = job.id
+            job.status = RenderJobStatus.FAILED
+            job.error = "render_interrupted"
+            job.current_step = "interrupted"
+            job.completed_at = now
+            task_id = None
+            task = (await session.execute(
+                select(ProductionTask).where(
+                    ProductionTask.render_job_id == job_id,
+                    ProductionTask.status == ProductionTaskStatus.RUNNING,
+                ).limit(1)
+            )).scalar_one_or_none()
+            if task is not None:
+                task.status = ProductionTaskStatus.FAILED
+                task.error = "The render was interrupted before it finished."
+                task.completed_at = now
+                task_id = task.id
+            if job.render_purpose == render_state.MASTER_PURPOSE:
+                project = await session.get(Project, job.project_id)
+                if project is not None and not project.output_s3_key:
+                    project.status = ProjectStatus.FAILED
+                    project.error_message = "The export was interrupted. Run it again to create the video."
+            await session.commit()
+            recovered += 1
+            logger.warning("render_job_interrupted", render_job_id=job_id, task_id=task_id)
+            if task_id:
+                await dag_scheduler.on_task_completed(
+                    session, task_id, success=False,
+                    error="The render was interrupted before it finished.",
+                )
+    return recovered

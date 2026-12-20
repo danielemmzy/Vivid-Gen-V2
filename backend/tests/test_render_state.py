@@ -280,3 +280,28 @@ def test_preview_snapshot_is_current_only_when_timeline_and_shots_match() -> Non
         current_revision=4,
         current_shot_versions={"shot_1": "gen_2"},
     )
+
+
+def test_supersede_previous_attempt_retires_only_active_jobs():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.services.editor import render_state
+
+    now = datetime(2026, 12, 20, tzinfo=UTC)
+    active = SimpleNamespace(status="rendering", error=None, completed_at=None)
+    assert render_state.supersede_previous_attempt(active, now=now) is True
+    assert active.status == "failed"
+    assert active.error == "superseded_by_retry"
+    assert active.completed_at == now
+
+    done = SimpleNamespace(status="completed", error=None, completed_at=now)
+    assert render_state.supersede_previous_attempt(done, now=now) is False
+    assert done.status == "completed"
+
+
+def test_interrupted_render_deadline_outlasts_a_full_retry_cycle():
+    from app.services.editor import render_state
+
+    assert render_state.interrupted_render_deadline_seconds(900) == 1800
+    assert render_state.interrupted_render_deadline_seconds(7200) == 14400

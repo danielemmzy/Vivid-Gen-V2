@@ -25,7 +25,7 @@ calls `on_task_completed` directly at the end.
 import asyncio
 import hashlib
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timezone
 
 from sqlalchemy import select
 
@@ -267,9 +267,24 @@ async def run_render_task(ctx, task_id: str) -> None:
         project_id = project.id
         production_id = production.id
 
+        # A retried or re-executed render task must not leave the crashed
+        # attempt's job live forever: retire it, then record the next attempt.
+        attempt_number = 1
+        if task.render_job_id:
+            previous_job = await session.get(RenderJob, task.render_job_id)
+            if previous_job is not None:
+                if render_state.supersede_previous_attempt(
+                    previous_job, now=datetime.now(UTC),
+                ):
+                    logger.info(
+                        "render_job_superseded",
+                        render_job_id=previous_job.id, task_id=task_id,
+                    )
+                attempt_number = max(int(previous_job.attempt or 1) + 1, 2)
+
         render_job = RenderJob(
             id="rjob_" + uuid4().hex, project_id=project.id, production_id=production.id, user_id=production.user_id,
-            status=RenderJobStatus.PREPARING, attempt=1, started_at=datetime.now(timezone.utc),
+            status=RenderJobStatus.PREPARING, attempt=attempt_number, started_at=datetime.now(timezone.utc),
             render_purpose="master", timeline_revision=timeline_revision,
             shot_versions_json=shot_versions, catalog_version=catalog_version,
         )

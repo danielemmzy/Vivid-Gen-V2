@@ -11,6 +11,7 @@ from app.jobs.cleanup import (
     process_due_production_settlements,
     purge_expired_temporary_uploads,
     purge_expired_trashed_files,
+    recover_interrupted_render_jobs,
     purge_old_previews,
     purge_old_webhook_events,
 )
@@ -80,6 +81,9 @@ async def run_scheduler_loop(
                 trashed = await purge_expired_trashed_files()
                 if trashed:
                     logger.info("stored_files_purged", count=trashed)
+                interrupted = await recover_interrupted_render_jobs()
+                if interrupted:
+                    logger.info("render_jobs_recovered", count=interrupted)
                 inventory = await reconcile_stored_file_sizes()
                 if inventory:
                     logger.info("stored_file_sizes_reconciled", checked=inventory)

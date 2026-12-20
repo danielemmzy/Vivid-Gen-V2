@@ -297,3 +297,111 @@ async def _async_true(*_args, **_kwargs):
 
 def test_conflict_error_maps_to_client_visible_409():
     assert StoredFileConflictError("x").http_status == 409
+
+
+class _SweepSession:
+    """Returns queued results in order for successive execute() calls."""
+
+    def __init__(self, jobs, task=None, project=None):
+        self.jobs = jobs
+        self.task = task
+        self.project = project
+        self.commits = 0
+
+    async def execute(self, _statement):
+        if self.jobs is not None and not getattr(self, "_jobs_read", False):
+            self._jobs_read = True
+            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: self.jobs))
+        return FakeResult(self.task)
+
+    async def get(self, model, _key):
+        return self.project
+
+    async def commit(self):
+        self.commits += 1
+
+
+def _render_job(**overrides):
+    values = {
+        "id": "rjob_1",
+        "project_id": "project_1",
+        "production_id": "production_1",
+        "user_id": "user_1",
+        "status": "rendering",
+        "render_purpose": "master",
+        "error": None,
+        "current_step": "rendering",
+        "completed_at": None,
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def _patch_sweep(monkeypatch, session, propagated):
+    class _Ctx:
+        async def __aenter__(self):
+            return session
+
+        async def __aexit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(cleanup, "system_session", lambda: _Ctx())
+
+    async def _on_task_completed(_session, task_id, *, success, error=None):
+        propagated.append((task_id, success))
+
+    monkeypatch.setattr(
+        "app.orchestration.scheduler.on_task_completed", _on_task_completed
+    )
+
+
+@pytest.mark.asyncio
+async def test_interrupted_render_is_failed_and_its_task_propagated(monkeypatch):
+    job = _render_job()
+    task = SimpleNamespace(
+        id="task_1", status="running", error=None, completed_at=None,
+        production_id="production_1",
+    )
+    project = SimpleNamespace(id="project_1", output_s3_key=None, status="ready", error_message=None)
+    session = _SweepSession([job], task=task, project=project)
+    propagated: list[tuple[str, bool]] = []
+    _patch_sweep(monkeypatch, session, propagated)
+
+    recovered = await cleanup.recover_interrupted_render_jobs()
+
+    assert recovered == 1
+    assert job.status == "failed"
+    assert job.error == "render_interrupted"
+    assert task.status == "failed"
+    assert project.status == "failed"
+    assert propagated == [("task_1", False)]
+
+
+@pytest.mark.asyncio
+async def test_interrupted_render_keeps_a_playable_project(monkeypatch):
+    job = _render_job(id="rjob_2", status="preparing")
+    project = SimpleNamespace(
+        id="project_1", output_s3_key="renders/previous/master.mp4",
+        status="ready", error_message=None,
+    )
+    session = _SweepSession([job], task=None, project=project)
+    propagated: list[tuple[str, bool]] = []
+    _patch_sweep(monkeypatch, session, propagated)
+
+    recovered = await cleanup.recover_interrupted_render_jobs()
+
+    assert recovered == 1
+    assert job.status == "failed"
+    assert project.status == "ready"
+    assert project.error_message is None
+    assert propagated == []
+
+
+@pytest.mark.asyncio
+async def test_no_stale_render_jobs_means_no_state_change(monkeypatch):
+    session = _SweepSession([])
+    propagated: list[tuple[str, bool]] = []
+    _patch_sweep(monkeypatch, session, propagated)
+
+    assert await cleanup.recover_interrupted_render_jobs() == 0
+    assert propagated == []

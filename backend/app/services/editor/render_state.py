@@ -232,3 +232,32 @@ def preview_is_truncated(*, requested_duration_seconds: float, preview_max_secon
 
 def preview_output_duration(*, requested_duration_seconds: float, preview_max_seconds: float) -> float:
     return min(max(float(requested_duration_seconds), 0.0), float(preview_max_seconds))
+
+
+def supersede_previous_attempt(job: Any, *, now: datetime) -> bool:
+    """Retire a crashed attempt's non-terminal render job before a retry.
+
+    A worker that dies mid-render leaves its RenderJob in a queued/preparing/
+    rendering state forever. The retry records a fresh attempt, so the previous
+    row must become terminal, otherwise progress reporting shows two live
+    renders for one master and the stale row never resolves.
+
+    Returns True when the job was retired. A terminal job is left untouched.
+    """
+    status = str(getattr(job, "status", "") or "")
+    if status not in ACTIVE_STATUSES:
+        return False
+    job.status = STATUS_FAILED
+    job.error = "superseded_by_retry"
+    job.completed_at = now
+    return True
+
+
+def interrupted_render_deadline_seconds(movie_assembly_max_seconds: int) -> int:
+    """How long a non-terminal render may stay silent before it is recovered.
+
+    ARQ stops a job at ``job_timeout`` and retries it up to three times, so the
+    sweep must outlast a full retry cycle and never fail work that is still
+    running.
+    """
+    return max(1800, int(movie_assembly_max_seconds) * 2)
