@@ -1,6 +1,6 @@
 "use client";
 
-import { Clapperboard, Plus } from "lucide-react";
+import { Clapperboard, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -30,6 +30,7 @@ import { FileDropInput } from "~/components/file-drop-input";
 import { PlanProgress } from "~/components/projects/plan-progress";
 import { RenameProjectDialog } from "~/components/projects/rename-project-dialog";
 import { PlanReview } from "~/components/projects/plan-review";
+import { DirectorBriefForm } from "~/components/projects/director-brief-form";
 import { ProductionProgress } from "~/components/projects/production-progress";
 import {
   ProjectStatusBadge,
@@ -98,6 +99,7 @@ export function ProjectDetail({
       (shot) => shot.status === "completed" && Boolean(shot.generation_id),
     );
   const editing = view === "edit" && canEdit;
+  const [sceneQuery, setSceneQuery] = useState("");
 
   // Planning runs in the ARQ worker now (POST /projects/{id}/plan-jobs), so the
   // click returns immediately and this screen shows the job's honest state
@@ -142,16 +144,43 @@ export function ProjectDetail({
   // (the "New project" dialog on /projects) never enter this state.
   if (project.status === "awaiting_approval" && project.production_plan) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <ProjectStatusBadge status={project.status} />
+      <div className="studio-workspace">
+        <div className="studio-workspace-head">
+          <div className="studio-workspace-ident">
+            <span className="studio-workspace-state">
+              <span className="studio-stat-dot" aria-hidden="true" />
+              {project.status.replaceAll("_", " ")}
+            </span>
+            <span className="studio-workspace-sep">/</span>
+            <span className="studio-workspace-code">
+              {project.id.slice(0, 8).toUpperCase()}
+            </span>
+            <div>
+              <h1 className="font-display text-lg leading-[22px] font-semibold tracking-tight normal-case">
+                {project.title}
+              </h1>
+              <span className="studio-group-sub">
+                {project.production_plan.scenes.length} planned scenes ·{" "}
+                {project.production_plan.duration_seconds}s ·{" "}
+                {project.production_plan.aspect_ratio}
+              </span>
+            </div>
+          </div>
+          <div className="studio-workspace-actions">
+            <span className="studio-workspace-meta">
+              Plan review · nothing rendered yet
+            </span>
+            <ProjectStatusBadge status={project.status} />
+          </div>
         </div>
-        <PlanReview
-          projectId={project.id}
-          initialPlan={project.production_plan}
-          models={models}
-          characters={project.characters}
-        />
+        <div className="pt-5">
+          <PlanReview
+            projectId={project.id}
+            initialPlan={project.production_plan}
+            models={models}
+            characters={project.characters}
+          />
+        </div>
       </div>
     );
   }
@@ -199,223 +228,285 @@ export function ProjectDetail({
   }
 
   return (
-    <div className="space-y-8">
-      <ProjectViewTabs
-        projectId={project.id}
-        canEdit={canEdit}
-        active="overview"
-      />
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-1">
-            <h1 className="font-display text-2xl font-semibold">
+    <div className="studio-workspace">
+      <div className="studio-workspace-head">
+        <div className="studio-workspace-ident">
+          <span className="studio-workspace-state">
+            <span className="studio-stat-dot" aria-hidden="true" />
+            {project.status.replaceAll("_", " ")}
+          </span>
+          <span className="studio-workspace-sep">/</span>
+          <span className="studio-workspace-code">
+            {project.id.slice(0, 8).toUpperCase()}
+          </span>
+          <div>
+            <h1 className="font-display text-lg leading-[22px] font-semibold tracking-tight normal-case">
               {project.title}
             </h1>
-            <RenameProjectDialog
-              projectId={project.id}
-              title={project.title}
-              description={project.description}
-            />
+            <span className="studio-group-sub">
+              {project.shots.length} scene{project.shots.length === 1 ? "" : "s"} ·{" "}
+              {project.aspect_ratio} · {project.resolution}
+            </span>
           </div>
-          {project.description && (
-            <p className="text-muted-foreground mt-1 text-sm">
-              {project.description}
-            </p>
-          )}
+          <RenameProjectDialog
+            projectId={project.id}
+            title={project.title}
+            description={project.description}
+          />
+          <span className="studio-workspace-meta">
+            <strong>{project.characters.length}</strong> characters
+          </span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="studio-workspace-actions">
           {canEdit && (
-            <Button asChild size="sm">
-              <Link href={`/projects/${project.id}?view=edit`}>
-                <Clapperboard className="size-4" />
-                Edit video
-              </Link>
-            </Button>
+            <Link href={`/projects/${project.id}?view=edit`} className="studio-ws-btn">
+              <Clapperboard aria-hidden="true" className="size-4" />
+              Edit script
+              {project.timeline_revision ? (
+                <span className="studio-ws-count">r{project.timeline_revision}</span>
+              ) : null}
+            </Link>
           )}
+          <Link href="#scenes" className="studio-ws-btn">
+            Storyboard
+          </Link>
           <ProjectStatusBadge status={project.status} />
           {CANCELLABLE_PROJECT_STATUSES.has(project.status) && (
             <CancelProjectButton projectId={project.id} />
           )}
+          {canEdit && (
+            <Link
+              href={`/projects/${project.id}?view=edit`}
+              className="studio-ws-btn is-primary"
+            >
+              Continue editing
+            </Link>
+          )}
         </div>
       </div>
 
-      {showProgress && (
-        <ProductionProgress status={project.status} shots={project.shots} />
-      )}
-      {project.status === "failed" && project.current_production_id && (
-        <ProductionSettlementPanel
-          productionId={project.current_production_id}
-        />
-      )}
-      {canEdit && (
-        <div className="bg-card flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-medium">Edit the generated video</p>
-            <p className="text-muted-foreground mt-1 text-xs">
-              Reorder or trim the generated clips, add text and audio, preview
-              the result, then render a new final video.
-            </p>
-          </div>
-          <Button asChild>
-            <Link href={`/projects/${project.id}?view=edit`}>
-              <Clapperboard className="size-4" />
-              Edit video
-            </Link>
-          </Button>
-        </div>
-      )}
-
-      {project.current_production_id &&
-        (project.status === "failed" ||
-          project.shots.some((shot) => shot.status === "failed")) && (
-          <section
-            className="border-warning/40 bg-warning/5 rounded-xl border p-4"
-            role="status"
-          >
-            <h2 className="text-sm font-medium">
-              A new attempt needs a confirmed quote
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Your completed shots remain saved. Vivid cannot safely price and
-              confirm another attempt yet, so retry is paused.
-            </p>
-          </section>
-        )}
-      {showProgress && project.current_production_id && (
-        <details className="bg-card rounded-xl border">
-          <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
-            Production details
-            <span className="text-muted-foreground ml-2 text-xs font-normal">
-              budget and task graph
-            </span>
-          </summary>
-          <div className="space-y-4 border-t p-4">
-            <ProductionBudgetPanel
-              productionId={project.current_production_id}
-            />
-            <ProductionDagPanel
-              productionId={project.current_production_id}
-              active={["generating", "assembling"].includes(project.status)}
-            />
-          </div>
-        </details>
-      )}
-
-      {project.status === "generating" &&
-        project.shots.some((s) => s.status === "pending") && (
-          <section
-            className="border-warning/40 bg-warning/5 rounded-xl border p-4"
-            aria-labelledby="generation-quote-unavailable"
-          >
-            <h2
-              id="generation-quote-unavailable"
-              className="text-sm font-medium"
+      <div className="studio-workspace-tabs">
+        <div className="studio-workspace-tabs-left">
+          <div className="studio-workspace-tabgroup">
+            <Link
+              href={`/projects/${project.id}`}
+              aria-current="page"
+              className="studio-workspace-tab is-active"
             >
-              Video generation is paused
-            </h2>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Vivid cannot show and lock a confirmed credit quote for this
-              production yet. Your storyboard and shots are saved; no video
-              generation has started from this screen.
-            </p>
-          </section>
-        )}
-
-      {project.status === "ready" && project.output_url && (
-        <div className="space-y-3">
-          <video
-            src={project.output_url}
-            controls
-            className="w-full rounded-xl border"
-          />
-          <RepurposeButton projectId={project.id} />
-        </div>
-      )}
-      {project.status === "failed" && project.error_message && (
-        <p className="text-destructive rounded-lg border p-3 text-sm">
-          {project.error_message}
-        </p>
-      )}
-
-      {project.status === "ready" && <ExportsSection projectId={project.id} />}
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium">Characters</h2>
-          <AddCharacterDialog
-            onCreated={() => router.refresh()}
-            projectId={project.id}
-          />
-        </div>
-        {project.characters.length === 0 ? (
-          <p className="text-muted-foreground text-xs">
-            No characters added yet. Add one to keep a consistent identity
-            across shots.
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {project.characters.map((c) => (
-              <span
-                key={c.id}
-                className="bg-muted rounded-full px-3 py-1 text-xs"
+              <Clapperboard aria-hidden="true" className="size-4" />
+              Storyboard
+            </Link>
+            {canEdit ? (
+              <Link
+                href={`/projects/${project.id}?view=edit`}
+                className="studio-workspace-tab"
               >
-                {c.name}
-              </span>
-            ))}
+                Timeline
+              </Link>
+            ) : null}
+            <a href="#assets" className="studio-workspace-tab">
+              Assets
+            </a>
           </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium">Shots</h2>
-          <AddShotDialog
-            projectId={project.id}
-            characters={project.characters}
+          <div className="studio-group-meta">
+            <span>
+              <strong>{shotGroups.length}</strong> group
+              {shotGroups.length === 1 ? "" : "s"}
+            </span>
+            <span>
+              <strong>{project.shots.length}</strong> scenes
+            </span>
+          </div>
+        </div>
+        <div className="studio-workspace-search">
+          <Search aria-hidden="true" className="size-4" />
+          <input
+            type="search"
+            value={sceneQuery}
+            onChange={(event) => setSceneQuery(event.target.value)}
+            placeholder="Search scenes"
+            aria-label="Search scenes"
           />
         </div>
-        {project.shots.length === 0 ? (
-          <div className="text-muted-foreground rounded-xl border py-10 text-center text-sm">
-            No shots yet. Add one to start building this video.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {shotGroups.map((group, groupIndex) => {
-              const plannedSeconds = group.shots.reduce(
-                (sum, shot) =>
-                  sum +
-                  (shot.timeline_duration_seconds ?? shot.duration_seconds),
-                0,
-              );
-              return (
-                <details
-                  key={`${group.label}-${groupIndex}`}
-                  open={groupIndex === 0}
-                  className="group bg-card rounded-xl border"
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                    <span className="text-sm font-medium">{group.label}</span>
-                    <span className="text-muted-foreground text-xs">
-                      {group.shots.length} clip
-                      {group.shots.length === 1 ? "" : "s"} · {plannedSeconds}s
-                      timeline
+      </div>
+
+      <div className="studio-workspace-grid">
+        <div className="studio-workspace-scenes">
+          {showProgress && (
+            <section className="studio-card is-tight">
+              <div className="studio-card-head">
+                <h2 className="studio-card-title">Production</h2>
+                <span className="studio-card-badge">{project.status}</span>
+              </div>
+              <ProductionProgress status={project.status} shots={project.shots} />
+            </section>
+          )}
+
+          {project.status === "failed" && project.current_production_id && (
+            <ProductionSettlementPanel
+              productionId={project.current_production_id}
+            />
+          )}
+
+          {project.current_production_id &&
+            (project.status === "failed" ||
+              project.shots.some((shot) => shot.status === "failed")) && (
+              <ProductionDagPanel
+                productionId={project.current_production_id}
+                active={project.status === "generating" || project.status === "failed"}
+              />
+            )}
+
+          <div id="scenes" className="flex flex-col gap-4">
+            {hasShots ? (
+              shotGroups
+                .filter((group) => {
+                  const needle = sceneQuery.trim().toLowerCase();
+                  if (!needle) return true;
+                  return group.shots.some((shot) =>
+                    shot.prompt.toLowerCase().includes(needle),
+                  );
+                })
+                .map((group, groupIndex) => {
+                  const plannedSeconds = group.shots.reduce(
+                    (sum, shot) =>
+                      sum + (shot.timeline_duration_seconds ?? shot.duration_seconds),
+                    0,
+                  );
+                  return (
+                    <section key={`${group.label}-${groupIndex}`}>
+                      <div className="studio-group-head">
+                        <div className="studio-group-ident">
+                          <span className="studio-group-badge">
+                            {group.sceneNumber === null
+                              ? `CLIP ${groupIndex + 1}`
+                              : `SCENE ${String(group.sceneNumber).padStart(2, "0")}`}
+                          </span>
+                          <div>
+                            <h2 className="studio-group-title">{group.label}</h2>
+                            <span className="studio-group-sub">
+                              {group.shots.length} shot
+                              {group.shots.length === 1 ? "" : "s"} · {plannedSeconds}s
+                              timeline
+                            </span>
+                          </div>
+                        </div>
+                        <div className="studio-group-meta">
+                          <span>
+                            <strong>
+                              {
+                                group.shots.filter((shot) => shot.status === "completed")
+                                  .length
+                              }
+                            </strong>
+                            /{group.shots.length} rendered
+                          </span>
+                        </div>
+                      </div>
+                      <div className="studio-scene-grid mt-3">
+                        {group.shots.map((shot, shotIndex) => (
+                          <ShotRow
+                            key={shot.id}
+                            projectId={project.id}
+                            shot={shot}
+                            index={shotIndex + 1}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })
+            ) : (
+              <>
+                {canEdit ? (
+                  <DirectorBriefForm
+                    projectId={project.id}
+                    initialPrompt={project.description ?? ""}
+                    aspectRatio={project.aspect_ratio}
+                    resolution={project.resolution}
+                  />
+                ) : (
+                  <div className="studio-empty-panel">
+                    <span className="studio-empty-icon">
+                      <Clapperboard aria-hidden="true" className="size-5" />
                     </span>
-                  </summary>
-                  <div className="space-y-2 border-t p-3">
-                    {group.shots.map((shot) => (
-                      <ShotRow
-                        key={shot.id}
-                        projectId={project.id}
-                        shot={shot}
-                      />
-                    ))}
+                    <p className="mt-3 text-sm">No scenes yet</p>
+                    <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-[12px] leading-[18px]">
+                      This project has no storyboard yet.
+                    </p>
                   </div>
-                </details>
-              );
-            })}
+                )}
+              </>
+            )}
           </div>
-        )}
-      </section>
+
+          {project.status === "failed" && project.error_message && (
+            <p className="studio-notice is-error">{project.error_message}</p>
+          )}
+        </div>
+
+        <aside className="studio-workspace-rail" aria-label="Production detail">
+          {project.output_url && (
+            <section className="studio-card is-tight">
+              <div className="studio-card-head">
+                <h2 className="studio-card-title">Master output</h2>
+                <span className="studio-card-badge">ready</span>
+              </div>
+              <video src={project.output_url} controls className="w-full rounded" />
+              <RepurposeButton projectId={project.id} />
+            </section>
+          )}
+
+          {project.current_production_id && (
+            <section className="studio-card is-tight">
+              <div className="studio-card-head">
+                <h2 className="studio-card-title">Quote &amp; budget</h2>
+                <span className="studio-card-badge">bound</span>
+              </div>
+              <ProductionBudgetPanel
+                productionId={project.current_production_id}
+              />
+            </section>
+          )}
+
+          <section id="assets" className="studio-card is-tight">
+            <div className="studio-card-head">
+              <h2 className="studio-card-title">Characters</h2>
+              <AddCharacterDialog
+                onCreated={() => router.refresh()}
+                projectId={project.id}
+              />
+            </div>
+            {project.characters.length === 0 ? (
+              <p className="text-muted-foreground text-[12px] leading-[18px]">
+                No characters added yet. Add one to keep a consistent identity
+                across shots.
+              </p>
+            ) : (
+              <div className="studio-ref-chips">
+                {project.characters.map((c) => (
+                  <span key={c.id} className="studio-ref-chip">
+                    {c.name}
+                  </span>
+                ))}
+              </div>
+            )}
+            <AddShotDialog
+              projectId={project.id}
+              characters={project.characters}
+            />
+          </section>
+
+          {project.status === "ready" && (
+            <section className="studio-card is-tight">
+              <div className="studio-card-head">
+                <h2 className="studio-card-title">Exports</h2>
+              </div>
+              <ExportsSection projectId={project.id} />
+            </section>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -561,7 +652,15 @@ function RepurposeButton({ projectId }: { projectId: string }) {
   );
 }
 
-function ShotRow({ projectId, shot }: { projectId: string; shot: Shot }) {
+function ShotRow({
+  projectId,
+  shot,
+  index,
+}: {
+  projectId: string;
+  shot: Shot;
+  index: number;
+}) {
   const router = useRouter();
   const canRegenerate = shot.status === "completed" || shot.status === "failed";
   const versionCount = new Set(
@@ -569,59 +668,74 @@ function ShotRow({ projectId, shot }: { projectId: string; shot: Shot }) {
   ).size;
   const [showVersions, setShowVersions] = useState(false);
 
+  const outputUrl = (shot as { output_url?: string | null }).output_url ?? null;
+  const statusLabel = shot.status.replaceAll("_", " ");
+
   return (
-    <div className="space-y-2 rounded-lg border p-3">
-      <div className="flex items-center justify-between gap-4">
-        <div className="min-w-0">
-          <p className="truncate text-sm">{shot.prompt}</p>
-          <p className="text-muted-foreground text-xs">
-            {shot.timeline_duration_seconds != null &&
-            Math.abs(shot.timeline_duration_seconds - shot.duration_seconds) >
-              0.01
-              ? `${shot.timeline_duration_seconds}s timeline · ${shot.duration_seconds}s generated`
-              : `${shot.duration_seconds}s`}
-            {shot.continuity_mode && shot.continuity_mode !== "none"
-              ? ` · ${shot.continuity_mode.replaceAll("_", " ")}`
-              : ""}
-            {shot.camera_notes ? ` · ${shot.camera_notes}` : ""}
-            {versionCount > 1 ? ` · v${versionCount}` : ""}
-          </p>
+    <article className={`studio-scene-card${shot.status === "completed" ? " is-active" : ""}`}>
+      <div className="studio-scene-media">
+        {outputUrl && shot.status === "completed" ? (
+          <video src={outputUrl} muted playsInline preload="metadata" />
+        ) : (
+          <Clapperboard aria-hidden="true" className="size-6" />
+        )}
+        <div className="studio-scene-badges">
+          <span className="studio-scene-badge">S{index}</span>
+          <span className="studio-scene-badge is-status">{statusLabel}</span>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <ShotStatusBadge status={shot.status} />
-          {shot.status === "pending" && (
-            <span className="text-muted-foreground text-xs">
-              Waiting for a confirmed quote
-            </span>
-          )}
-          {canRegenerate && (
-            <span className="text-muted-foreground text-xs">
-              New attempts need a confirmed quote
-            </span>
-          )}
-          {/* gap-closure: POST /shots/{id}/select-version has worked on
-              the backend since scene versioning shipped (migration
-              0004_scene_versioning.py) — there was simply no UI for it. */}
-          {versionCount > 1 && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setShowVersions((v) => !v)}
-            >
-              {showVersions ? "Hide versions" : `${versionCount} versions`}
-            </Button>
-          )}
+        <span className="studio-scene-duration">
+          {shot.timeline_duration_seconds != null &&
+          Math.abs(shot.timeline_duration_seconds - shot.duration_seconds) > 0.01
+            ? `${shot.timeline_duration_seconds}s · ${shot.duration_seconds}s gen`
+            : `${shot.duration_seconds}s`}
+        </span>
+      </div>
+      <div className="studio-scene-body">
+        <p className="studio-scene-title">{shot.prompt}</p>
+        <p className="studio-scene-desc">
+          {[
+            shot.continuity_mode && shot.continuity_mode !== "none"
+              ? shot.continuity_mode.replaceAll("_", " ")
+              : null,
+            shot.camera_notes,
+            versionCount > 1 ? `v${versionCount}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ") || "No camera or continuity notes"}
+        </p>
+        <div className="studio-scene-foot">
+          <span>
+            {shot.status === "pending"
+              ? "Needs confirmed quote"
+              : canRegenerate
+                ? "New attempt needs a quote"
+                : "Planned"}
+          </span>
+          <span className="studio-scene-actions">
+            <ShotStatusBadge status={shot.status} />
+            {versionCount > 1 && (
+              <button
+                type="button"
+                onClick={() => setShowVersions((v) => !v)}
+                className="studio-inline-btn is-accent"
+              >
+                {showVersions ? "Hide" : `v${versionCount}`}
+              </button>
+            )}
+          </span>
         </div>
       </div>
       {showVersions && versionCount > 1 && (
-        <VersionBrowser
-          projectId={projectId}
-          shot={shot}
-          onClose={() => setShowVersions(false)}
-          onSelected={() => router.refresh()}
-        />
+        <div className="px-3 pb-3">
+          <VersionBrowser
+            projectId={projectId}
+            shot={shot}
+            onClose={() => setShowVersions(false)}
+            onSelected={() => router.refresh()}
+          />
+        </div>
       )}
-    </div>
+    </article>
   );
 }
 
