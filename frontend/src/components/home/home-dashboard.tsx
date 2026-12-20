@@ -22,7 +22,9 @@ import { HomePromptBar } from "~/components/home/prompt-bar";
 import { DashboardRefreshButton } from "~/components/home/dashboard-refresh-button";
 import {
   formatDashboardCount,
+  formatElapsed,
   hasDashboardUnavailableData,
+  isActiveProject,
 } from "~/components/home/dashboard-data";
 import { LottieMark } from "~/components/lottie-mark";
 import { VerificationNotice } from "~/components/account/verification-notice";
@@ -75,7 +77,7 @@ export function HomeDashboard({
   generationsHasMore,
   balance,
   transactions,
-  projectsCount: _projectsCount,
+  projectsCount,
   projects = [],
   dataStatus = {
     generations: "ready",
@@ -101,6 +103,13 @@ export function HomeDashboard({
 }) {
   const firstName = user.name.split(" ")[0] ?? user.name;
   const inFlight = generations.filter((item) => isInFlight(item.status));
+  const activeProjects = projects.filter((project) =>
+    isActiveProject(project.status),
+  );
+  // The newest in-flight job drives the "Generating:" banner. The API reports
+  // status but no progress percentage, so the bar is indeterminate and the
+  // elapsed time is real; nothing is interpolated.
+  const currentRun = inFlight[0] ?? null;
   const hasUnavailableData = hasDashboardUnavailableData(dataStatus);
 
   return (
@@ -159,12 +168,51 @@ export function HomeDashboard({
         </div>
       ) : null}
 
+      {currentRun ? (
+        <section
+          className="studio-run-banner"
+          aria-label="Current generation"
+          aria-live="polite"
+        >
+          <div className="studio-run-banner-head">
+            <span className="studio-run-banner-title">
+              <span className="studio-run-dot" aria-hidden="true" />
+              Generating:{" "}
+              {currentRun.title ?? TYPE_LABELS[currentRun.type] ?? currentRun.type}
+            </span>
+            <span className="studio-run-banner-meta">
+              {currentRun.model_id ? <span>{currentRun.model_id}</span> : null}
+              {currentRun.resolution ? <span>{currentRun.resolution}</span> : null}
+              {formatElapsed(currentRun.created_at) ? (
+                <span>{formatElapsed(currentRun.created_at)} elapsed</span>
+              ) : null}
+            </span>
+          </div>
+          <div
+            className="studio-progress"
+            role="progressbar"
+            aria-valuetext="In progress, percentage not reported by the provider"
+          >
+            <span className="studio-progress-bar is-indeterminate" />
+          </div>
+          <div className="studio-progress-foot">
+            <span>{currentRun.status}</span>
+            {inFlight.length > 1 ? (
+              <span>{inFlight.length} jobs in flight</span>
+            ) : null}
+            <Link href={`/generations/${currentRun.id}`} className="studio-text-link">
+              Open <ArrowRight className="size-3.5" />
+            </Link>
+          </div>
+        </section>
+      ) : null}
+
       <section aria-labelledby="sessions-title">
         <div className="studio-section-head">
           <h2 id="sessions-title">Active production sessions</h2>
           <span className="studio-count">
             {dataStatus.projects === "ready"
-              ? `${formatDashboardCount(projects.length, false)} projects`
+              ? `${activeProjects.length} active · ${projectsCount ?? "?"} total`
               : "Projects unavailable"}
           </span>
         </div>
@@ -178,7 +226,7 @@ export function HomeDashboard({
           </p>
         ) : (
           <div className="studio-session-row">
-            {projects.slice(0, 4).map((project) => (
+            {activeProjects.slice(0, 4).map((project) => (
               <Link
                 key={project.id}
                 className="studio-session-card"
@@ -264,6 +312,15 @@ export function HomeDashboard({
                   <span className="studio-generation-title">
                     {item.title ?? TYPE_LABELS[item.type] ?? item.type}
                   </span>
+                  {isInFlight(item.status) ? (
+                    <span
+                      className="studio-progress"
+                      role="progressbar"
+                      aria-valuetext="In progress, percentage not reported by the provider"
+                    >
+                      <span className="studio-progress-bar is-indeterminate" />
+                    </span>
+                  ) : null}
                   <span className="studio-generation-foot">
                     <GenerationStatusBadge status={item.status} />
                     <span className="studio-session-meta">

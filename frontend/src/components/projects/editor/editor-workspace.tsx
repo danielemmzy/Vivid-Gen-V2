@@ -1,6 +1,17 @@
 "use client";
 
-import { ArrowLeft, Clapperboard, Loader2, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  Clapperboard,
+  Loader2,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  StepBack,
+  StepForward,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -48,6 +59,7 @@ import {
   catalogSfxLayer,
   clampAudioLayerTiming,
   clipWindows,
+  formatTimecode,
   insertAssetLayer,
   isRenderJobActive,
   latestLayerEnd,
@@ -1189,9 +1201,78 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
             {saveLabel}
           </span>
         </div>
+        {/* Frame grammar (multi_track_video_timeline_sequence_editor): the
+            command ribbon carries real transport controls and a timecode in
+            the centre, with the save state and navigation on the right. No
+            frame-accurate SMPTE rate is claimed — the project contract has no
+            frame rate — so the readout is the real playhead/duration. */}
+        <div className="studio-editor-transport" role="group" aria-label="Preview transport">
+          <button
+            type="button"
+            className="studio-ws-btn"
+            onClick={() => {
+              setPlaying(false);
+              setPlayhead(0);
+            }}
+            aria-label="Jump to start"
+          >
+            <SkipBack className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="studio-ws-btn"
+            onClick={() => {
+              setPlaying(false);
+              setPlayhead((current) => clamp(current - 1, 0, duration));
+            }}
+            aria-label="Back one second"
+          >
+            <StepBack className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="studio-ws-btn is-primary"
+            onClick={togglePlay}
+            aria-label={playing ? "Pause preview" : "Play preview"}
+          >
+            {playing ? (
+              <Pause className="size-4" aria-hidden="true" />
+            ) : (
+              <Play className="size-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="studio-ws-btn"
+            onClick={() => {
+              setPlaying(false);
+              setPlayhead((current) => clamp(current + 1, 0, duration));
+            }}
+            aria-label="Forward one second"
+          >
+            <StepForward className="size-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="studio-ws-btn"
+            onClick={() => {
+              setPlaying(false);
+              setPlayhead(duration);
+            }}
+            aria-label="Jump to end"
+          >
+            <SkipForward className="size-4" aria-hidden="true" />
+          </button>
+          <span className="studio-editor-timecode" aria-live="off">
+            {formatTimecode(playhead)}
+            <span aria-hidden="true"> / </span>
+            <span className="sr-only"> of </span>
+            {formatTimecode(duration)}
+          </span>
+        </div>
         <div className="studio-workspace-actions">
           <Link href={`/projects/${projectId}`} className="studio-ws-btn">
-            Overview
+            Storyboard
           </Link>
         </div>
       </header>
@@ -1293,6 +1374,7 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
             previewMaxSeconds={previewMaxSeconds}
           />
           <TimelinePanel
+            projectId={projectId}
             timeline={timeline}
             selectedId={timeline.selectedId}
             playhead={playhead}

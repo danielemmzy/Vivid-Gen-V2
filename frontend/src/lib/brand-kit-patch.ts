@@ -4,6 +4,12 @@ export interface BrandKitPatchInput {
   secondary_color: string | null;
   font_family: string | null;
   cta_text: string | null;
+  /**
+   * Caption style name consumed by the renderer. The backend accepts any string
+   * (default `minimal`), so this is a free-form field, never a fabricated
+   * enumeration of "supported" styles.
+   */
+  caption_style?: string | null;
 }
 
 export function validateBrandKitName(name: string): string | null {
@@ -13,7 +19,7 @@ export function validateBrandKitName(name: string): string | null {
 export function normalizeBrandKitPatch(
   input: BrandKitPatchInput,
 ): BrandKitPatchInput {
-  const nullableTrimmed = (value: string | null) => {
+  const nullableTrimmed = (value: string | null | undefined) => {
     const trimmed = value?.trim();
     if (!trimmed) return null;
     return trimmed;
@@ -25,5 +31,8 @@ export function normalizeBrandKitPatch(
     secondary_color: nullableTrimmed(input.secondary_color),
     font_family: nullableTrimmed(input.font_family),
     cta_text: nullableTrimmed(input.cta_text),
+    ...(input.caption_style === undefined
+      ? {}
+      : { caption_style: nullableTrimmed(input.caption_style) ?? "minimal" }),
   };
 }

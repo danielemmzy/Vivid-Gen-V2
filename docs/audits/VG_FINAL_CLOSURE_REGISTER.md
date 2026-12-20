@@ -201,6 +201,52 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 
 ---
 
+## Producer checkpoint — frame fidelity and defect closure, FreePi closure session
+
+**Recovered state.** Branch `codex/performance-integration-clean`; recovered tip
+`97619297949f8bacc17f4d309a611904405972b7` (clean tree, local == `origin`). No
+history was rewritten. Published successor: see the SHA recorded at the end of
+this section after the commit (`git ls-remote` verified).
+
+**Kevin's Batch A findings (recovered and corrected):**
+
+| Finding | Correction |
+| --- | --- |
+| VG-UI-005 failed filter transition | Requested and applied filter are separate. Rows, continuation cursor and applied filter commit atomically after a successful retrieval; a failed selection reverts the tab, keeps previous rows/cursor and offers `Retry filter`; a request-sequence guard supersedes rapid successive changes and blocks stale-response overwrite; `loadMore` uses the applied filter's cursor only. |
+| Status discovery regression | All eight backend `ProjectStatus` values are selectable, one enum value per tab. Previously `assembling`, `planning`, `draft`, `failed`, `cancelled` were unreachable filters. The frame's `Archived` tab is not reproduced because no archive status exists. |
+| Dashboard functional defects | The project total no longer presents a 50-row page as an exact account total; "Active production sessions" lists only active statuses; the generating state shows real status, elapsed time and an explicitly indeterminate bar rather than implying an unreported percentage. VG-UI-006 bounded acceptance is preserved. |
+| No-results capture/state mismatch | `/projects` applies validated `?q=`/`?status=` server-side, and `capture.mjs` fails the capture unless the no-results panel (not the empty-account panel) rendered. |
+
+**Frame compositions completed from the approved references:** multi-track assembly
+(V2/V1/A1/A2/A3/SUB lanes, ruler, playhead, empty-assembly prompt, footer ribbon),
+editor command-ribbon transport/timecode, render progress hero + real pipeline
+stepper, mobile shot-version sheet, sectioned brand-kit editor sheet, credit-pack
+composition, settlement operations ledger, gated export sheet.
+
+**Launcher/acceptance hardening:** pytest cohorts now assert >0 passed and zero
+skipped/failed/errors; the browser verdict is parsed from
+`playwright-report.json` and refuses zero-test, skipped, flaky, unexpected or
+missing mandatory-spec runs; `-SkipBrowser` writes `partial` /
+`mandatory_complete=false` and exits `2`. Static review only — the launcher has
+not been executed (no PowerShell on this host) and remains un-cleared for
+writing execution.
+
+**Verification (VPS, this session):** frontend `test:unit` **113 passed, 0 skipped**;
+`test:email` **24 passed**; `tsc --noEmit` exit 0; changed-file ESLint 0 errors.
+Everything else in §"Still not executed" below remains unexecuted.
+
+**Artifact accounting after this session:** no artifact is claimed visually
+measured on this candidate. The seven-versus-twelve discrepancy is resolved as
+follows: twelve entries were listed as "partially converged", but only seven had
+outstanding *source* corrections (export modal, mobile version picker, the two
+render-monitoring variants, credit packs, settlement ledger, brand-kit modal);
+the other five were already-composed screens that only lacked measurement. Those
+seven source corrections are now implemented; all twelve still require
+current-candidate capture, so the visual status is "implemented, unmeasured" for
+every affected artifact.
+
+---
+
 ## Producer checkpoint — FreePi takeover, 2026-12-20 (second engineer)
 
 Current engineer: **FreePi** (sole implementation engineer; no subagents). Lead Architect: ChatGPT. Independent reviewer: Kevin-Developer. Branch `codex/performance-integration-clean`. The inherited published tip was `1dca1d818919314e3a7a2234c8ac93db8796cb85` (OpenCode's documentation checkpoint over implementation `2528b82`). That state was verified clean and preserved; nothing was reset, stashed, cleaned or discarded. An uncommitted Workstream A slice (`backend/app/jobs/generation.py`, `backend/tests/test_generation_result_adoption.py`, `backend/tests/test_generation_output_validation.py`) was found in the working tree from the previous session, reviewed, corrected where it failed its own tests, and published.

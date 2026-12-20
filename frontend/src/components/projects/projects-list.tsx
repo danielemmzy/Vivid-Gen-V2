@@ -31,20 +31,16 @@ import {
   completeIdempotentAction,
 } from "~/lib/idempotency-key";
 import {
-} from "~/components/ui/select";
-import {
   getProjectLibraryState,
   getProjectSummary,
+  normaliseProjectStatusFilter,
+  PROJECT_STATUS_TABS,
+  type ProjectStatusFilter,
 } from "~/components/projects/projects-library-model";
 
-// Status groups exposed by GET /projects (backend enum-validated). The frames
-// show four tabs; V2 keeps real backend groups and maps them onto that shape.
-const STATUS_TABS = [
-  { value: "all", label: "All projects" },
-  { value: "generating", label: "In production" },
-  { value: "ready", label: "Completed" },
-  { value: "awaiting_approval", label: "Needs review" },
-] as const;
+const STATUS_TABS = PROJECT_STATUS_TABS;
+type StatusFilter = ProjectStatusFilter;
+const normaliseStatus = normaliseProjectStatusFilter;
 
 const PAGE_SIZE = 50;
 
@@ -52,15 +48,22 @@ export function ProjectsList({
   projects,
   initialHasMore = false,
   initialNextCursor = null,
+  initialQuery = "",
+  initialStatus = "all",
 }: {
   projects: Project[];
   initialHasMore?: boolean;
   initialNextCursor?: string | null;
+  initialQuery?: string;
+  initialStatus?: string;
 }) {
   const [items, setItems] = useState(projects);
   const [hasMore, setHasMore] = useState(initialHasMore);
   const [nextCursor, setNextCursor] = useState(initialNextCursor);
-  const requestInFlight = useRef(false);
+  // `requestSeq` is the stale-response guard: only the newest request may
+  // commit rows, cursor or applied filter. Rapid tab changes therefore never
+  // block each other and an older response can never overwrite newer state.
+  const requestSeq = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -75,106 +78,111 @@ export function ProjectsList({
   }, []);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("all");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [appliedStatus, setAppliedStatus] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  // `status` is the *applied* filter and the single authority for the rows,
+  // the cursor and the highlighted tab. `pendingStatus` is only the requested
+  // tab while its request is in flight, so a failure restores the applied tab.
+  const [status, setStatus] = useState<StatusFilter>(normaliseStatus(initialStatus));
+  const [pendingStatus, setPendingStatus] = useState<StatusFilter | null>(null);
+  const [appliedQuery, setAppliedQuery] = useState(initialQuery);
+  const [appliedStatus, setAppliedStatus] = useState(
+    initialStatus === "all" ? "" : initialStatus,
+  );
   const [searching, setSearching] = useState(false);
+  const [retryFilter, setRetryFilter] = useState<StatusFilter | null>(null);
   const filteredProjects = items;
   const libraryState = getProjectLibraryState(
     filteredProjects,
     appliedQuery,
     appliedStatus,
   );
+  const activeTab = pendingStatus ?? status;
 
-  async function searchProjects(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (requestInFlight.current) return;
-    requestInFlight.current = true;
-    setSearching(true);
-    setLoadError(null);
-    const nextQuery = query.trim();
-    const nextStatus = status === "all" ? "" : status;
-    try {
-      const result = await listProjects(PAGE_SIZE, 0, nextQuery, nextStatus);
-      setItems(result.projects);
-      setHasMore(result.has_more);
-      setNextCursor(result.next_cursor);
-      setAppliedQuery(nextQuery);
-      setAppliedStatus(nextStatus);
-    } catch (err) {
-      setLoadError(
-        err instanceof Error
-          ? err.message
-          : "Couldn’t search projects. Try again.",
-      );
-    } finally {
-      requestInFlight.current = false;
-      setSearching(false);
-    }
-  }
-
-  // Tab click applies the status group immediately, keeping the current query.
-  // Guarded by the same in-flight lock so a stale response cannot overwrite a
-  // newer tab selection.
-  async function selectStatus(nextStatus: string) {
-    if (requestInFlight.current || nextStatus === status) return;
-    requestInFlight.current = true;
-    setStatus(nextStatus);
-    setSearching(true);
-    setLoadError(null);
-    const nextQuery = query.trim();
+  /**
+   * One retrieval path for search, tab selection and clear. Rows, continuation
+   * cursor and applied filter are committed together, only after the request
+   * succeeded and only for the newest request.
+   */
+  async function applyFilter({
+    nextQuery,
+    nextStatus,
+    failureMessage,
+    pendingTab,
+  }: {
+    nextQuery: string;
+    nextStatus: StatusFilter;
+    failureMessage: string;
+    pendingTab?: StatusFilter;
+  }) {
+    const seq = (requestSeq.current += 1);
     const backendStatus = nextStatus === "all" ? "" : nextStatus;
+    if (pendingTab) setPendingStatus(pendingTab);
+    setSearching(true);
+    setLoadError(null);
+    setRetryFilter(null);
     try {
       const result = await listProjects(PAGE_SIZE, 0, nextQuery, backendStatus);
+      if (seq !== requestSeq.current) return;
       setItems(result.projects);
       setHasMore(result.has_more);
       setNextCursor(result.next_cursor);
       setAppliedQuery(nextQuery);
       setAppliedStatus(backendStatus);
+      setStatus(nextStatus);
     } catch (err) {
-      setLoadError(
-        err instanceof Error ? err.message : "Couldn’t filter projects. Try again.",
-      );
+      if (seq !== requestSeq.current) return;
+      // Applied filter, rows and cursor stay exactly as they were; the failed
+      // tab is offered for an explicit retry instead of staying highlighted.
+      setLoadError(err instanceof Error ? err.message : failureMessage);
+      setRetryFilter(nextStatus);
     } finally {
-      requestInFlight.current = false;
-      setSearching(false);
+      if (seq === requestSeq.current) {
+        setSearching(false);
+        setPendingStatus(null);
+      }
     }
   }
 
-  async function clearSearch() {
-    if (requestInFlight.current) return;
-    requestInFlight.current = true;
+  function searchProjects(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void applyFilter({
+      nextQuery: query.trim(),
+      nextStatus: status,
+      failureMessage: "Couldn’t search projects. Try again.",
+    });
+  }
+
+  // Tab click keeps the current query in the input but applies only the tab
+  // that succeeded.
+  function selectStatus(nextStatus: StatusFilter) {
+    if (nextStatus === status && !loadError) return;
+    void applyFilter({
+      nextQuery: query.trim(),
+      nextStatus,
+      failureMessage: "Couldn’t filter projects. Try again.",
+      pendingTab: nextStatus,
+    });
+  }
+
+  function clearSearch() {
     setQuery("");
-    setStatus("all");
-    setSearching(true);
-    setLoadError(null);
-    try {
-      const result = await listProjects(PAGE_SIZE, 0);
-      setItems(result.projects);
-      setHasMore(result.has_more);
-      setNextCursor(result.next_cursor);
-      setAppliedQuery("");
-      setAppliedStatus("");
-    } catch (err) {
-      setLoadError(
-        err instanceof Error
-          ? err.message
-          : "Couldn’t reload projects. Try again.",
-      );
-    } finally {
-      requestInFlight.current = false;
-      setSearching(false);
-    }
+    void applyFilter({
+      nextQuery: "",
+      nextStatus: "all",
+      failureMessage: "Couldn’t reload projects. Try again.",
+      pendingTab: "all",
+    });
   }
 
   async function loadMore() {
-    if (requestInFlight.current || !hasMore) return;
+    if (searching || !hasMore) return;
     if (!nextCursor) {
       setLoadError("Refresh the project library before loading another page.");
       return;
     }
-    requestInFlight.current = true;
+    // A continuation belongs to the applied filter; a search/tab change
+    // invalidates it (the seq guard keeps the stale page from landing).
+    const seq = requestSeq.current;
     setLoadingMore(true);
     setLoadError(null);
     try {
@@ -187,6 +195,7 @@ export function ProjectsList({
         appliedStatus,
         nextCursor,
       );
+      if (seq !== requestSeq.current) return;
       setItems((current) => {
         const seen = new Set(current.map((project) => project.id));
         return [
@@ -197,13 +206,13 @@ export function ProjectsList({
       setHasMore(next.has_more);
       setNextCursor(next.next_cursor);
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setLoadError(
         err instanceof Error
           ? err.message
           : "Couldn\u2019t load more projects. Try again.",
       );
     } finally {
-      requestInFlight.current = false;
       setLoadingMore(false);
     }
   }
@@ -221,18 +230,24 @@ export function ProjectsList({
           aria-label="Filter projects by status group"
         >
           {STATUS_TABS.map((tab) => {
-            const active = status === tab.value;
+            const active = activeTab === tab.value;
+            const failedHere = !searching && retryFilter === tab.value;
             return (
               <button
                 key={tab.value}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => void selectStatus(tab.value)}
-                disabled={searching || loadingMore}
-                className={`studio-tab${active ? " is-active" : ""}`}
+                aria-controls="project-grid"
+                onClick={() => selectStatus(tab.value)}
+                className={`studio-tab${active ? " is-active" : ""}${
+                  active && searching ? " is-pending" : ""
+                }${failedHere ? " is-failed" : ""}`}
               >
                 {tab.label}
+                {failedHere ? (
+                  <span className="sr-only"> (filter failed, retry available)</span>
+                ) : null}
               </button>
             );
           })}
@@ -270,7 +285,7 @@ export function ProjectsList({
             <button
               type="button"
               className="studio-btn-ghost h-9"
-              onClick={() => void clearSearch()}
+              onClick={clearSearch}
               disabled={searching || loadingMore}
             >
               Clear
@@ -279,6 +294,12 @@ export function ProjectsList({
         </form>
       </div>
 
+      <div
+        id="project-grid"
+        role="tabpanel"
+        aria-busy={searching || loadingMore}
+        aria-live="polite"
+      >
       {libraryState === "empty" ? (
         <div className="studio-empty-panel">
           <span className="studio-empty-icon" aria-hidden="true">
@@ -322,7 +343,7 @@ export function ProjectsList({
             type="button"
             variant="outline"
             className="mt-5 min-h-11"
-            onClick={() => void clearSearch()}
+            onClick={clearSearch}
             disabled={searching || loadingMore}
           >
             Clear filters
@@ -364,6 +385,8 @@ export function ProjectsList({
         </div>
       )}
 
+      </div>
+
       {hasMore || loadError ? (
         <div
           className="flex flex-col items-center gap-2 pt-2"
@@ -371,9 +394,22 @@ export function ProjectsList({
           aria-live="polite"
         >
           {loadError ? (
-            <p role="alert" className="text-destructive text-sm">
-              {loadError}
-            </p>
+            <div className="flex flex-col items-center gap-2">
+              <p role="alert" className="text-destructive text-sm">
+                {loadError}
+              </p>
+              {retryFilter ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-9"
+                  onClick={() => selectStatus(retryFilter)}
+                  disabled={searching}
+                >
+                  Retry filter
+                </Button>
+              ) : null}
+            </div>
           ) : null}
           {hasMore ? (
             <Button

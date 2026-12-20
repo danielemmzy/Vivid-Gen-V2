@@ -13,6 +13,45 @@ const STATUS_LABELS: Record<string, string> = {
 
 export type ProjectLibraryState = "empty" | "no-results" | "results";
 
+/**
+ * Project library status tabs.
+ *
+ * Every tab maps to exactly one `app.core.constants.ProjectStatus` value (plus
+ * the unfiltered `all`), because `GET /projects?status=` accepts one enum value
+ * and there is no aggregation contract. The approved frame's four visible tabs
+ * (`All Projects`, `In Production`, `Completed`, and its `Archived` slot, which
+ * has no backend status and is therefore not fabricated) keep their order and
+ * the remaining supported states follow in the same horizontally scrolling tab
+ * row, so no supported project state is hidden from discovery.
+ */
+export const PROJECT_STATUS_TABS = [
+  { value: "all", label: "All projects" },
+  { value: "generating", label: "In production" },
+  { value: "assembling", label: "Assembling" },
+  { value: "ready", label: "Completed" },
+  { value: "awaiting_approval", label: "Needs review" },
+  { value: "planning", label: "Planning" },
+  { value: "draft", label: "Draft" },
+  { value: "failed", label: "Failed" },
+  { value: "cancelled", label: "Cancelled" },
+] as const;
+
+export type ProjectStatusFilter =
+  (typeof PROJECT_STATUS_TABS)[number]["value"];
+
+const PROJECT_STATUS_FILTERS = new Set<string>(
+  PROJECT_STATUS_TABS.map((tab) => tab.value),
+);
+
+/** Unknown or absent URL values fall back to the unfiltered library. */
+export function normaliseProjectStatusFilter(
+  value: string | null | undefined,
+): ProjectStatusFilter {
+  return value && PROJECT_STATUS_FILTERS.has(value)
+    ? (value as ProjectStatusFilter)
+    : "all";
+}
+
 /** Query parameters accepted by GET /projects; the API does not support sort. */
 export function buildProjectListSearch(
   limit: number,

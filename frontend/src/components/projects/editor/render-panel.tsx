@@ -52,6 +52,61 @@ function formatClock(seconds: number | null | undefined) {
     .padStart(2, "0")}`;
 }
 
+/**
+ * Real render pipeline stages (`EditorRenderJob.status`). The stepper in the
+ * render_monitoring frames is driven by these server states only; a stage is
+ * never advanced optimistically.
+ */
+const RENDER_STAGES = [
+  { status: "queued", label: "Queued" },
+  { status: "preparing", label: "Preparing" },
+  { status: "rendering", label: "Rendering" },
+  { status: "uploading", label: "Uploading" },
+  { status: "completed", label: "Published" },
+] as const;
+
+export function renderPipelineStage(
+  status: string,
+): { index: number; failed: boolean } {
+  if (status === "failed") return { index: -1, failed: true };
+  const index = RENDER_STAGES.findIndex((stage) => stage.status === status);
+  return { index: index === -1 ? 0 : index, failed: false };
+}
+
+function RenderPipeline({ job }: { job: EditorRenderJob }) {
+  const { index, failed } = renderPipelineStage(job.status);
+  return (
+    <ol className="studio-pipeline" aria-label="Render pipeline">
+      {RENDER_STAGES.map((stage, position) => {
+        const state = failed
+          ? position === 0
+            ? "is-failed"
+            : "is-queued"
+          : position < index
+            ? "is-done"
+            : position === index
+              ? "is-active"
+              : "is-queued";
+        return (
+          <li key={stage.status} className={`studio-pipeline-step ${state}`}>
+            <span className="studio-pipeline-dot" aria-hidden="true" />
+            <span className="studio-pipeline-label">{stage.label}</span>
+            <span className="sr-only">
+              {state === "is-done"
+                ? " (done)"
+                : state === "is-active"
+                  ? " (in progress)"
+                  : state === "is-failed"
+                    ? " (failed)"
+                    : " (queued)"}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function JobProgress({ job }: { job: EditorRenderJob }) {
   const active = isRenderJobActive(job.status);
   const progress =
@@ -59,34 +114,38 @@ function JobProgress({ job }: { job: EditorRenderJob }) {
       ? Math.max(0, Math.min(100, job.progress))
       : null;
   return (
-    <div className="space-y-1" data-testid="render-progress">
-      <div className="flex items-center justify-between text-[11px]">
-        <span className="text-muted-foreground">
+    <div className="studio-render-hero" data-testid="render-progress">
+      <div className="studio-render-hero-head">
+        <span className="studio-render-percent">
+          {progress != null ? `${progress}%` : "—"}
+        </span>
+        <span className="studio-render-stage">
           {STATUS_LABEL[job.status] ?? job.status}
           {job.step ? ` · ${job.step}` : ""}
         </span>
-        {progress != null && (
-          <span className="text-muted-foreground tabular-nums">
-            {progress}%
-          </span>
-        )}
       </div>
       <div
-        className="bg-muted h-1.5 overflow-hidden rounded-full"
+        className="studio-render-bar"
         role="progressbar"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={progress ?? undefined}
+        aria-valuetext={
+          progress != null
+            ? `${progress}% complete`
+            : "Percentage not reported by the renderer"
+        }
         aria-label={`Render progress: ${STATUS_LABEL[job.status] ?? job.status}`}
       >
         <div
           className={cn(
-            "bg-foreground h-full rounded-full transition-[width] duration-500",
-            progress == null && active && "w-1/3 animate-pulse",
+            "studio-render-bar-fill",
+            progress == null && active && "is-indeterminate",
           )}
           style={progress != null ? { width: `${progress}%` } : undefined}
         />
       </div>
+      <RenderPipeline job={job} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
 import { Clapperboard, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -36,6 +37,7 @@ import {
   ProjectStatusBadge,
   ShotStatusBadge,
 } from "~/components/projects/status-badges";
+import { isInFlight } from "~/components/generation-status-badge";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -408,6 +410,10 @@ export function ProjectDetail({
                           <ShotRow
                             key={shot.id}
                             projectId={project.id}
+                            projectFraming={{
+                              aspect_ratio: project.aspect_ratio,
+                              resolution: project.resolution,
+                            }}
                             shot={shot}
                             index={shotIndex + 1}
                           />
@@ -654,10 +660,12 @@ function RepurposeButton({ projectId }: { projectId: string }) {
 
 function ShotRow({
   projectId,
+  projectFraming,
   shot,
   index,
 }: {
   projectId: string;
+  projectFraming: { aspect_ratio: string; resolution: string };
   shot: Shot;
   index: number;
 }) {
@@ -730,6 +738,8 @@ function ShotRow({
           <VersionBrowser
             projectId={projectId}
             shot={shot}
+            shotNumber={index}
+            framing={projectFraming}
             onClose={() => setShowVersions(false)}
             onSelected={() => router.refresh()}
           />
@@ -742,11 +752,15 @@ function ShotRow({
 function VersionBrowser({
   projectId,
   shot,
+  shotNumber,
+  framing,
   onClose,
   onSelected,
 }: {
   projectId: string;
   shot: Shot;
+  shotNumber: number;
+  framing: { aspect_ratio: string; resolution: string };
   onClose: () => void;
   onSelected: () => void;
 }) {
@@ -788,83 +802,173 @@ function VersionBrowser({
     }
   }
 
+  const total = versions?.length ?? 0;
+
+  /** One real label per version state; nothing is inferred beyond the API. */
+  function versionState(version: EditorShotVersion) {
+    if (version.selected)
+      return { label: "Active master", tone: "is-active" as const };
+    if (isInFlight(version.status))
+      return { label: "Processing", tone: "is-processing" as const };
+    if (version.status === "failed")
+      return { label: "Failed", tone: "is-failed" as const };
+    return { label: "Archived", tone: "is-archived" as const };
+  }
+
   return (
-    <div className="border-t pt-3" aria-label="Shot versions">
-      <h3 className="mb-2 text-sm font-medium">Shot versions</h3>
-      {loadError ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
-          <span className="text-destructive">{loadError}</span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => void loadVersions()}
+    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+      <DialogContent className="studio-version-sheet">
+        <div className="studio-version-handle" aria-hidden="true" />
+        <DialogHeader className="space-y-1 text-left">
+          <span className="studio-kicker">
+            Shot {shotNumber}
+            <span aria-hidden="true"> / </span>
+            Versions
+          </span>
+          <DialogTitle className="text-base">
+            Version picker
+            <span className="studio-page-count ml-2">
+              {total > 0 ? `${total} saved` : "loading"}
+            </span>
+          </DialogTitle>
+        </DialogHeader>
+
+        <p className="studio-scene-desc line-clamp-2">{shot.prompt}</p>
+
+        <div className="studio-spec-grid">
+          <div className="studio-spec-tile">
+            <span className="studio-spec-label">Aspect</span>
+            <span className="studio-spec-value">
+              {framing.aspect_ratio}
+              <span className="studio-spec-sub">{framing.resolution}</span>
+            </span>
+          </div>
+          <div className="studio-spec-tile">
+            <span className="studio-spec-label">Duration</span>
+            <span className="studio-spec-value">
+              {shot.duration_seconds}s
+              {shot.timeline_duration_seconds != null &&
+              Math.abs(shot.timeline_duration_seconds - shot.duration_seconds) >
+                0.01 ? (
+                <span className="studio-spec-sub">
+                  {shot.timeline_duration_seconds}s in timeline
+                </span>
+              ) : null}
+            </span>
+          </div>
+          <div className="studio-spec-tile">
+            <span className="studio-spec-label">Versions</span>
+            <span className="studio-spec-value">
+              {total > 0 ? total : "—"}
+              <span className="studio-spec-sub">newest first</span>
+            </span>
+          </div>
+          <div className="studio-spec-tile">
+            <span className="studio-spec-label">Shot status</span>
+            <span className="studio-spec-value">
+              <ShotStatusBadge status={shot.status} />
+            </span>
+          </div>
+        </div>
+
+        {loadError ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+            <span className="text-destructive">{loadError}</span>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void loadVersions()}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : versions === null ? (
+          <p className="text-muted-foreground text-sm" role="status">
+            Loading versions…
+          </p>
+        ) : versions.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No saved versions are available yet. Generate this shot to create the
+            first version.
+          </p>
+        ) : (
+          <div
+            className="studio-version-reel"
+            role="list"
+            aria-label="Shot versions, newest first"
           >
-            Try again
-          </Button>
-        </div>
-      ) : versions === null ? (
-        <p className="text-muted-foreground text-sm" role="status">
-          Loading versions…
-        </p>
-      ) : versions.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          No saved versions are available.
-        </p>
-      ) : (
-        <div className="flex gap-3 overflow-x-auto pb-2">
-          {versions.map((version, index) => {
-            const canSelect = canSelectShotVersion(version, selecting !== null);
-            return (
-              <article
-                key={version.id}
-                className="bg-card w-44 shrink-0 space-y-2 rounded-xl border p-2"
-              >
-                <div className="bg-muted aspect-video overflow-hidden rounded-md">
-                  {version.thumbnail_url ? (
-                    // Signed thumbnails come from the authenticated versions endpoint.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={version.thumbnail_url}
-                      alt={`Preview of version ${versions.length - index}`}
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    <div className="text-muted-foreground flex size-full items-center justify-center text-xs">
-                      Preview unavailable
-                    </div>
-                  )}
-                </div>
-                <p className="text-sm font-medium">
-                  Version {versions.length - index}
-                  {version.selected ? " · current" : ""}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  {version.status}
-                  {version.duration_seconds
-                    ? ` · ${version.duration_seconds.toFixed(1)}s`
-                    : ""}
-                </p>
-                <Button
-                  size="sm"
-                  variant={version.selected ? "secondary" : "outline"}
-                  className="w-full"
-                  disabled={!canSelect}
-                  onClick={() => void onSelect(version.id)}
+            {versions.map((version, index) => {
+              const canSelect = canSelectShotVersion(version, selecting !== null);
+              const state = versionState(version);
+              return (
+                <article
+                  key={version.id}
+                  role="listitem"
+                  className={`studio-version-card ${state.tone}${
+                    version.selected ? " is-current" : ""
+                  }`}
                 >
-                  {selecting === version.id
-                    ? "Switching…"
-                    : version.selected
-                      ? "Current"
-                      : version.status !== "completed"
-                        ? "Unavailable"
-                        : "Use this version"}
-                </Button>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </div>
+                  <div className="studio-version-media">
+                    {version.thumbnail_url ? (
+                      // Signed thumbnails come from the authenticated versions endpoint.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={version.thumbnail_url}
+                        alt={`Preview of version ${total - index}`}
+                      />
+                    ) : (
+                      <span className="studio-version-media-empty">
+                        <Clapperboard className="size-4" aria-hidden="true" />
+                        No preview
+                      </span>
+                    )}
+                    <span className="studio-version-badge">{state.label}</span>
+                  </div>
+                  <div className="studio-version-body">
+                    <span className="studio-version-title">
+                      v{total - index}
+                      <span className="studio-version-status">
+                        {version.status}
+                      </span>
+                    </span>
+                    <span className="studio-version-meta">
+                      {version.duration_seconds
+                        ? `${version.duration_seconds.toFixed(1)}s`
+                        : "duration unknown"}
+                      {version.created_at
+                        ? ` · ${formatDistanceToNow(new Date(version.created_at), {
+                            addSuffix: true,
+                          })}`
+                        : ""}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant={version.selected ? "secondary" : "outline"}
+                      className="w-full"
+                      disabled={!canSelect}
+                      onClick={() => void onSelect(version.id)}
+                    >
+                      {selecting === version.id
+                        ? "Switching…"
+                        : version.selected
+                          ? "Current master"
+                          : version.status !== "completed"
+                            ? "Unavailable"
+                            : "Set as master cut"}
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <p className="studio-version-note">
+          Switching the master cut changes what the timeline and renders use. Only
+          completed versions can be selected; earlier versions stay saved.
+        </p>
+      </DialogContent>
+    </Dialog>
   );
 }
 

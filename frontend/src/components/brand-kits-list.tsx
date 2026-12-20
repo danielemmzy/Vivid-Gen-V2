@@ -225,6 +225,7 @@ function EditBrandKitDialog({
   );
   const [fontFamily, setFontFamily] = useState(kit.font_family ?? "");
   const [ctaText, setCtaText] = useState(kit.cta_text ?? "");
+  const [captionStyle, setCaptionStyle] = useState(kit.caption_style ?? "");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -239,6 +240,7 @@ function EditBrandKitDialog({
       setSecondaryColor(kit.secondary_color ?? "");
       setFontFamily(kit.font_family ?? "");
       setCtaText(kit.cta_text ?? "");
+      setCaptionStyle(kit.caption_style ?? "");
       setFormError(null);
       setNameError(null);
     }
@@ -264,6 +266,7 @@ function EditBrandKitDialog({
         secondary_color: secondaryColor.trim() || null,
         font_family: fontFamily.trim() || null,
         cta_text: ctaText.trim() || null,
+        caption_style: captionStyle.trim() || "minimal",
       });
       onUpdated(updated);
       setOpen(false);
@@ -288,85 +291,151 @@ function EditBrandKitDialog({
           <Pencil className="text-muted-foreground size-4" />
         </Button>
       </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Edit brand kit</DialogTitle>
+      <DialogContent className="studio-brand-sheet">
+        <DialogHeader className="space-y-1 text-left">
+          <span className="studio-kicker">
+            Studio settings <span aria-hidden="true">/</span> Brand kit
+          </span>
+          <DialogTitle className="flex flex-wrap items-baseline gap-2 text-base">
+            {kit.name}
+            <span className="studio-page-count">
+              {kit.caption_style || "minimal"} captions
+            </span>
+          </DialogTitle>
         </DialogHeader>
-        <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
+
+        <div className="studio-brand-body">
           {formError ? (
             <p role="alert" className="text-destructive text-sm">
               {formError}
             </p>
           ) : null}
-          <label className="block space-y-1.5 text-sm">
-            <span>Name</span>
-            <Input
-              ref={nameInputRef}
-              value={name}
-              onChange={(event) => {
-                setName(event.target.value);
-                setNameError(null);
-                setFormError(null);
-              }}
-              maxLength={120}
-              required
-              aria-invalid={nameError !== null}
-              aria-describedby={
-                nameError ? "brand-kit-edit-name-error" : undefined
-              }
-            />
-            {nameError ? (
-              <span
-                id="brand-kit-edit-name-error"
-                role="alert"
-                className="text-destructive text-xs"
-              >
-                {nameError}
-              </span>
-            ) : null}
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block space-y-1.5 text-sm">
-              <span>Primary color</span>
+
+          {/* SECTION 1 — kit metadata */}
+          <section className="studio-brand-section" aria-labelledby="kit-metadata">
+            <h3 id="kit-metadata" className="studio-brand-section-title">
+              Kit identity
+            </h3>
+            <label className="studio-field">
+              <span className="studio-field-label">Name</span>
               <Input
+                ref={nameInputRef}
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  setNameError(null);
+                  setFormError(null);
+                }}
+                maxLength={120}
+                required
+                aria-invalid={nameError !== null}
+                aria-describedby={
+                  nameError ? "brand-kit-edit-name-error" : undefined
+                }
+              />
+              {nameError ? (
+                <span
+                  id="brand-kit-edit-name-error"
+                  role="alert"
+                  className="text-destructive text-xs"
+                >
+                  {nameError}
+                </span>
+              ) : null}
+            </label>
+          </section>
+
+          {/* SECTION 2 — colour harmonics */}
+          <section className="studio-brand-section" aria-labelledby="kit-palette">
+            <h3 id="kit-palette" className="studio-brand-section-title">
+              Colour palette
+            </h3>
+            <div className="studio-swatch-grid">
+              <ColorField
+                label="Primary"
                 value={primaryColor}
-                onChange={(event) => setPrimaryColor(event.target.value)}
-                placeholder="#FFAA00"
-                maxLength={16}
+                fallback="#ff516a"
+                onChange={setPrimaryColor}
               />
-            </label>
-            <label className="block space-y-1.5 text-sm">
-              <span>Secondary color</span>
-              <Input
+              <ColorField
+                label="Secondary"
                 value={secondaryColor}
-                onChange={(event) => setSecondaryColor(event.target.value)}
-                placeholder="#222222"
-                maxLength={16}
+                fallback="#201f21"
+                onChange={setSecondaryColor}
+              />
+            </div>
+            <p className="studio-field-hint">
+              Captions, lower thirds and CTA cards use these two colours in that
+              order.
+            </p>
+          </section>
+
+          {/* SECTION 3 — typography and dynamic subtitles */}
+          <section className="studio-brand-section" aria-labelledby="kit-type">
+            <h3 id="kit-type" className="studio-brand-section-title">
+              Typography &amp; subtitles
+            </h3>
+            <div className="studio-field-grid">
+              <label className="studio-field">
+                <span className="studio-field-label">Caption font</span>
+                <Input
+                  value={fontFamily}
+                  onChange={(event) => setFontFamily(event.target.value)}
+                  placeholder="e.g. Geist"
+                  maxLength={120}
+                />
+              </label>
+              <label className="studio-field">
+                <span className="studio-field-label">Caption style</span>
+                <Input
+                  value={captionStyle}
+                  onChange={(event) => setCaptionStyle(event.target.value)}
+                  placeholder="minimal"
+                  maxLength={128}
+                  aria-describedby="kit-caption-hint"
+                />
+                <span id="kit-caption-hint" className="studio-field-hint">
+                  Style name passed to the caption renderer. The default is
+                  <code> minimal</code>.
+                </span>
+              </label>
+            </div>
+            <label className="studio-field">
+              <span className="studio-field-label">Call to action text</span>
+              <Input
+                value={ctaText}
+                onChange={(event) => setCtaText(event.target.value)}
+                placeholder="Optional end-card line"
+                maxLength={200}
               />
             </label>
-          </div>
-          <label className="block space-y-1.5 text-sm">
-            <span>Caption font</span>
-            <Input
-              value={fontFamily}
-              onChange={(event) => setFontFamily(event.target.value)}
-              maxLength={120}
-            />
-          </label>
-          <label className="block space-y-1.5 text-sm">
-            <span>Call to action text</span>
-            <Input
-              value={ctaText}
-              onChange={(event) => setCtaText(event.target.value)}
-              maxLength={200}
-            />
-          </label>
-          <p className="text-muted-foreground text-xs">
-            You can edit these saved details here. Replacing a logo, watermark,
-            or music file is not available yet.
-          </p>
+          </section>
+
+          {/* SECTION 4 — saved media */}
+          <section className="studio-brand-section" aria-labelledby="kit-media">
+            <h3 id="kit-media" className="studio-brand-section-title">
+              Logo, watermark &amp; audio
+            </h3>
+            <ul className="studio-brand-assets">
+              <BrandAssetRow label="Logo" url={kit.logo_url} />
+              <BrandAssetRow label="Watermark" url={kit.watermark_url} />
+              <BrandAssetRow label="Music bed" url={kit.default_music_url} />
+            </ul>
+            <p className="studio-field-hint">
+              These files are already saved on this kit. Replacing a file is not
+              available yet; create a new kit to change the artwork.
+            </p>
+          </section>
         </div>
-        <DialogFooter>
+
+        <DialogFooter className="studio-brand-footer">
+          <Button
+            variant="ghost"
+            onClick={() => openEditor(false)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
           <Button onClick={() => void onSave()} disabled={saving}>
             {saving ? "Saving…" : "Save changes"}
           </Button>
@@ -582,5 +651,63 @@ function NewBrandKitDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Colour value editor: a native picker plus the raw value the API stores. */
+function ColorField({
+  label,
+  value,
+  fallback,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  fallback: string;
+  onChange: (value: string) => void;
+}) {
+  const pickerValue = /^#[0-9a-f]{6}$/i.test(value.trim())
+    ? value.trim()
+    : fallback;
+  return (
+    <div className="studio-field">
+      <span className="studio-field-label">{label}</span>
+      <div className="studio-color-row">
+        <input
+          type="color"
+          aria-label={`${label} colour picker`}
+          value={pickerValue}
+          onChange={(event) => onChange(event.target.value)}
+          className="studio-color-input"
+        />
+        <Input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={fallback}
+          maxLength={16}
+          aria-label={`${label} colour hex`}
+        />
+      </div>
+    </div>
+  );
+}
+
+function BrandAssetRow({ label, url }: { label: string; url: string | null }) {
+  return (
+    <li className="studio-brand-asset">
+      <span className="studio-brand-asset-label">{label}</span>
+      {url ? (
+        <a
+          className="studio-brand-asset-link"
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Saved file
+        </a>
+      ) : (
+        <span className="studio-brand-asset-empty">Not set</span>
+      )}
+    </li>
   );
 }

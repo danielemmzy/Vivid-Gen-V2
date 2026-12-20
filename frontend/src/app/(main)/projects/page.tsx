@@ -11,16 +11,49 @@ import { ProjectsLoadError } from "~/components/projects/projects-load-error";
 
 const PAGE_SIZE = 50;
 
-export default async function ProjectsPage() {
+/** Status values the backend accepts on `GET /projects?status=`. */
+const STATUS_VALUES = [
+  "draft",
+  "planning",
+  "awaiting_approval",
+  "cancelled",
+  "generating",
+  "assembling",
+  "ready",
+  "failed",
+] as const;
+
+type SearchParams = Record<string, string | string[] | undefined>;
+
+function firstValue(value: string | string[] | undefined) {
+  if (Array.isArray(value)) return value[0] ?? "";
+  return value ?? "";
+}
+
+export default async function ProjectsPage({
+  searchParams,
+}: {
+  searchParams?: Promise<SearchParams>;
+}) {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect("/auth/sign-in");
+
+  // The library is deep-linkable: `?q=` and `?status=` are applied by the
+  // server so a filtered (or genuinely empty) result is the real first paint
+  // rather than an unfiltered page that only looks filtered.
+  const params = (await searchParams) ?? {};
+  const query = firstValue(params.q).trim().slice(0, 200);
+  const requestedStatus = firstValue(params.status);
+  const status = (STATUS_VALUES as readonly string[]).includes(requestedStatus)
+    ? requestedStatus
+    : "";
 
   // GET /projects is gated by require_verified_email on the backend. Show the
   // verification path instead of letting the 403 crash the page.
   let page: Awaited<ReturnType<typeof listProjects>> | null = null;
   if (session.user.emailVerified) {
     try {
-      page = await listProjects(PAGE_SIZE, 0);
+      page = await listProjects(PAGE_SIZE, 0, query, status);
     } catch {
       page = null;
     }
@@ -62,6 +95,8 @@ export default async function ProjectsPage() {
           projects={page.projects}
           initialHasMore={page.has_more}
           initialNextCursor={page.next_cursor}
+          initialQuery={query}
+          initialStatus={status || "all"}
         />
       )}
     </div>

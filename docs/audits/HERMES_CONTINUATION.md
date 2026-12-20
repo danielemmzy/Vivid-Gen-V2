@@ -1,6 +1,45 @@
 # Hermes final closure continuation
 
-## FreePi takeover checkpoint — 2026-12-20 (current)
+## FreePi frame-fidelity + defect checkpoint — V2 closure session (current)
+
+Agent: FreePi (sole engineer, no subagents). Repo `/home/developer/Vivid-Gen-V2`, branch
+`codex/performance-integration-clean`. Recovered tip before work: `97619297949f8bacc17f4d309a611904405972b7` (clean tree, local == origin). Published successor SHA is recorded in the closure register after this commit.
+
+### Implemented in this session
+
+| Area | Change | Verification |
+| --- | --- | --- |
+| VG-UI-005 project filter | `projects-list.tsx` now keeps requested vs applied filter separate: rows + continuation cursor + applied filter commit together only on success, a failed tab reverts (no sticky highlight), the failed selection stays retryable, and a `requestSeq` guard makes rapid tab changes supersede each other so a stale response can never overwrite newer state. `loadMore` is bound to the applied filter. | `tsc --noEmit` exit 0; model/invariant tests; browser journey still pending (PC lane) |
+| Project status discovery | `PROJECT_STATUS_TABS` (in `projects-library-model.ts`) exposes all eight backend `ProjectStatus` values plus `all`, one enum per tab; the approved frame's four visible tabs keep their order in the frame's scrolling tab row. The frame's `Archived` tab is not fabricated (no archive status exists). | unit test asserts tab/backend parity (`6 passed`) |
+| No-results state | `/projects` is deep-linkable: `?q=` and `?status=` are validated and applied server-side, so the no-results search is a genuine filtered retrieval. `capture.mjs` now asserts the captured state (no-results must not render the empty-account copy) or fails the capture. | capture assertion authored; measurement PENDING (PC lane) |
+| Dashboard defects | Projects count no longer prints a paged lower bound as an exact total; "Active production sessions" now only lists active statuses; the generating state has a real in-flight banner (status + elapsed time + indeterminate bar, `aria-valuetext` states that no percentage is reported) instead of an implied progress claim. | `formatElapsed`/`isActiveProject` unit tests (`8 passed`) |
+| Editor / timeline frames | Multi-track assembly: fixed V2/V1/A1/A2/A3/SUB track header column, SMPTE-style ruler, one lane per real layer (titles, overlays, audio by kind, captions), playhead across lanes, empty-assembly lane prompt, footer ribbon. Command ribbon gains real transport + timecode. Render panel gains a progress hero and a pipeline stepper driven only by `EditorRenderJob.status`. | `tsc`, ESLint 0 errors, `timeline-model` tests pass |
+| Mobile shot detail | Version picker is now the approved sheet: drag handle, shot identity, 4-up real spec tiles (aspect/resolution, duration, version count, shot status), horizontal iteration reel with `Active master`/`Processing`/`Archived`/`Failed` labels and gated `Set as master cut` action. | `tsc`, ESLint clean |
+| Brand kit modal | Sectioned workbench sheet (identity, colour palette with pickers, typography/subtitles incl. `caption_style`, saved media rows), cancel/save footer, focus + error handling preserved. `caption_style` is now patchable (optional field, falls back to `minimal`). | `brand-kit-patch` tests (`3 passed`) |
+| Billing / ledger | Credit packs use the studio pack composition and keep the gated wording when no price is configured; settlement queue restyled as the operations ledger with mono facts and status chips. No price, currency or amount invented. | `tsc`, ESLint clean |
+| Export modal | Export sheet with format options, existing-export list and a disabled primary action naming the missing price/approval (PD-72/73). | `tsc`, ESLint clean |
+| PC launcher safety | New asserted accounting: pytest cohorts must report >0 passed and 0 skipped/failed/error; Playwright verdict is parsed from `playwright-report.json` and refuses zero-pass, skipped, flaky, unexpected or missing mandatory specs. `-SkipBrowser` now yields `status/verdict = partial`, `mandatory_complete = false`, exit code `2`. Runbook updated. | static review only — no PowerShell on this VPS; Kevin review still required before any writing execution |
+
+### Executed verification (VPS, this session)
+
+- `frontend: npm run test:unit` → **113 passed, 0 skipped, exit 0** (was 108).
+- `frontend: npm run test:email` → **24 passed, exit 0**.
+- `frontend: npx tsc --noEmit` → exit 0.
+- Changed-file ESLint → 0 errors, 2 inherited warnings (`no-img-element`, `exhaustive-deps`).
+- PowerShell brace/paren balance check on the launcher (static); no `pwsh` exists on this host.
+
+### Not executed (unchanged gates)
+
+No Docker/Compose build, no registered worker/Redis run, no `tests/integration`/`tests/integration_recovered` execution, no production Next.js build (forbidden here), no Playwright browser journey, no visual capture/measurement in this session, no live provider/payment/email/S3 effect. **All 35 artifacts remain without a current-candidate visual measurement**; the new compositions are reference-derived source, not measured evidence.
+
+### Exact next actions
+
+1. Kevin: review launcher accounting/verdict changes, then the VG-UI-005 state machine and the new frame compositions.
+2. PC lane (after clearance): `run_pc_acceptance.ps1` on this SHA; then `capture.mjs` → `compare.mjs` → `geometry.mjs` → `audit-overflow.mjs` for all 35 artifacts with native-dimension evidence.
+3. Owner: `OWNER_DECISION_SHEET.md` items 1–6 (release) and 7–9 (deploy).
+4. Remain gated: paid production/export, premium assets, credit top-up, free trial, archive/ownership transfer, workspace defaults.
+
+## FreePi takeover checkpoint — 2026-12-20
 
 Current engineer: **FreePi** (sole engineer; no subagents). Branch `codex/performance-integration-clean`. Inherited published tip `1dca1d8` (OpenCode documentation checkpoint over implementation `2528b82`), verified clean before any change. The inherited dirty Workstream A slice was preserved, corrected where it failed, and published. Detailed dispositions and evidence table: `docs/audits/VG_FINAL_CLOSURE_REGISTER.md` ("Producer checkpoint — FreePi takeover"). Owner inputs: `docs/audits/OWNER_DECISION_SHEET.md`.
 

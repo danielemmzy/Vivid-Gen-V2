@@ -479,6 +479,21 @@
 .studio-pill{display:inline-flex;height:32px;align-items:center;gap:8px;padding:0 12px;border:1px solid color-mix(in srgb,var(--border) 60%,transparent);border-radius:9999px;background:var(--card);color:var(--foreground);font-size:12px;text-decoration:none;transition:border-color .15s,background .15s}
 .studio-pill:hover,.studio-pill:focus-visible{border-color:color-mix(in srgb,var(--primary) 40%,var(--border));background:var(--muted);outline:none}
 .studio-pill>svg{color:var(--primary)}
+/* In-flight run banner (studio_dashboard_generating_state): the frame shows a
+ * progress bar and a percentage the API does not report, so the bar is
+ * indeterminate and only real elapsed time / status are printed. */
+.studio-run-banner{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid color-mix(in srgb,var(--primary-container, #5b0017) 60%,transparent);border-radius:8px;background:color-mix(in srgb,var(--card) 92%,transparent)}
+.studio-run-banner-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.studio-run-banner-title{display:inline-flex;align-items:center;gap:8px;font-size:15px;line-height:22px;font-weight:500;color:var(--foreground)}
+.studio-run-dot{position:relative;width:8px;height:8px;border-radius:9999px;background:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 20%,transparent);animation:studio-pulse 1.8s ease-in-out infinite}
+.studio-run-banner-meta{display:flex;flex-wrap:wrap;align-items:center;gap:12px;font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+.studio-progress{display:block;width:100%;height:8px;padding:1px;border-radius:9999px;background:var(--background);overflow:hidden}
+.studio-progress-bar{display:block;height:100%;border-radius:9999px;background:linear-gradient(to top,var(--primary-container, #5b0017),var(--primary))}
+.studio-progress-bar.is-indeterminate{width:38%;animation:studio-progress-slide 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.studio-progress-bar.is-indeterminate{animation:none;width:100%;opacity:.55}.studio-run-dot{animation:none}}
+.studio-progress-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+.studio-generation-body .studio-progress{height:4px;margin-bottom:2px}
+@keyframes studio-progress-slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
 .studio-session-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .studio-session-card{display:flex;min-height:118px;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--studio-line);border-radius:8px;background:var(--card);color:var(--foreground);text-decoration:none;transition:border-color .16s,transform .16s}
 .studio-session-card:hover,.studio-session-card:focus-visible{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 48%,var(--border));outline:none}
@@ -514,6 +529,7 @@
 .studio-tab{display:inline-flex;height:36px;align-items:center;gap:6px;padding:0 12px;border:0;border-radius:4px;background:transparent;color:var(--muted-foreground);font-size:13px;line-height:20px;cursor:pointer;transition:background .15s,color .15s}
 .studio-tab:hover{background:var(--muted);color:var(--foreground)}
 .studio-tab.is-active{background:var(--accent);color:var(--foreground);font-weight:500}
+.studio-tab.is-active.is-pending{background:color-mix(in srgb,var(--accent) 70%,var(--background))}
 .studio-tab:disabled{opacity:.6;cursor:not-allowed}
 .studio-tab:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .studio-btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 12px;border:1px solid transparent;border-radius:4px;background:var(--accent);color:var(--foreground);font-size:13px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .15s}
@@ -540,8 +556,13 @@
 .studio-project-action{display:inline-flex;align-items:center;gap:4px;color:var(--primary);font-size:12px;font-weight:500}
 
 /* Segmented status tab bar and search affordance (projects_library frames). */
-.studio-tabbar{padding:2px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);border-radius:6px;background:color-mix(in srgb,var(--card) 70%,transparent)}
-.studio-tabbar .studio-tab{height:32px}
+.studio-tabbar{display:flex;max-width:100%;align-items:center;gap:1px;overflow-x:auto;scrollbar-width:none;padding:2px;border:1px solid color-mix(in srgb,var(--border) 70%,transparent);border-radius:6px;background:color-mix(in srgb,var(--card) 70%,transparent)}
+.studio-tabbar::-webkit-scrollbar{display:none}
+.studio-tabbar .studio-tab{height:32px;flex:none;white-space:nowrap}
+/* Requested-but-unconfirmed tab (request in flight) and a failed selection
+ * that the user can retry; the applied filter stays highlighted otherwise. */
+.studio-tab.is-pending{opacity:.7}
+.studio-tab.is-failed{border:1px dashed color-mix(in srgb,var(--destructive) 70%,transparent)}
 .studio-kbd{position:absolute;top:50%;right:6px;transform:translateY(-50%);padding:1px 5px;border:1px solid var(--border);border-radius:4px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em}
 
 /* -------------------------------------------------------------------------
@@ -913,3 +934,188 @@
 .studio-settings-tab.is-active{background:var(--accent);color:var(--foreground);font-weight:500}
 .studio-settings-tab .studio-settings-dot{width:6px;height:6px;border-radius:9999px;background:var(--primary)}
 .studio-settings-count{padding:0 6px;border-radius:4px;background:var(--muted);color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px}
+
+/* ---------------------------------------------------------------------------
+ * Multi-track assembly (multi_track_video_timeline_sequence_editor,
+ * _empty_assembly_state, _master_render_processing_state): fixed track header
+ * column, SMPTE-style ruler, one lane per real timeline layer, playhead across
+ * all lanes, and a footer status ribbon.
+ * ------------------------------------------------------------------------- */
+.studio-timeline{overflow:hidden;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;background:var(--card)}
+.studio-timeline-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-bottom:1px solid color-mix(in srgb,var(--border) 80%,transparent);background:color-mix(in srgb,var(--background) 45%,var(--card))}
+.studio-timeline-transport{display:flex;align-items:center;gap:10px}
+.studio-timeline-tc{font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;color:var(--foreground);font-variant-numeric:tabular-nums}
+.studio-timeline-count{color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase}
+.studio-timeline-zoom{display:inline-flex;align-items:center;gap:8px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase}
+.studio-timeline-zoom input{width:96px;accent-color:var(--primary)}
+.studio-timeline-body{display:flex;align-items:flex-start;max-height:340px;overflow:hidden}
+.studio-timeline-headers{display:flex;width:132px;flex:none;flex-direction:column;border-right:1px solid color-mix(in srgb,var(--border) 80%,transparent);background:color-mix(in srgb,var(--background) 35%,var(--card))}
+.studio-track-head{display:flex;height:44px;flex:none;flex-direction:column;justify-content:center;gap:1px;padding:0 10px;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+.studio-track-head.is-ruler{height:28px;justify-content:center;background:color-mix(in srgb,var(--background) 60%,var(--card));color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.studio-track-id{font-family:var(--font-mono);font-size:11px;line-height:14px;letter-spacing:.06em;color:var(--primary);text-transform:uppercase}
+.studio-track-role{color:var(--muted-foreground);font-size:10px;line-height:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-timeline-scroll{min-width:0;flex:1;overflow-x:auto;overflow-y:hidden}
+.studio-timeline-ruler{position:relative;height:28px;cursor:pointer;border-bottom:1px solid color-mix(in srgb,var(--border) 55%,transparent);background:color-mix(in srgb,var(--background) 55%,var(--card))}
+.studio-timeline-ruler:focus-visible{outline:2px solid var(--ring);outline-offset:-2px}
+.studio-timeline-tick{position:absolute;top:0;height:100%;border-left:1px solid color-mix(in srgb,var(--border) 70%,transparent)}
+.studio-timeline-tick span{position:absolute;top:4px;left:4px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:16px;font-variant-numeric:tabular-nums}
+.studio-track-row{position:relative;height:44px;border-bottom:1px solid color-mix(in srgb,var(--border) 50%,transparent);background:repeating-linear-gradient(90deg,transparent 0 43px,color-mix(in srgb,var(--border) 35%,transparent) 43px 44px)}
+.studio-track-empty{position:absolute;inset:4px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px dashed color-mix(in srgb,var(--border) 90%,transparent);border-radius:6px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase}
+.studio-layer-chip{position:absolute;top:6px;display:flex;height:32px;min-width:26px;align-items:center;gap:4px;overflow:hidden;padding:0 6px;border:1px solid color-mix(in srgb,var(--border) 90%,transparent);border-radius:4px;background:var(--muted);color:var(--foreground);font-size:11px;line-height:16px;text-align:left;cursor:pointer;transition:border-color .15s,background .15s}
+.studio-layer-chip:hover{border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+.studio-layer-chip.is-selected{border-color:var(--primary);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 60%,transparent)}
+.studio-layer-chip.is-text{background:color-mix(in srgb,var(--primary) 12%,var(--muted));color:var(--foreground)}
+.studio-layer-chip.is-asset{background:color-mix(in srgb,var(--primary) 18%,var(--muted))}
+.studio-layer-chip.is-audio{background:color-mix(in srgb,var(--success) 14%,var(--muted))}
+.studio-layer-chip.is-caption{background:color-mix(in srgb,var(--foreground) 8%,var(--muted))}
+.studio-layer-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.studio-layer-detail{flex:none;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;letter-spacing:.02em;text-transform:uppercase}
+.studio-clip-chip{position:absolute;top:4px;display:flex;height:36px;flex-direction:column;justify-content:space-between;overflow:hidden;border:1px solid var(--border);border-radius:4px;background-color:var(--muted);background-size:cover;background-position:center;cursor:grab}
+.studio-clip-chip.is-selected{border-color:var(--primary);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--primary) 65%,transparent)}
+.studio-clip-chip.is-locked{opacity:.7}
+.studio-clip-top{display:flex;align-items:center;gap:4px;padding:1px 5px;background:color-mix(in srgb,var(--background) 72%,transparent);font-size:10px;line-height:14px}
+.studio-clip-foot{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:1px 5px;background:color-mix(in srgb,var(--background) 72%,transparent);color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px}
+.studio-clip-tools{display:none;align-items:center;gap:2px}
+.studio-clip-chip:hover .studio-clip-tools,.studio-clip-chip:focus-within .studio-clip-tools{display:flex}
+.studio-clip-tools button{display:grid;place-items:center;padding:1px;border:0;border-radius:3px;background:transparent;color:var(--foreground);cursor:pointer}
+.studio-clip-tools button:hover{background:var(--accent)}
+.studio-clip-trim{position:absolute;inset-block:0;width:6px;border:0;background:transparent;cursor:ew-resize;padding:0}
+.studio-clip-trim.is-start{left:0}
+.studio-clip-trim.is-end{right:0}
+.studio-clip-trim:hover,.studio-clip-trim:focus-visible{background:color-mix(in srgb,var(--primary) 45%,transparent);outline:none}
+.studio-timeline-playhead{position:absolute;inset-block:0;z-index:10;width:1px;background:var(--primary);pointer-events:none}
+.studio-timeline-playhead span{position:absolute;top:0;left:-3px;width:7px;height:7px;border-radius:9999px;background:var(--primary)}
+.studio-timeline-foot{margin:0;padding:6px 10px;border-top:1px solid color-mix(in srgb,var(--border) 80%,transparent);color:var(--muted-foreground);font-size:11px;line-height:16px}
+
+/* Editor command ribbon transport (sequence editor frame). */
+.studio-editor-transport{display:flex;align-items:center;gap:4px;padding:2px;border:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:6px;background:color-mix(in srgb,var(--background) 55%,var(--card))}
+.studio-editor-transport .studio-ws-btn.is-primary{color:var(--primary);background:color-mix(in srgb,var(--primary) 12%,transparent)}
+.studio-editor-transport .studio-ws-btn.is-primary:hover{background:color-mix(in srgb,var(--primary) 22%,transparent)}
+.studio-editor-timecode{margin-left:6px;padding-right:6px;color:var(--foreground);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+@media (max-width:1023px){.studio-editor-transport{order:3;width:100%;justify-content:center}}
+
+/* ---------------------------------------------------------------------------
+ * Render monitoring (render_monitoring_mobile, render_monitoring_minimal_mobile)
+ * and the mobile shot-version sheet (mobile_shot_detail_version_picker).
+ * ------------------------------------------------------------------------- */
+.studio-render-hero{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;background:color-mix(in srgb,var(--background) 45%,var(--card))}
+.studio-render-hero-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.studio-render-percent{font-family:var(--font-display);font-size:28px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:var(--foreground);font-variant-numeric:tabular-nums}
+.studio-render-stage{color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase;text-align:right}
+.studio-render-bar{position:relative;height:8px;overflow:hidden;border-radius:9999px;background:var(--background)}
+.studio-render-bar-fill{height:100%;border-radius:9999px;background:linear-gradient(to top,var(--primary-container, #5b0017),var(--primary));transition:width .4s ease}
+.studio-render-bar-fill.is-indeterminate{width:38%;animation:studio-progress-slide 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.studio-render-bar-fill.is-indeterminate{animation:none;width:100%;opacity:.55}}
+.studio-pipeline{display:flex;flex-wrap:wrap;gap:6px 10px;margin:0;padding:0;list-style:none}
+.studio-pipeline-step{display:inline-flex;align-items:center;gap:5px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase}
+.studio-pipeline-dot{width:6px;height:6px;border-radius:9999px;background:color-mix(in srgb,var(--muted-foreground) 45%,transparent)}
+.studio-pipeline-step.is-done{color:var(--foreground)}
+.studio-pipeline-step.is-done .studio-pipeline-dot{background:var(--success)}
+.studio-pipeline-step.is-active{color:var(--primary)}
+.studio-pipeline-step.is-active .studio-pipeline-dot{background:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 22%,transparent)}
+.studio-pipeline-step.is-failed{color:var(--destructive)}
+.studio-pipeline-step.is-failed .studio-pipeline-dot{background:var(--destructive)}
+
+/* Shot version sheet */
+.studio-version-sheet{display:flex;flex-direction:column;gap:12px;max-height:88vh;overflow-y:auto}
+.studio-version-handle{width:40px;height:4px;margin:-4px auto 4px;border-radius:9999px;background:color-mix(in srgb,var(--muted-foreground) 40%,transparent)}
+.studio-spec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media (min-width:640px){.studio-spec-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.studio-spec-tile{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:6px;background:color-mix(in srgb,var(--background) 40%,var(--card))}
+.studio-spec-label{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.08em;text-transform:uppercase}
+.studio-spec-value{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;color:var(--foreground);font-size:13px;line-height:18px;font-weight:500}
+.studio-spec-sub{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;font-weight:400;letter-spacing:.02em}
+.studio-version-reel{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.studio-version-card{display:flex;width:196px;flex:none;flex-direction:column;overflow:hidden;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;background:var(--card);scroll-snap-align:start}
+.studio-version-card.is-current{border-color:color-mix(in srgb,var(--primary) 55%,var(--border));box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 30%,transparent)}
+.studio-version-media{position:relative;display:block;aspect-ratio:16/9;background:var(--background)}
+.studio-version-media img{width:100%;height:100%;object-fit:cover}
+.studio-version-media-empty{display:flex;width:100%;height:100%;align-items:center;justify-content:center;gap:4px;color:var(--muted-foreground);font-size:11px}
+.studio-version-badge{position:absolute;top:6px;left:6px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb,var(--background) 82%,transparent);color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase;backdrop-filter:blur(6px)}
+.studio-version-card.is-active .studio-version-badge{color:var(--primary)}
+.studio-version-card.is-processing .studio-version-badge{color:var(--warning)}
+.studio-version-card.is-failed .studio-version-badge{color:var(--destructive)}
+.studio-version-body{display:flex;flex-direction:column;gap:6px;padding:10px}
+.studio-version-title{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:13px;font-weight:500;color:var(--foreground)}
+.studio-version-status{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+.studio-version-meta{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.02em}
+.studio-version-note{margin:0;color:var(--muted-foreground);font-size:11px;line-height:16px}
+
+/* ---------------------------------------------------------------------------
+ * Brand kit editor sheet (brand_kit_editor_modal): sectioned workbench body,
+ * colour swatches, typography fields, saved-media rows.
+ * ------------------------------------------------------------------------- */
+.studio-brand-sheet{display:flex;max-width:min(64rem,calc(100vw - 32px));flex-direction:column;gap:12px}
+.studio-brand-body{display:flex;max-height:66vh;flex-direction:column;gap:14px;overflow-y:auto;padding-right:4px}
+.studio-brand-section{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:8px;background:color-mix(in srgb,var(--background) 32%,var(--card))}
+.studio-brand-section-title{margin:0;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.08em;text-transform:uppercase}
+.studio-field{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:18px;color:var(--foreground)}
+.studio-field-label{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.08em;text-transform:uppercase}
+.studio-field-hint{margin:0;color:var(--muted-foreground);font-size:11px;line-height:16px}
+.studio-field-grid{display:grid;gap:8px;grid-template-columns:repeat(1,minmax(0,1fr))}
+@media (min-width:640px){.studio-field-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.studio-swatch-grid{display:grid;gap:8px;grid-template-columns:repeat(1,minmax(0,1fr))}
+@media (min-width:640px){.studio-swatch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.studio-color-row{display:flex;align-items:center;gap:8px}
+.studio-color-input{width:38px;height:34px;flex:none;padding:2px;border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:6px;background:var(--background);cursor:pointer}
+.studio-brand-assets{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.studio-brand-asset{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--background) 40%,var(--card));font-size:12px}
+.studio-brand-asset-label{color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.studio-brand-asset-link{color:var(--primary);font-size:12px;text-decoration:underline;text-underline-offset:2px}
+.studio-brand-asset-empty{color:var(--muted-foreground);font-size:11px}
+.studio-brand-footer{display:flex;justify-content:flex-end;gap:8px}
+
+/* Credit packs (credit_packs_invoicing / mobile_account_credits_top_up).
+ * Prices and currency stay exactly as the checkout contract reports them; a
+ * pack with no configured price keeps the "shown at checkout" wording. */
+.studio-pack-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:12px}
+@media (min-width:768px){.studio-pack-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.studio-pack-card{display:flex;flex-direction:column;padding:14px;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;background:var(--card)}
+.studio-pack-card.is-featured{border-color:color-mix(in srgb,var(--primary) 50%,var(--border));background:color-mix(in srgb,var(--primary) 4%,var(--card))}
+.studio-pack-head{display:flex;align-items:center;gap:8px}
+.studio-pack-icon{display:grid;width:30px;height:30px;place-items:center;border-radius:6px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary)}
+.studio-pack-title{margin:0;font-size:13px;font-weight:500;color:var(--foreground)}
+.studio-pack-tag{margin-left:auto;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase}
+.studio-pack-credits{display:flex;align-items:baseline;gap:6px;margin:10px 0 0;font-family:var(--font-display);font-size:28px;line-height:32px;font-weight:600;letter-spacing:-.02em;color:var(--foreground);font-variant-numeric:tabular-nums}
+.studio-pack-credits span{color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;font-weight:400;letter-spacing:.04em;text-transform:uppercase}
+.studio-pack-note{margin:2px 0 0;min-height:32px;color:var(--muted-foreground);font-size:12px;line-height:18px}
+.studio-pack-foot{margin:8px 0 0;color:var(--muted-foreground);font-size:10px;line-height:14px}
+
+/* Settlement ledger (credits_ledger_settlement): operations header plus dense
+ * case rows with mono numeric facts. Amounts come straight from the case. */
+.studio-ledger{display:flex;flex-direction:column;gap:12px}
+.studio-ledger-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+.studio-select{height:36px;padding:0 10px;border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:6px;background:var(--background);color:var(--foreground);font-size:12px;line-height:18px;outline:none}
+.studio-select:focus-visible{border-color:var(--primary);box-shadow:0 0 0 2px color-mix(in srgb,var(--primary) 22%,transparent)}
+.studio-ledger-rows{display:flex;flex-direction:column;gap:10px}
+.studio-ledger-row{display:flex;flex-direction:column;gap:10px;padding:12px;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:8px;background:var(--card)}
+.studio-ledger-row-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px}
+.studio-ledger-title{margin:0;font-size:13px;font-weight:500;color:var(--foreground)}
+.studio-ledger-meta{margin:2px 0 0;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.02em;word-break:break-all}
+.studio-ledger-status{padding:2px 8px;border:1px solid color-mix(in srgb,var(--border) 85%,transparent);border-radius:4px;color:var(--muted-foreground);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.studio-ledger-status.is-settled{color:var(--success);border-color:color-mix(in srgb,var(--success) 45%,var(--border))}
+.studio-ledger-status.is-escalated,.studio-ledger-status.is-waiting_for_evidence{color:var(--warning);border-color:color-mix(in srgb,var(--warning) 45%,var(--border))}
+.studio-ledger-status.is-refund_processing{color:var(--primary);border-color:color-mix(in srgb,var(--primary) 45%,var(--border))}
+.studio-ledger-fact{min-width:0}
+.studio-ledger-fact dd{margin:2px 0 0;font-family:var(--font-mono);font-size:11px;line-height:16px;color:var(--foreground);word-break:break-all;font-variant-numeric:tabular-nums}
+
+/* Export modal (project_storyboard_master_cut_export_modal_state). Format
+ * options carry no invented price or resolution tier: the primary action stays
+ * disabled with the exact missing input named. */
+.studio-export-sheet{display:flex;max-width:min(40rem,calc(100vw - 32px));flex-direction:column;gap:12px}
+.studio-export-options{display:grid;gap:8px;grid-template-columns:repeat(1,minmax(0,1fr))}
+@media (min-width:640px){.studio-export-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.studio-export-option{display:flex;flex-direction:column;gap:3px;padding:10px;border:1px solid color-mix(in srgb,var(--border) 75%,transparent);border-radius:8px;background:color-mix(in srgb,var(--background) 32%,var(--card))}
+.studio-export-option.is-gated{border-style:dashed}
+.studio-export-option-title{font-size:13px;font-weight:500;color:var(--foreground)}
+.studio-export-option-meta{color:var(--muted-foreground);font-size:11px;line-height:16px}
+.studio-export-badge{align-self:flex-start;margin-top:2px;padding:1px 6px;border-radius:4px;background:color-mix(in srgb,var(--warning) 14%,transparent);color:var(--warning);font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase}
+.studio-export-list{display:flex;flex-direction:column;gap:6px}
+.studio-export-items{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
+.studio-export-item{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--background) 40%,var(--card));font-size:12px}
+.studio-export-item-title{font-family:var(--font-mono);font-size:11px;letter-spacing:.02em;color:var(--foreground)}
+.studio-export-item-status{font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+.studio-export-item-status.is-completed{color:var(--success)}
+.studio-export-item-status.is-failed{color:var(--destructive)}
+.studio-export-item-status.is-processing{color:var(--warning)}
+.studio-export-footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}

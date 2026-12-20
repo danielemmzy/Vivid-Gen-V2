@@ -39,30 +39,40 @@ export function TopUpOptions({
 
   if (!configured || packages.length === 0)
     return (
-      <p className="text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
-        {message ?? "Credit packs are not configured yet."}
-      </p>
+      <div className="studio-empty-panel" role="status">
+        <span className="studio-empty-icon" aria-hidden="true">
+          <Coins className="size-5" />
+        </span>
+        <p className="text-foreground mt-4 text-base font-medium">
+          Credit packs are not available yet
+        </p>
+        <p className="text-muted-foreground mx-auto mt-2 max-w-md text-[13px] leading-relaxed">
+          {message ??
+            "Pack quantities, launch currency and checkout products must be configured before credits can be purchased."}
+        </p>
+      </div>
     );
   return (
-    <div className="grid gap-3 md:grid-cols-3">
+    <div className="studio-pack-grid">
       {packages.map((pack) => (
-        <div
+        <article
           key={pack.key}
-          className={`hover:border-primary/50 relative flex flex-col rounded-2xl border p-4 transition-colors ${pack.key === "medium" ? "border-primary/50 bg-primary/[0.04]" : "border-border bg-card"}`}
+          className={`studio-pack-card${pack.key === "medium" ? " is-featured" : ""}`}
         >
-          <div className="flex items-center gap-2">
-            <span className="bg-primary/10 text-primary flex size-9 items-center justify-center rounded-xl">
+          <div className="studio-pack-head">
+            <span className="studio-pack-icon" aria-hidden="true">
               <Coins className="size-4" />
             </span>
-            <p className="font-semibold">{pack.title}</p>
+            <p className="studio-pack-title">{pack.title}</p>
+            {pack.key === "medium" ? (
+              <span className="studio-pack-tag">Best value</span>
+            ) : null}
           </div>
-          <p className="font-display mt-4 text-3xl font-semibold tabular-nums">
+          <p className="studio-pack-credits">
             {pack.credits}
-            <span className="text-muted-foreground ml-1 text-sm font-normal">
-              credits
-            </span>
+            <span>credits</span>
           </p>
-          <p className="text-muted-foreground mt-1 min-h-8 text-xs">
+          <p className="studio-pack-note">
             {pack.price_usd > 0
               ? `$${pack.price_usd.toFixed(2)} · `
               : "Price shown at checkout · "}
@@ -85,7 +95,11 @@ export function TopUpOptions({
             )}
             {pending === pack.key ? "Opening checkout…" : "Top up credits"}
           </Button>
-        </div>
+          <p className="studio-pack-foot">
+            Receipt and tax details are issued by the payment provider in the
+            currency shown at checkout.
+          </p>
+        </article>
       ))}
     </div>
   );

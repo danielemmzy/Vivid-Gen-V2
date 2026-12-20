@@ -106,7 +106,7 @@ const FREEZE_CSS = `
   html { scroll-behavior: auto !important; }
 `;
 
-async function prepareState(page, artifact) {
+async function prepareState(page, artifact, entry) {
   const state = artifact.state;
   if (state === "editor-open") {
     const trigger = page.getByRole("button", { name: /edit/i }).first();
@@ -116,6 +116,29 @@ async function prepareState(page, artifact) {
   }
   if (state === "no-results" || artifact.route.includes("?")) {
     await page.waitForTimeout(400);
+  }
+  // A capture is only evidence of the state it claims. These assertions fail
+  // the capture instead of silently publishing a different screen (e.g. an
+  // empty account photographed as a "no matching projects" state).
+  if (state === "no-results") {
+    await page
+      .getByText("No projects match those filters.", { exact: false })
+      .first()
+      .waitFor({ state: "visible", timeout: 20_000 });
+    const emptyAccountCopy = page.getByText("No production projects yet");
+    entry.stateVerified = (await emptyAccountCopy.count()) === 0;
+    if (!entry.stateVerified) {
+      throw new Error(
+        "no-results capture rendered the empty-account state; the fixture must own projects",
+      );
+    }
+  }
+  if (artifact.state === "empty" && artifact.route.startsWith("/projects")) {
+    await page
+      .getByText("No production projects yet", { exact: false })
+      .first()
+      .waitFor({ state: "visible", timeout: 20_000 });
+    entry.stateVerified = true;
   }
 }
 
@@ -203,7 +226,7 @@ async function main() {
           }
         }
       });
-      await prepareState(page, artifact);
+      await prepareState(page, artifact, entry);
       await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
       await page.waitForTimeout(600);
       await page.screenshot({

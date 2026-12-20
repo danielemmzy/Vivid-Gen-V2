@@ -36,6 +36,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $script:PhaseResults = @()
+$script:TestTotals = @()
+$script:BrowserVerdict = $null
 $script:CleanupNotes = @()
 $script:LogFile = $null
 $script:LastOutput = @()
@@ -237,6 +239,86 @@ function Assert-Readback {
     if ($Actual -ne $Expected) {
         throw "Readback failed [$Label]: expected '$Expected', got '$Actual'"
     }
+}
+
+function Assert-PytestSummary {
+    <#
+      Test accounting: a zero-pass or skipped/failed run exits 0 in some
+      configurations, which would let a partial run look like acceptance.
+    #>
+    param([string]$Label)
+    $text = ($script:LastOutput -join "`n")
+    $passed = 0
+    $skipped = 0
+    $failed = 0
+    $errors = 0
+    if ($text -match "(\d+) passed") { $passed = [int]$Matches[1] }
+    if ($text -match "(\d+) skipped") { $skipped = [int]$Matches[1] }
+    if ($text -match "(\d+) failed") { $failed = [int]$Matches[1] }
+    if ($text -match "(\d+) error") { $errors = [int]$Matches[1] }
+    $record = [pscustomobject]@{
+        label    = $Label
+        passed   = $passed
+        skipped  = $skipped
+        failed   = $failed
+        errors   = $errors
+    }
+    $script:TestTotals += $record
+    if ($passed -le 0) {
+        throw "[$Label] reported no passing tests; this is not acceptance evidence"
+    }
+    if ($skipped -ne 0 -or $failed -ne 0 -or $errors -ne 0) {
+        throw "[$Label] must not skip or fail: passed=$passed skipped=$skipped failed=$failed errors=$errors"
+    }
+    Write-Log ("TEST ACCOUNTING [{0}]: passed={1} skipped={2} failed={3} errors={4}" -f $Label, $passed, $skipped, $failed, $errors)
+    return $record
+}
+
+function Read-PlaywrightVerdict {
+    <#
+      Browser verdict from the machine-readable Playwright report, not from a
+      bare exit code: a suite that runs zero tests, skips mandatory specs or
+      reports flakiness must never be recorded as a browser pass.
+    #>
+    param([string]$JsonPath)
+    if (-not (Test-Path -LiteralPath $JsonPath)) {
+        throw "Missing Playwright JSON report at $JsonPath; the browser verdict must be evidence-backed"
+    }
+    $raw = Get-Content -LiteralPath $JsonPath -Raw
+    if (-not $raw) { throw "Playwright JSON report at $JsonPath is empty" }
+    $report = $raw | ConvertFrom-Json
+    $stats = $report.stats
+    if ($null -eq $stats) { throw "Playwright JSON report has no stats block" }
+    $expected = [int]$stats.expected
+    $unexpected = [int]$stats.unexpected
+    $skipped = [int]$stats.skipped
+    $flaky = [int]$stats.flaky
+    if ($expected -le 0) {
+        throw "Playwright reported no passing tests; a zero-test browser phase is not acceptance"
+    }
+    if ($unexpected -ne 0) {
+        throw "Playwright reported $unexpected unexpected result(s)"
+    }
+    if ($skipped -ne 0) {
+        throw "Playwright skipped $skipped test(s); mandatory browser coverage must not be skipped"
+    }
+    if ($flaky -ne 0) {
+        throw "Playwright reported $flaky flaky test(s); re-run before recording a verdict"
+    }
+    foreach ($spec in @("editor.spec.ts", "library.spec.ts")) {
+        if ($raw -notmatch [regex]::Escape($spec)) {
+            throw "Playwright report does not include the mandatory spec $spec"
+        }
+    }
+    $verdict = [pscustomobject]@{
+        expected   = $expected
+        unexpected = $unexpected
+        skipped    = $skipped
+        flaky      = $flaky
+    }
+    $script:BrowserVerdict = $verdict
+    Write-Log ("BROWSER VERDICT: passed={0} unexpected={1} skipped={2} flaky={3}" -f $expected, $unexpected, $skipped, $flaky)
+    return $verdict
 }
 
 function New-HexSecret {
@@ -531,6 +613,7 @@ try {
     )
     $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q") + $runnerTestArgs
     Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
+    [void](Assert-PytestSummary "isolated backend recovered tests")
 
     Write-Log "PHASE backend unit tests"
     $unitTestArgs = @(
@@ -539,6 +622,7 @@ try {
         "tests", "--ignore=tests/integration", "--ignore=tests/integration_recovered"
     )
     Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
+    [void](Assert-PytestSummary "isolated backend unit tests")
 
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
@@ -546,20 +630,31 @@ try {
         Invoke-Checked "seed isolated editor fixture" $nodeExe @("--experimental-strip-types", $seedScript)
 
         Write-Log "PHASE host Playwright acceptance"
+        $playwrightJson = Join-Path $evidenceDir "playwright-report.json"
         Push-Location $frontendDir
         try {
-            Invoke-Checked "host Playwright browser suite" $npmExe @("run", "test:e2e")
+            Invoke-Checked "host Playwright browser suite" $npmExe `
+                @("run", "test:e2e", "--", "--reporter=json") `
+                -EnvOverrides @{ PLAYWRIGHT_JSON_OUTPUT_NAME = $playwrightJson }
         }
         finally {
             Pop-Location
         }
+        [void](Read-PlaywrightVerdict $playwrightJson)
     }
     else {
-        Write-Log "Browser phase skipped by -SkipBrowser"
+        Write-Log "Browser phase skipped by -SkipBrowser: this run is PARTIAL, not acceptance"
     }
 
-    $script:FinalStatus = "passed"
-    Write-Log "Acceptance runner completed successfully"
+    if ($SkipBrowser) {
+        # A diagnostic run must never present itself as a complete verdict.
+        $script:FinalStatus = "partial"
+        Write-Log "Acceptance runner finished as PARTIAL (browser phase skipped)"
+    }
+    else {
+        $script:FinalStatus = "passed"
+        Write-Log "Acceptance runner completed successfully"
+    }
 }
 catch {
     $script:FinalStatus = "failed"
@@ -615,6 +710,12 @@ finally {
             tools = $tools
             phases = $script:PhaseResults
             cleanup_notes = $script:CleanupNotes
+            # `verdict` is only ever "complete" when every mandatory cohort ran
+            # with asserted accounting; a diagnostic run stays "partial".
+            verdict = $(if ($script:FinalStatus -eq "passed") { "complete" } else { "partial" })
+            mandatory_complete = ($script:FinalStatus -eq "passed")
+            test_accounting = @($script:TestTotals)
+            browser_verdict = $script:BrowserVerdict
             browser_phase = (-not $SkipBrowser)
             kept_runtime = [bool]$KeepRuntime
             generated_env_file = $(if ($KeepRuntime -and $envFileCreated) { $envFile } else { $null })
@@ -632,6 +733,11 @@ finally {
     }
 }
 
+if ($script:FinalStatus -eq "partial") {
+    # Distinct from failure: the run is valid evidence for what it covered, but
+    # it is explicitly not a composed acceptance verdict.
+    exit 2
+}
 if ($script:FinalStatus -ne "passed") {
     exit 1
 }

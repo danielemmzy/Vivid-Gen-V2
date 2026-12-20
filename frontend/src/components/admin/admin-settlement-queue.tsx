@@ -121,22 +121,28 @@ export function AdminSettlementQueue({
   }
 
   return (
-    <section className="space-y-4" aria-labelledby="settlement-heading">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+    <section className="studio-ledger" aria-labelledby="settlement-heading">
+      <header className="studio-ledger-head">
         <div>
-          <h2 id="settlement-heading" className="text-xl font-semibold">
+          <p className="studio-kicker">
+            Operations <span aria-hidden="true">/</span> Settlement ledger
+          </p>
+          <h2 id="settlement-heading" className="studio-page-title">
             Production settlement recovery
+            {cases ? (
+              <span className="studio-page-count">{cases.length} loaded</span>
+            ) : null}
           </h2>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="studio-page-sub">
             Inspect partial-failure cases and retry only a refund the user or
             expiry workflow already approved.
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <label className="grid gap-1.5 text-sm">
-            <span className="text-muted-foreground text-xs">Case status</span>
+            <span className="studio-field-label">Case status</span>
             <select
-              className="border-border bg-background h-10 rounded-md border px-3"
+              className="studio-select"
               value={status}
               onChange={(event) =>
                 void refresh(
@@ -178,11 +184,9 @@ export function AdminSettlementQueue({
         </p>
       ) : null}
       <label className="grid max-w-xl gap-1.5 text-sm">
-        <span className="text-muted-foreground text-xs">
-          Search loaded settlements
-        </span>
+        <span className="studio-field-label">Search loaded settlements</span>
         <input
-          className="border-border bg-background h-10 rounded-md border px-3"
+          className="studio-select"
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
@@ -195,31 +199,38 @@ export function AdminSettlementQueue({
       </label>
 
       {cases?.length === 0 ? (
-        <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-          No production settlement cases are waiting for review.
-        </p>
+        <div className="studio-empty-panel" role="status">
+          <p className="text-foreground text-base font-medium">
+            No production settlement cases are waiting for review
+          </p>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-md text-[13px]">
+            Every charged generation has a settled ledger entry.
+          </p>
+        </div>
       ) : null}
       {(cases?.length ?? 0) > 0 && visibleCases?.length === 0 ? (
-        <p className="text-muted-foreground rounded-md border border-dashed p-6 text-center text-sm">
-          No loaded settlement cases match this search.
-        </p>
+        <div className="studio-empty-panel" role="status">
+          <p className="text-foreground text-base font-medium">
+            No loaded settlement cases match this search
+          </p>
+          <p className="text-muted-foreground mx-auto mt-2 max-w-md text-[13px]">
+            Clear the search or switch status to see the other loaded cases.
+          </p>
+        </div>
       ) : null}
 
-      <div className="space-y-3">
+      <div className="studio-ledger-rows">
         {visibleCases?.map((item) => (
-          <article
-            key={item.id}
-            className="border-border bg-card space-y-3 rounded-lg border p-4"
-          >
-            <div className="flex flex-wrap justify-between gap-2">
+          <article key={item.id} className="studio-ledger-row">
+            <div className="studio-ledger-row-head">
               <div>
-                <h3 className="font-medium">{item.reason}</h3>
-                <p className="text-muted-foreground mt-1 text-xs">
+                <h3 className="studio-ledger-title">{item.reason}</h3>
+                <p className="studio-ledger-meta">
                   Case {item.id} · Production {item.production_id} · Project{" "}
                   {item.project_id}
                 </p>
               </div>
-              <span className="rounded-full border px-2.5 py-1 text-xs capitalize">
+              <span className={`studio-ledger-status is-${item.status}`}>
                 {item.status.replaceAll("_", " ")}
               </span>
             </div>
@@ -369,9 +380,9 @@ export function AdminSettlementQueue({
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="mt-0.5 text-sm break-all">{value}</dd>
+    <div className="studio-ledger-fact">
+      <dt className="studio-field-label">{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

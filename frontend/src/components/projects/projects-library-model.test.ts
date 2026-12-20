@@ -51,3 +51,36 @@ void test("project continuation carries the server cursor instead of a moving of
   assert.equal(params.get("q"), "launch");
   assert.equal(params.get("status"), "ready");
 });
+
+void test("every supported project status is reachable from the tab row", async () => {
+  const { PROJECT_STATUS_TABS, normaliseProjectStatusFilter } = await import(
+    "./projects-library-model.ts"
+  );
+  // Mirrors app/core/constants.py::ProjectStatus — no supported state is hidden.
+  const backendStatuses = [
+    "draft",
+    "planning",
+    "awaiting_approval",
+    "cancelled",
+    "generating",
+    "assembling",
+    "ready",
+    "failed",
+  ];
+  const tabValues = PROJECT_STATUS_TABS.map((tab) => tab.value);
+  assert.equal(new Set(tabValues).size, tabValues.length);
+  for (const status of backendStatuses) {
+    assert.ok(tabValues.includes(status as never), `missing tab for ${status}`);
+  }
+  // One tab carries one backend enum value: no invented aggregation.
+  assert.equal(tabValues.filter((value) => value !== "all").length, backendStatuses.length);
+  assert.equal(normaliseProjectStatusFilter("assembling"), "assembling");
+  assert.equal(normaliseProjectStatusFilter("not-a-status"), "all");
+  assert.equal(normaliseProjectStatusFilter(undefined), "all");
+});
+
+void test("a filtered empty result is never presented as an empty account", async () => {
+  const { getProjectLibraryState } = await import("./projects-library-model.ts");
+  assert.equal(getProjectLibraryState([], "", "generating"), "no-results");
+  assert.equal(getProjectLibraryState([], "  ", ""), "empty");
+});

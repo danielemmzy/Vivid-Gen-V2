@@ -65,10 +65,10 @@ Phases in order; each writes sanitised output to the evidence directory:
 5. **PostgreSQL + Redis start** — dedicated volumes, internal network, loopback-only bindings `127.0.0.1:55432/56479/58001/13001`.
 6. **Role and migration authority** — non-superuser `vividgen_migrate` / `vividgen_app`; Alembic `upgrade head` and Prisma `migrate deploy` as the migrate role; readbacks for owner, privileges, Alembic head, and `auth._prisma_migrations`.
 7. **Live isolation verification** — `backend/scripts/verify_isolated_test_runtime.py` plus the frontend `/api/test-isolation` identity check against the generated instance UUID.
-8. **Backend recovered + integration suites** (`tests/integration_recovered`, `tests/integration`, the focused regression files) inside the isolated runner container.
-9. **Backend unit suite** (`tests` excluding both integration trees) in the same container — the complete maintained inventory, not a subset.
-10. **Seed + host Playwright** — namespaced editor fixture, then `npm run test:e2e` (smoke, editor, library, storage-trash journeys).
-11. **Evidence + cleanup** — `runner.log` and `summary.json` with the candidate SHA and every phase result; only this project's containers/network are removed (volumes preserved; `-KeepRuntime` keeps everything).
+8. **Backend recovered + integration suites** (`tests/integration_recovered`, `tests/integration`, the focused regression files) inside the isolated runner container, with asserted accounting: zero passed or any skipped/failed/error runs fail the phase.
+9. **Backend unit suite** (`tests` excluding both integration trees) in the same container — the complete maintained inventory, not a subset — with the same asserted accounting.
+10. **Seed + host Playwright** — namespaced editor fixture, then `npm run test:e2e -- --reporter=json`; the launcher parses `playwright-report.json` and refuses a verdict when nothing passed, anything was skipped or flaky, an unexpected result occurred, or a mandatory spec (`editor.spec.ts`, `library.spec.ts`) is missing from the report.
+11. **Evidence + cleanup** — `runner.log`, `playwright-report.json` and `summary.json` (candidate SHA, per-phase results, `test_accounting`, `browser_verdict`, `verdict`, `mandatory_complete`); only this project's containers/network are removed (volumes preserved; `-KeepRuntime` keeps everything).
 
 ## 5. Evidence to hand to Kevin
 
@@ -88,7 +88,21 @@ PHASE cleanup
 Acceptance runner completed successfully
 ```
 
-`summary.json` reports `"final_status": "passed"` and a non-empty phase list. Exit code `0`.
+`summary.json` reports `"status": "passed"`, `"verdict": "complete"`,
+`"mandatory_complete": true`, a non-empty phase list, per-cohort
+`test_accounting` (all `skipped`/`failed`/`errors` equal to 0) and a
+`browser_verdict`. Exit code `0`.
+
+A run started with `-SkipBrowser` is deliberately **not** acceptance: it exits
+with code `2` and writes `"status": "partial"`, `"verdict": "partial"`,
+`"mandatory_complete": false`. Never present a partial run as a composed
+verdict.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | Every mandatory cohort executed with asserted accounting. |
+| `1` | A phase failed, or accounting found skipped/failed/flaky/zero-test coverage. |
+| `2` | Diagnostic run (`-SkipBrowser`): valid evidence for what ran, explicitly not acceptance. |
 
 ## 7. Failure handling
 
@@ -99,7 +113,9 @@ Acceptance runner completed successfully
 | Port already bound | Stop the conflicting process; do not remap the approved loopback ports. |
 | Migration readback mismatch | Do not retry blindly. Capture `runner.log`, the Alembic/Prisma output and role privileges; report to the Lead Architect. Never reset or drop the database. |
 | Image build fails | Capture the failing stage output. Do not change Dockerfiles during the run; fix forward in source and re-freeze the candidate. |
-| Playwright journey fails | Capture the trace/screenshot the runner keeps, plus `runner.log`. A visual or selector failure is a real finding, not a flake to retry silently (one retry is acceptable only for a documented network-idle timeout). |
+| Playwright journey fails | Capture the trace/screenshot the runner keeps, plus `runner.log` and `playwright-report.json`. A visual or selector failure is a real finding, not a flake to retry silently (one retry is acceptable only for a documented network-idle timeout). |
+| `Playwright skipped N test(s)` / `reported N flaky test(s)` | Treated as a failed verdict on purpose: a skipped or flaky mandatory journey is unresolved coverage, not a pass. Investigate before re-running. |
+| `reported no passing tests` / `no passing tests` (pytest) | The harness ran the wrong inventory. Do not record the run; fix the invocation. |
 | Backend suite fails | The failing test names are in `runner.log`; treat as a real defect against that candidate SHA. |
 
 ## 8. Boundaries
