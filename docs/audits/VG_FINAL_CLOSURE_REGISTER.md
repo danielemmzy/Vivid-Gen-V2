@@ -296,3 +296,33 @@ Evidence: `docs/audits/evidence/stitch-visual/2026-12-20-freepi-tokens/` (captur
 **Owner tie-breaks newly needed (design authority conflict):** the approved `DESIGN.md` specifies JetBrains Mono and `#eb3a46`; every approved frame specifies Space Mono and `#ff516a`/`#5b0017`. Producer followed the frames because acceptance is frame-by-frame. Owner confirmation requested; nothing functional is blocked.
 
 **Still open and unchanged:** Docker/Compose execution, registered worker/Redis integration, both PostgreSQL integration trees, authenticated Playwright journeys, production Next.js build, and all commercial configuration categories. No paid provider, payment, email, storage or production effect was used.
+
+## Producer checkpoint — Batches B–H frame grammar, 2026-12-20 (FreePi, fourth slice)
+
+Published implementation commits on `codex/performance-integration-clean`:
+`a1eaaf8` (Batch B creation workbench), `806ad0e` (Batch C Director workspace),
+`cdf951a` (Batch E gallery/detail), `4e56a22` (Batches F/G editor and billing).
+The prior tip `e397ca1` was recovered clean; nothing was reset, stashed or
+discarded, and no successor was overwritten.
+
+**Implemented:** the approved Stitch frame grammar for the creation workbench,
+text-to-video/image-to-video studio pages, ingest transfer presentation, project
+storyboard workspace and empty Director brief, generations gallery and detail,
+multi-track editor layout, credits billing frame and the settings section row.
+Eleven artifacts moved from "partially converged" to implemented frame grammar.
+No artifact, ticket, finding, exclusion or PD identifier was added or removed.
+
+**Functional safety preserved:** Director submission/resume/idempotency/credit
+path unchanged; the new empty-state brief uses the existing planning job and
+does not reserve credits; the editor's save/conflict/preview/render authority,
+the 30-day trash lifecycle and every commercial gate are untouched.
+
+**Executed on the VPS:** `tsc --noEmit` exit 0; changed-file ESLint 0 errors
+(one inherited `exhaustive-deps` warning); `npm run test:unit` 108 passed. No
+PostgreSQL/Redis/browser execution was possible here, and no production build
+was attempted (forbidden on this host).
+
+**Not executed and not claimed:** all 35 artifacts remain unmeasured against
+their frames after these changes; capture/compare/geometry/overflow must run on
+the PC lane. VG-CLOSE-01/02/03/06 evidence, Kevin acceptance, owner commercial
+inputs and production readiness are unchanged by this checkpoint.
