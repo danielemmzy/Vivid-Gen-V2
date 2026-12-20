@@ -8,10 +8,13 @@
 /*
  * VIVID GEN — design tokens (v2)
  *
- * Visual direction: premium dark-luxury fintech-adjacent — coffee/bronze/
- * black in dark mode, warm paper in light mode — with neomorphic depth
- * (soft dual-tone shadows) and spatial layering (radial glows, floating
- * cards) rather than the flat neutral-gray "AI app default" this replaced.
+ * Visual direction is the approved VividGen Studio Engine design system
+ * (design-references/stitch-finops-saas-screen-redesign/
+ * stitch_finops_saas_screen_redesign/vividgen_studio_engine/DESIGN.md):
+ * atmospheric charcoal canvas, hairline structure, zero soft shadows and a
+ * single selective scarlet accent. Typography is Geist (UI) plus JetBrains
+ * Mono (parametric labels/telemetry). The light theme is a paper counterpart
+ * that keeps the same hierarchy.
  * One signature: the --gold accent is used sparingly, for the primary CTA
  * and key numbers only — not smeared across every element.
  *
@@ -19,9 +22,23 @@
  * IBM Plex Mono (data) — set via next/font/google in the root layout.
  */
 @theme {
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
+  /* Type scale from the approved frames (body-sm 12/18, body-md 13/20,
+     body-lg 15/24, headline-sm 16/22, label-mono 11/16). Semantic Tailwind
+     sizes are mapped onto that scale so screens share one rhythm. */
+  --text-xs: 11px;
+  --text-xs--line-height: 16px;
+  --text-xs--letter-spacing: 0.04em;
+  --text-sm: 13px;
+  --text-sm--line-height: 20px;
+  --text-base: 15px;
+  --text-base--line-height: 24px;
+  --text-lg: 16px;
+  --text-lg--line-height: 22px;
+  --text-lg--letter-spacing: -0.005em;
+
+  --font-display: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-space-mono), ui-monospace, "SFMono-Regular", monospace;
 }
 
 :root {
@@ -65,41 +82,44 @@
 }
 
 .dark {
-  /* Dark mode — coffee / bronze / near-black. This is the brand default. */
-  --background: #0a0a0a;
-  --foreground: #f4f4f4;
-  --card: #141414;
-  --card-foreground: #f4f4f4;
-  --popover: #181818;
-  --popover-foreground: #f4f4f4;
-  --primary: #e63946;
-  --primary-foreground: #ffffff;
-  --secondary: #181818;
-  --secondary-foreground: #f4f4f4;
-  --muted: #111111;
-  --muted-foreground: #a3a3a3;
-  --accent: #1a1a1a;
-  --accent-foreground: #f4f4f4;
+  /* Dark mode palette taken verbatim from the approved VividGen Studio Engine
+     design system (design-references/.../vividgen_studio_engine/DESIGN.md):
+     atmospheric charcoal canvas, hairline structure, one selective scarlet
+     accent. Do not substitute a different visual direction here. */
+  --background: #0e0e10;
+  --foreground: #e5e1e4;
+  --card: #1b1b1d;
+  --card-foreground: #e5e1e4;
+  --popover: #201f21;
+  --popover-foreground: #e5e1e4;
+  --primary: #ff516a;
+  --primary-foreground: #5b0017;
+  --secondary: #1b1b1d;
+  --secondary-foreground: #e5e1e4;
+  --muted: #201f21;
+  --muted-foreground: #b9b5b8;
+  --accent: #2a2a2c;
+  --accent-foreground: #e5e1e4;
   --destructive: #e2584f;
   --success: #5cb783;
   --warning: #d9a441;
-  /* The one signature accent — warm bronze/gold, used for primary CTAs,
-     key numbers (credit balances, active progress), and active nav state
-     only. Everything else stays coffee/black/cream. */
-  --gold: #e63946;
-  --gold-foreground: #ffffff;
-  --border: #292929;
-  --input: #292929;
-  --ring: #e63946;
+  /* The one signature accent — reserved for primary execution hooks, live
+     compute state and active navigation. */
+  --gold: #ff516a;
+  --gold-foreground: #5b0017;
+  --border: #2e2b2d;
+  --input: #2e2b2d;
+  --ring: #ff516a;
+  --radius: 0.25rem;
 
-  --sidebar: #0c0c0c;
-  --sidebar-foreground: #f4f4f4;
-  --sidebar-primary: #e63946;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #161616;
-  --sidebar-accent-foreground: #f4f4f4;
-  --sidebar-border: #232323;
-  --sidebar-ring: #e63946;
+  --sidebar: #1b1b1d;
+  --sidebar-foreground: #e5e1e4;
+  --sidebar-primary: #ff516a;
+  --sidebar-primary-foreground: #5b0017;
+  --sidebar-accent: #2a2a2c;
+  --sidebar-accent-foreground: #e5e1e4;
+  --sidebar-border: #2e2b2d;
+  --sidebar-ring: #ff516a;
 
   /* Neomorphism: soft dual-tone shadow pair for embossed/inset surfaces.
      Dark side is near-black; light side is a faint warm highlight so
@@ -108,7 +128,7 @@
   --neo-shadow-light: rgba(255, 255, 255, 0.035);
   /* Spatial UI: a soft radial glow used behind hero/header content to add
      depth, not decoration everywhere. */
-  --spatial-glow: rgba(230, 57, 70, 0.12);
+  --spatial-glow: rgba(255, 81, 106, 0.10);
 }
 
 @theme inline {
@@ -438,3 +458,43 @@
 .vivid-duration-slider:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 35%, transparent); outline-offset: 5px; }
 @media (prefers-reduced-motion: reduce) { .vivid-duration-slider::-webkit-slider-thumb { transition: none; } }
  .studio-select{height:2.5rem;width:100%;border:1px solid var(--border);border-radius:.75rem;background:var(--background);padding:0 .75rem;color:var(--foreground);font-size:.875rem;outline:none;transition:border-color .16s,box-shadow .16s}.studio-select:focus{border-color:var(--primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 15%,transparent)}
+
+/* ---------------------------------------------------------------------------
+ * Approved dashboard composition (studio_dashboard frame)
+ *
+ * Centred hero with prompt hub, pill shortcuts, active-session cards and a
+ * 4-up recent-generations grid. Values follow the frame's own Tailwind config:
+ * 48/52 display heading, 11/16 mono labels, 8px container radius, hairline
+ * borders, no soft shadows.
+ * ------------------------------------------------------------------------- */
+.studio-hero{position:relative;display:flex;justify-content:center;padding:0 0 24px}
+.studio-hero-glow{position:absolute;top:-24px;left:50%;width:640px;height:220px;transform:translateX(-50%);border-radius:9999px;background:color-mix(in srgb,var(--primary) 10%,transparent);filter:blur(120px);pointer-events:none}
+.studio-hero-inner{position:relative;z-index:1;display:flex;width:100%;max-width:56rem;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.studio-hero-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border:1px solid color-mix(in srgb,var(--border) 60%,transparent);border-radius:9999px;background:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--primary);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase}
+.studio-hero-dot{width:6px;height:6px;border-radius:9999px;background:var(--primary)}
+.studio-hero-title{margin:0;font-family:var(--font-display);font-size:32px;font-weight:600;line-height:38px;letter-spacing:-.02em;color:var(--foreground)}
+.studio-hero-sub{margin:0;font-size:13px;line-height:20px;color:var(--muted-foreground)}
+.studio-hero-prompt{width:100%;margin-top:4px}
+.studio-pill-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:4px}
+.studio-pill{display:inline-flex;height:32px;align-items:center;gap:8px;padding:0 12px;border:1px solid color-mix(in srgb,var(--border) 60%,transparent);border-radius:9999px;background:var(--card);color:var(--foreground);font-size:12px;text-decoration:none;transition:border-color .15s,background .15s}
+.studio-pill:hover,.studio-pill:focus-visible{border-color:color-mix(in srgb,var(--primary) 40%,var(--border));background:var(--muted);outline:none}
+.studio-pill>svg{color:var(--primary)}
+.studio-session-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.studio-session-card{display:flex;min-height:118px;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--studio-line);border-radius:8px;background:var(--card);color:var(--foreground);text-decoration:none;transition:border-color .16s,transform .16s}
+.studio-session-card:hover,.studio-session-card:focus-visible{transform:translateY(-2px);border-color:color-mix(in srgb,var(--primary) 48%,var(--border));outline:none}
+.studio-session-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.studio-session-meta{color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.04em;text-transform:uppercase}
+.studio-session-title{font-size:13px;font-weight:500;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio-session-foot{margin-top:auto;color:var(--muted-foreground);font-size:12px;line-height:18px}
+.studio-session-empty{align-items:center;justify-content:center;border-style:dashed;background:color-mix(in srgb,var(--card) 55%,var(--background));color:var(--muted-foreground);text-align:center}
+.studio-session-empty .studio-session-title{color:var(--foreground);white-space:normal}
+.studio-session-empty>svg{color:var(--primary)}
+.studio-generation-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.studio-generation-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--studio-line);border-radius:8px;background:var(--card);color:var(--foreground);text-decoration:none;transition:border-color .16s}
+.studio-generation-card:hover,.studio-generation-card:focus-visible{border-color:color-mix(in srgb,var(--primary) 48%,var(--border));outline:none}
+.studio-generation-media{display:grid;aspect-ratio:16/10;place-items:center;background:color-mix(in srgb,var(--primary) 8%,var(--background));color:var(--primary)}
+.studio-generation-body{display:flex;flex-direction:column;gap:8px;padding:12px}
+.studio-generation-title{font-size:13px;font-weight:500;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio-generation-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@media (max-width:1279px){.studio-session-row,.studio-generation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:767px){.studio-hero-title{font-size:24px;line-height:30px;letter-spacing:-.015em}.studio-session-row,.studio-generation-grid{grid-template-columns:minmax(0,1fr)}}

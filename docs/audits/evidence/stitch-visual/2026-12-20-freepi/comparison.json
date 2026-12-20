@@ -1,0 +1,1147 @@
+{
+  "kind": "vividgen-stitch-visual-comparison",
+  "capturedAt": "2026-12-20T16:35:15.751Z",
+  "sourceSha": "b9580514c615d69e90f5b98615d43dc5bd42f83b",
+  "workingTreeDirty": true,
+  "method": "Application screenshot resized to the reference frame, per-channel absolute difference measured at deviceScaleFactor 1. Measurements are evidence, not an acceptance verdict.",
+  "compared": 33,
+  "notCompared": 2,
+  "artifacts": [
+    {
+      "id": "studio_dashboard",
+      "compared": true,
+      "route": "/dashboard",
+      "state": "populated",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_dashboard/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/studio_dashboard.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_dashboard.side-by-side.png",
+        "overlay": "app/studio_dashboard.overlay.png",
+        "difference": "app/studio_dashboard.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.182,
+      "differingPixelRatio": 0.63089,
+      "maxChannelDelta": 248,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_dashboard_empty_state",
+      "compared": true,
+      "route": "/dashboard",
+      "state": "empty",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_dashboard_empty_state/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/studio_dashboard_empty_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_dashboard_empty_state.side-by-side.png",
+        "overlay": "app/studio_dashboard_empty_state.overlay.png",
+        "difference": "app/studio_dashboard_empty_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 17.508,
+      "differingPixelRatio": 0.72734,
+      "maxChannelDelta": 248,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_dashboard_generating_state",
+      "compared": true,
+      "route": "/dashboard",
+      "state": "generating",
+      "viewport": {
+        "width": 1600,
+        "height": 1318
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_dashboard_generating_state/screen.png",
+        "width": 1600,
+        "height": 1318
+      },
+      "application": {
+        "path": "app/studio_dashboard_generating_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_dashboard_generating_state.side-by-side.png",
+        "overlay": "app/studio_dashboard_generating_state.overlay.png",
+        "difference": "app/studio_dashboard_generating_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 22.92,
+      "differingPixelRatio": 0.69885,
+      "maxChannelDelta": 250,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1318
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "projects_library_1",
+      "compared": true,
+      "route": "/projects",
+      "state": "populated",
+      "viewport": {
+        "width": 1600,
+        "height": 1321
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_1/screen.png",
+        "width": 1600,
+        "height": 1321
+      },
+      "application": {
+        "path": "app/projects_library_1.png"
+      },
+      "evidence": {
+        "sideBySide": "app/projects_library_1.side-by-side.png",
+        "overlay": "app/projects_library_1.overlay.png",
+        "difference": "app/projects_library_1.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 19.548,
+      "differingPixelRatio": 0.66242,
+      "maxChannelDelta": 254,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1321
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "projects_library_2",
+      "compared": true,
+      "route": "/projects",
+      "state": "populated",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_2/screen.png",
+        "width": 1565,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/projects_library_2.png"
+      },
+      "evidence": {
+        "sideBySide": "app/projects_library_2.side-by-side.png",
+        "overlay": "app/projects_library_2.overlay.png",
+        "difference": "app/projects_library_2.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 18.302,
+      "differingPixelRatio": 0.5478,
+      "maxChannelDelta": 255,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1565,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "projects_library_no_search_results_state",
+      "compared": true,
+      "route": "/projects?q=zzz-no-match",
+      "state": "no-results",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/projects_library_no_search_results_state/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/projects_library_no_search_results_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/projects_library_no_search_results_state.side-by-side.png",
+        "overlay": "app/projects_library_no_search_results_state.overlay.png",
+        "difference": "app/projects_library_no_search_results_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 14.602,
+      "differingPixelRatio": 0.4585,
+      "maxChannelDelta": 254,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_projects_library",
+      "compared": true,
+      "route": "/projects",
+      "state": "populated",
+      "viewport": {
+        "width": 536,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_projects_library/screen.png",
+        "width": 536,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_projects_library.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_projects_library.side-by-side.png",
+        "overlay": "app/mobile_projects_library.overlay.png",
+        "difference": "app/mobile_projects_library.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 27.615,
+      "differingPixelRatio": 0.83257,
+      "maxChannelDelta": 254,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 536,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_projects_vault_empty_states",
+      "compared": false,
+      "reason": "capture failed: page.goto: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/projects\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    },
+    {
+      "id": "create_studio",
+      "compared": true,
+      "route": "/create",
+      "state": "default",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/create_studio/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/create_studio.png"
+      },
+      "evidence": {
+        "sideBySide": "app/create_studio.side-by-side.png",
+        "overlay": "app/create_studio.overlay.png",
+        "difference": "app/create_studio.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 18.631,
+      "differingPixelRatio": 0.58463,
+      "maxChannelDelta": 250,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_studio_quick_create",
+      "compared": true,
+      "route": "/create",
+      "state": "default",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_studio_quick_create/screen.png",
+        "width": 706,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_studio_quick_create.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_studio_quick_create.side-by-side.png",
+        "overlay": "app/mobile_studio_quick_create.overlay.png",
+        "difference": "app/mobile_studio_quick_create.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 22.598,
+      "differingPixelRatio": 0.76191,
+      "maxChannelDelta": 246,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 706,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "text_to_video_studio_create_text_to_video",
+      "compared": true,
+      "route": "/create/text-to-video",
+      "state": "default",
+      "viewport": {
+        "width": 1257,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/text_to_video_studio_create_text_to_video/screen.png",
+        "width": 1257,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/text_to_video_studio_create_text_to_video.png"
+      },
+      "evidence": {
+        "sideBySide": "app/text_to_video_studio_create_text_to_video.side-by-side.png",
+        "overlay": "app/text_to_video_studio_create_text_to_video.overlay.png",
+        "difference": "app/text_to_video_studio_create_text_to_video.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 20.19,
+      "differingPixelRatio": 0.52957,
+      "maxChannelDelta": 247,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1257,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_ingest_upload_transfer_progress",
+      "compared": true,
+      "route": "/create/image-to-video",
+      "state": "default",
+      "viewport": {
+        "width": 621,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_ingest_upload_transfer_progress/screen.png",
+        "width": 621,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_ingest_upload_transfer_progress.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_ingest_upload_transfer_progress.side-by-side.png",
+        "overlay": "app/mobile_ingest_upload_transfer_progress.overlay.png",
+        "difference": "app/mobile_ingest_upload_transfer_progress.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 27.968,
+      "differingPixelRatio": 0.83825,
+      "maxChannelDelta": 246,
+      "differenceBox": {
+        "x": 0,
+        "y": 6,
+        "width": 621,
+        "height": 1594
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "generations_library",
+      "compared": true,
+      "route": "/generations",
+      "state": "populated",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/generations_library/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/generations_library.png"
+      },
+      "evidence": {
+        "sideBySide": "app/generations_library.side-by-side.png",
+        "overlay": "app/generations_library.overlay.png",
+        "difference": "app/generations_library.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 17.646,
+      "differingPixelRatio": 0.43367,
+      "maxChannelDelta": 255,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "generation_detail_view_generations_id",
+      "compared": true,
+      "route": "/generations/g-completed",
+      "state": "completed",
+      "viewport": {
+        "width": 1600,
+        "height": 1312
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/generation_detail_view_generations_id/screen.png",
+        "width": 1600,
+        "height": 1312
+      },
+      "application": {
+        "path": "app/generation_detail_view_generations_id.png"
+      },
+      "evidence": {
+        "sideBySide": "app/generation_detail_view_generations_id.side-by-side.png",
+        "overlay": "app/generation_detail_view_generations_id.overlay.png",
+        "difference": "app/generation_detail_view_generations_id.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 24.336,
+      "differingPixelRatio": 0.6675,
+      "maxChannelDelta": 250,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1312
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "generation_detail_view_in_flight_processing_state",
+      "compared": true,
+      "route": "/generations/g-processing",
+      "state": "processing",
+      "viewport": {
+        "width": 1238,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/generation_detail_view_in_flight_processing_state/screen.png",
+        "width": 1238,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/generation_detail_view_in_flight_processing_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/generation_detail_view_in_flight_processing_state.side-by-side.png",
+        "overlay": "app/generation_detail_view_in_flight_processing_state.overlay.png",
+        "difference": "app/generation_detail_view_in_flight_processing_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 22.188,
+      "differingPixelRatio": 0.72332,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1238,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "generation_detail_view_failed_recovery_state",
+      "compared": true,
+      "route": "/generations/g-failed",
+      "state": "failed",
+      "viewport": {
+        "width": 1392,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/generation_detail_view_failed_recovery_state/screen.png",
+        "width": 1392,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/generation_detail_view_failed_recovery_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/generation_detail_view_failed_recovery_state.side-by-side.png",
+        "overlay": "app/generation_detail_view_failed_recovery_state.overlay.png",
+        "difference": "app/generation_detail_view_failed_recovery_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 22.801,
+      "differingPixelRatio": 0.68408,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1392,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "project_storyboard_ai_director",
+      "compared": true,
+      "route": "/projects/fix-project-planned",
+      "state": "plan-ready",
+      "viewport": {
+        "width": 1563,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/project_storyboard_ai_director/screen.png",
+        "width": 1563,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/project_storyboard_ai_director.png"
+      },
+      "evidence": {
+        "sideBySide": "app/project_storyboard_ai_director.side-by-side.png",
+        "overlay": "app/project_storyboard_ai_director.overlay.png",
+        "difference": "app/project_storyboard_ai_director.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 18.094,
+      "differingPixelRatio": 0.63038,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1563,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": [
+        "console: %o\n\n%s BackendError: Internal server error\n    at backendFetch (about://React/Server/webpack-internal:///(rsc)/./src/lib/backend.ts?75:68:15)\n    at  ProjectDetailPage (about://React/Server/webpack-internal:///(rsc)/./src/app/(main)/projects/%5Bid%5D/page.tsx?76:19:35)\n    at resolveErrorDev (webpack-internal:///(app-pages-browser)/./node_modules/next/dist/compiled/react-server-dom-webpack/cjs/rea"
+      ]
+    },
+    {
+      "id": "project_storyboard_empty_ai_director_brief_state",
+      "compared": true,
+      "route": "/projects/fix-project-empty",
+      "state": "no-plan",
+      "viewport": {
+        "width": 1336,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/project_storyboard_empty_ai_director_brief_state/screen.png",
+        "width": 1336,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/project_storyboard_empty_ai_director_brief_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/project_storyboard_empty_ai_director_brief_state.side-by-side.png",
+        "overlay": "app/project_storyboard_empty_ai_director_brief_state.overlay.png",
+        "difference": "app/project_storyboard_empty_ai_director_brief_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 14.252,
+      "differingPixelRatio": 0.52643,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1336,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "multi_track_video_timeline_empty_assembly_state",
+      "compared": true,
+      "route": "/projects/fix-project-versioned",
+      "state": "empty-timeline",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/multi_track_video_timeline_empty_assembly_state/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/multi_track_video_timeline_empty_assembly_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/multi_track_video_timeline_empty_assembly_state.side-by-side.png",
+        "overlay": "app/multi_track_video_timeline_empty_assembly_state.overlay.png",
+        "difference": "app/multi_track_video_timeline_empty_assembly_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 16.537,
+      "differingPixelRatio": 0.43786,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 8,
+        "y": 0,
+        "width": 1592,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "multi_track_video_timeline_sequence_editor",
+      "compared": true,
+      "route": "/projects/fix-project-editor",
+      "state": "timeline",
+      "viewport": {
+        "width": 1600,
+        "height": 1300
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/multi_track_video_timeline_sequence_editor/screen.png",
+        "width": 1600,
+        "height": 1300
+      },
+      "application": {
+        "path": "app/multi_track_video_timeline_sequence_editor.png"
+      },
+      "evidence": {
+        "sideBySide": "app/multi_track_video_timeline_sequence_editor.side-by-side.png",
+        "overlay": "app/multi_track_video_timeline_sequence_editor.overlay.png",
+        "difference": "app/multi_track_video_timeline_sequence_editor.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 22.444,
+      "differingPixelRatio": 0.65042,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1300
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "multi_track_video_timeline_master_render_processing_state",
+      "compared": true,
+      "route": "/projects/fix-project-rendering",
+      "state": "rendering",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/multi_track_video_timeline_master_render_processing_state/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/multi_track_video_timeline_master_render_processing_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/multi_track_video_timeline_master_render_processing_state.side-by-side.png",
+        "overlay": "app/multi_track_video_timeline_master_render_processing_state.overlay.png",
+        "difference": "app/multi_track_video_timeline_master_render_processing_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.79,
+      "differingPixelRatio": 0.76166,
+      "maxChannelDelta": 255,
+      "differenceBox": {
+        "x": 8,
+        "y": 0,
+        "width": 1592,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "project_storyboard_master_cut_export_modal_state",
+      "compared": true,
+      "route": "/projects/fix-project-exports",
+      "state": "exports",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/project_storyboard_master_cut_export_modal_state/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/project_storyboard_master_cut_export_modal_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/project_storyboard_master_cut_export_modal_state.side-by-side.png",
+        "overlay": "app/project_storyboard_master_cut_export_modal_state.overlay.png",
+        "difference": "app/project_storyboard_master_cut_export_modal_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 13.531,
+      "differingPixelRatio": 0.69314,
+      "maxChannelDelta": 248,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": "export quote/approval contract (PD-72/73) — creation stays gated",
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_shot_detail_version_picker",
+      "compared": true,
+      "route": "/projects/fix-project-versioned",
+      "state": "versions",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_shot_detail_version_picker/screen.png",
+        "width": 706,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_shot_detail_version_picker.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_shot_detail_version_picker.side-by-side.png",
+        "overlay": "app/mobile_shot_detail_version_picker.overlay.png",
+        "difference": "app/mobile_shot_detail_version_picker.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 30.98,
+      "differingPixelRatio": 0.9329,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 706,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "render_monitoring_mobile",
+      "compared": true,
+      "route": "/projects/fix-project-rendering",
+      "state": "rendering",
+      "viewport": {
+        "width": 445,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/render_monitoring_mobile/screen.png",
+        "width": 445,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/render_monitoring_mobile.png"
+      },
+      "evidence": {
+        "sideBySide": "app/render_monitoring_mobile.side-by-side.png",
+        "overlay": "app/render_monitoring_mobile.overlay.png",
+        "difference": "app/render_monitoring_mobile.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 30.178,
+      "differingPixelRatio": 0.96764,
+      "maxChannelDelta": 247,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 445,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "render_monitoring_minimal_mobile",
+      "compared": true,
+      "route": "/projects/fix-project-rendering",
+      "state": "rendering",
+      "viewport": {
+        "width": 546,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/render_monitoring_minimal_mobile/screen.png",
+        "width": 546,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/render_monitoring_minimal_mobile.png"
+      },
+      "evidence": {
+        "sideBySide": "app/render_monitoring_minimal_mobile.side-by-side.png",
+        "overlay": "app/render_monitoring_minimal_mobile.overlay.png",
+        "difference": "app/render_monitoring_minimal_mobile.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.026,
+      "differingPixelRatio": 0.59282,
+      "maxChannelDelta": 255,
+      "differenceBox": {
+        "x": 0,
+        "y": 10,
+        "width": 546,
+        "height": 1585
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "credits_billing_minimalist",
+      "compared": true,
+      "route": "/credits",
+      "state": "populated",
+      "viewport": {
+        "width": 1600,
+        "height": 1332
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/credits_billing_minimalist/screen.png",
+        "width": 1600,
+        "height": 1332
+      },
+      "application": {
+        "path": "app/credits_billing_minimalist.png"
+      },
+      "evidence": {
+        "sideBySide": "app/credits_billing_minimalist.side-by-side.png",
+        "overlay": "app/credits_billing_minimalist.overlay.png",
+        "difference": "app/credits_billing_minimalist.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 13.83,
+      "differingPixelRatio": 0.33335,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 1,
+        "y": 0,
+        "width": 1599,
+        "height": 1332
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "credit_packs_invoicing",
+      "compared": true,
+      "route": "/credits",
+      "state": "packs",
+      "viewport": {
+        "width": 1455,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/credit_packs_invoicing/screen.png",
+        "width": 1455,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/credit_packs_invoicing.png"
+      },
+      "evidence": {
+        "sideBySide": "app/credit_packs_invoicing.side-by-side.png",
+        "overlay": "app/credit_packs_invoicing.overlay.png",
+        "difference": "app/credit_packs_invoicing.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.147,
+      "differingPixelRatio": 0.73806,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1455,
+        "height": 1600
+      },
+      "blocked": "credit pack prices / currency / Polar product ids (owner decision)",
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_account_credits_top_up",
+      "compared": true,
+      "route": "/credits",
+      "state": "packs",
+      "viewport": {
+        "width": 509,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_account_credits_top_up/screen.png",
+        "width": 509,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_account_credits_top_up.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_account_credits_top_up.side-by-side.png",
+        "overlay": "app/mobile_account_credits_top_up.overlay.png",
+        "difference": "app/mobile_account_credits_top_up.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 29.958,
+      "differingPixelRatio": 0.91723,
+      "maxChannelDelta": 246,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 509,
+        "height": 1600
+      },
+      "blocked": "credit pack prices / currency / Polar product ids (owner decision)",
+      "consoleErrors": []
+    },
+    {
+      "id": "credits_ledger_settlement",
+      "compared": true,
+      "route": "/admin/review",
+      "state": "review-cases",
+      "viewport": {
+        "width": 1567,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/credits_ledger_settlement/screen.png",
+        "width": 1567,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/credits_ledger_settlement.png"
+      },
+      "evidence": {
+        "sideBySide": "app/credits_ledger_settlement.side-by-side.png",
+        "overlay": "app/credits_ledger_settlement.overlay.png",
+        "difference": "app/credits_ledger_settlement.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.012,
+      "differingPixelRatio": 0.71854,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1567,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": [
+        "console: Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    },
+    {
+      "id": "brand_kit_editor_modal",
+      "compared": true,
+      "route": "/brand-kits",
+      "state": "editor-open",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/brand_kit_editor_modal/screen.png",
+        "width": 1600,
+        "height": 1280
+      },
+      "application": {
+        "path": "app/brand_kit_editor_modal.png"
+      },
+      "evidence": {
+        "sideBySide": "app/brand_kit_editor_modal.side-by-side.png",
+        "overlay": "app/brand_kit_editor_modal.overlay.png",
+        "difference": "app/brand_kit_editor_modal.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 12.318,
+      "differingPixelRatio": 0.70427,
+      "maxChannelDelta": 248,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1600,
+        "height": 1280
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_settings_brand_kits",
+      "compared": true,
+      "route": "/brand-kits",
+      "state": "populated",
+      "viewport": {
+        "width": 1563,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_brand_kits/screen.png",
+        "width": 1563,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/studio_settings_brand_kits.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_settings_brand_kits.side-by-side.png",
+        "overlay": "app/studio_settings_brand_kits.overlay.png",
+        "difference": "app/studio_settings_brand_kits.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 17.304,
+      "differingPixelRatio": 0.61041,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1563,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_settings_brand_kits_empty_state",
+      "compared": true,
+      "route": "/brand-kits",
+      "state": "empty",
+      "viewport": {
+        "width": 1440,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_brand_kits_empty_state/screen.png",
+        "width": 1440,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/studio_settings_brand_kits_empty_state.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_settings_brand_kits_empty_state.side-by-side.png",
+        "overlay": "app/studio_settings_brand_kits_empty_state.overlay.png",
+        "difference": "app/studio_settings_brand_kits_empty_state.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 15.882,
+      "differingPixelRatio": 0.60527,
+      "maxChannelDelta": 245,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1440,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "mobile_asset_vault",
+      "compared": true,
+      "route": "/storage",
+      "state": "populated",
+      "viewport": {
+        "width": 596,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/mobile_asset_vault/screen.png",
+        "width": 596,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/mobile_asset_vault.png"
+      },
+      "evidence": {
+        "sideBySide": "app/mobile_asset_vault.side-by-side.png",
+        "overlay": "app/mobile_asset_vault.overlay.png",
+        "difference": "app/mobile_asset_vault.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 21.589,
+      "differingPixelRatio": 0.75049,
+      "maxChannelDelta": 254,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 596,
+        "height": 1600
+      },
+      "blocked": null,
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_settings_workspace_defaults",
+      "compared": true,
+      "route": "/storage",
+      "state": "usage",
+      "viewport": {
+        "width": 1380,
+        "height": 1600
+      },
+      "reference": {
+        "path": "design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/studio_settings_workspace_defaults/screen.png",
+        "width": 1380,
+        "height": 1600
+      },
+      "application": {
+        "path": "app/studio_settings_workspace_defaults.png"
+      },
+      "evidence": {
+        "sideBySide": "app/studio_settings_workspace_defaults.side-by-side.png",
+        "overlay": "app/studio_settings_workspace_defaults.overlay.png",
+        "difference": "app/studio_settings_workspace_defaults.diff.png"
+      },
+      "meanAbsoluteChannelDelta": 15.51,
+      "differingPixelRatio": 0.54472,
+      "maxChannelDelta": 255,
+      "differenceBox": {
+        "x": 0,
+        "y": 0,
+        "width": 1380,
+        "height": 1600
+      },
+      "blocked": "no workspace-defaults resource (backend contract absent)",
+      "consoleErrors": []
+    },
+    {
+      "id": "studio_settings_transfer_ownership_archive_modal",
+      "compared": false,
+      "reason": "capture failed: page.goto: Timeout 60000ms exceeded.\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/projects\", waiting until \"domcontentloaded\"\u001b[22m\n"
+    }
+  ]
+}

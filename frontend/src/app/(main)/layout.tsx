@@ -1,7 +1,7 @@
 import "~/styles/globals.css";
 
 import { type Metadata } from "next";
-import { Bricolage_Grotesque, IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
+import { Geist, Space_Mono } from "next/font/google";
 
 import { Toaster } from "~/components/ui/sonner";
 import { cn } from "~/lib/utils";
@@ -26,20 +26,14 @@ import { auth } from "~/lib/auth";
 import { headers } from "next/headers";
 import Link from "next/link";
 
-// Signature typefaces — see VIVID_GEN_FRONTEND_PROGRESS.md and
-// styles/globals.css for why these three and not Inter/Geist/Roboto.
-const bricolage = Bricolage_Grotesque({
+// Signature typefaces come from the approved VividGen Studio Engine design
+// system: Geist for UI/headings, JetBrains Mono for parametric labels and
+// telemetry (design-references/.../vividgen_studio_engine/DESIGN.md).
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
+const spaceMono = Space_Mono({
   subsets: ["latin"],
-  variable: "--font-bricolage",
-});
-const instrument = Instrument_Sans({
-  subsets: ["latin"],
-  variable: "--font-instrument",
-});
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex-mono",
+  weight: ["400", "700"],
+  variable: "--font-space-mono",
 });
 
 export const metadata: Metadata = {
@@ -57,7 +51,7 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={cn(bricolage.variable, instrument.variable, plexMono.variable)}
+      className={cn(geist.variable, spaceMono.variable)}
       suppressHydrationWarning
     >
       <body className="min-h-svh">
@@ -67,7 +61,7 @@ export default async function RootLayout({
             <SidebarProvider defaultOpen={true}>
               <AppSidebar />
               <SidebarInset className="flex h-svh flex-col">
-                <header className="bg-background/80 sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2 backdrop-blur">
+                <header className="bg-background/80 sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b px-6 backdrop-blur-xl">
                   <div className="flex shrink-0 grow items-center gap-2">
                     <SidebarTrigger className="-ml-1" />
                     <Separator

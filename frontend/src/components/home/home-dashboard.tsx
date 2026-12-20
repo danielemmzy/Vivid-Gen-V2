@@ -3,16 +3,10 @@ import {
   ArrowRight,
   ArrowUpRight,
   AudioLines,
-  Clapperboard,
   Coins,
-  Film,
   ImageIcon,
-  LoaderCircle,
-  Mic2,
-  Package,
   Play,
   Sparkles,
-  Video,
   WandSparkles,
   type LucideIcon,
 } from "lucide-react";
@@ -29,7 +23,6 @@ import { DashboardRefreshButton } from "~/components/home/dashboard-refresh-butt
 import {
   formatDashboardCount,
   hasDashboardUnavailableData,
-  processingMetricLabel,
 } from "~/components/home/dashboard-data";
 import { LottieMark } from "~/components/lottie-mark";
 import { VerificationNotice } from "~/components/account/verification-notice";
@@ -74,61 +67,6 @@ const quickStarts: {
   },
 ];
 
-const workflows: {
-  href: string;
-  label: string;
-  detail: string;
-  icon: LucideIcon;
-}[] = [
-  {
-    href: "/create/ads",
-    label: "Ad Studio",
-    detail: "A product and audience into a finished ad",
-    icon: Video,
-  },
-  {
-    href: "/create/youtube",
-    label: "YouTube",
-    detail: "A topic into a long form video",
-    icon: Play,
-  },
-  {
-    href: "/create/product-video",
-    label: "Product video",
-    detail: "A product story built from your details",
-    icon: Package,
-  },
-  {
-    href: "/create/url-to-video",
-    label: "From a URL",
-    detail: "An article into a grounded script",
-    icon: ArrowRight,
-  },
-  {
-    href: "/create/presentation",
-    label: "Presentation",
-    detail: "Narration and scenes from a slide deck",
-    icon: Clapperboard,
-  },
-  {
-    href: "/create/shorts",
-    label: "Shorts",
-    detail: "Find the strongest moments in a video",
-    icon: Film,
-  },
-  {
-    href: "/create/dubbing",
-    label: "Dubbing",
-    detail: "Translate speech with lip sync",
-    icon: Mic2,
-  },
-  {
-    href: "/create/translate",
-    label: "Video translate",
-    detail: "Localize a video for another audience",
-    icon: AudioLines,
-  },
-];
 
 export function HomeDashboard({
   user,
@@ -137,7 +75,7 @@ export function HomeDashboard({
   generationsHasMore,
   balance,
   transactions,
-  projectsCount,
+  projectsCount: _projectsCount,
   projects = [],
   dataStatus = {
     generations: "ready",
@@ -166,31 +104,42 @@ export function HomeDashboard({
   const hasUnavailableData = hasDashboardUnavailableData(dataStatus);
 
   return (
-    <div className="studio-dashboard mx-auto max-w-[1440px] space-y-9 px-5 py-7 sm:px-8 sm:py-9">
-      <section className="studio-welcome">
-        <div className="flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <span className="studio-eyebrow">
-              <LottieMark kind="sparkle" /> YOUR CREATIVE STUDIO
-            </span>
-            <h1 className="font-display mt-2 text-3xl font-semibold tracking-tight sm:text-[2.65rem]">
-              Welcome back, {firstName}
-            </h1>
-          </div>
+    <div className="studio-dashboard mx-auto max-w-[1440px] space-y-8 px-5 pt-5 pb-9 sm:px-6">
+      {/* Approved composition (studio_dashboard frame): centred hero, prompt
+          hub, pill shortcuts. Real data only; the frame's engine/token
+          telemetry is not authored because V2 has no such contract. */}
+      <section className="studio-hero">
+        <div className="studio-hero-glow" aria-hidden="true" />
+        <div className="studio-hero-inner">
+          <span className="studio-hero-pill">
+            <span className="studio-hero-dot" aria-hidden="true" />
+            <LottieMark kind="sparkle" /> CREATIVE STUDIO
+          </span>
+          <h1 className="studio-hero-title">Create something vivid.</h1>
+          <p className="studio-hero-sub">
+            {emailVerified
+              ? "What would you like to make today?"
+              : "Verify your email to start creating videos and images."}
+          </p>
           {emailVerified ? (
-            <Link href="/create" className="studio-text-link">
-              Open director <ArrowUpRight className="size-4" />
-            </Link>
+            <div className="studio-hero-prompt">
+              <HomePromptBar />
+            </div>
           ) : null}
-        </div>
-        <div className="mt-7">
           {emailVerified ? (
-            <HomePromptBar />
-          ) : (
-            <p className="text-muted-foreground rounded-xl border p-4 text-sm">
-              Verify your email to start creating videos and images.
-            </p>
-          )}
+            <div className="studio-pill-row">
+              {quickStarts.map(({ href, label, icon: Icon }) => (
+                <Link className="studio-pill" href={href} key={href}>
+                  <Icon className="size-4" aria-hidden="true" />
+                  <span>{label}</span>
+                </Link>
+              ))}
+              <Link className="studio-pill" href="/create">
+                <ArrowRight className="size-4" aria-hidden="true" />
+                <span>All workflows</span>
+              </Link>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -210,264 +159,114 @@ export function HomeDashboard({
         </div>
       ) : null}
 
-      <section aria-labelledby="quick-starts-title">
+      <section aria-labelledby="sessions-title">
         <div className="studio-section-head">
-          <h2 id="quick-starts-title">Start creating</h2>
-          <Link href="/create" className="studio-text-link">
-            All workflows <ArrowRight className="size-4" />
-          </Link>
+          <h2 id="sessions-title">Active production sessions</h2>
+          <span className="studio-count">
+            {dataStatus.projects === "ready"
+              ? `${formatDashboardCount(projects.length, false)} projects`
+              : "Projects unavailable"}
+          </span>
         </div>
-        {emailVerified ? (
-          <div className="studio-quick-grid">
-            {quickStarts.map(({ href, label, hint, icon: Icon, meta }) => (
-              <Link
-                className="studio-quick-card group"
-                href={href}
-                key={href}
-                aria-label={`${label}. ${hint}`}
-              >
-                <span className="studio-card-icon">
-                  <Icon className="size-[19px]" />
-                </span>
-                <span className="studio-card-label">{label}</span>
-                <span className="studio-card-meta">{meta}</span>
-                <span className="studio-hover-note" role="tooltip">
-                  {hint}
-                </span>
-                <ArrowUpRight
-                  className="studio-card-arrow size-4"
-                  aria-hidden="true"
-                />
-              </Link>
-            ))}
-          </div>
-        ) : (
+        {!emailVerified ? (
           <p className="text-muted-foreground text-sm">
             Creation tools unlock after email verification.
           </p>
-        )}
-      </section>
-
-      <section aria-labelledby="workflows-title">
-        <div className="studio-section-head">
-          <h2 id="workflows-title">More ways to create</h2>
-          <span className="studio-count">12 options</span>
-        </div>
-        {emailVerified ? (
-          <div className="studio-workflow-grid">
-            {workflows.map(({ href, label, detail, icon: Icon }) => (
-              <Link
-                className="studio-workflow-link"
-                href={href}
-                key={href}
-                aria-label={`${label}. ${detail}`}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                <span>{label}</span>
-                <span className="studio-workflow-tooltip" role="tooltip">
-                  {detail}
-                </span>
-              </Link>
-            ))}
-            {[
-              [
-                "Text to video",
-                "/create/text-to-video",
-                "Create an editable multi-scene storyboard from a written brief",
-              ],
-              [
-                "Image to image",
-                "/create/image-to-image",
-                "Create a new image variation from a reference",
-              ],
-              ["Avatar", "/create/avatar", "Create a presenter led video"],
-              [
-                "Audio replace",
-                "/create/audio-replace",
-                "Replace the soundtrack while keeping the video",
-              ],
-            ].map(([label, href, detail]) => (
-              <Link
-                className="studio-workflow-link"
-                href={href!}
-                key={href}
-                aria-label={`${label}. ${detail}`}
-              >
-                <Sparkles className="size-4" aria-hidden="true" />
-                <span>{label}</span>
-                <span className="studio-workflow-tooltip" role="tooltip">
-                  {detail}
-                </span>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            Verify your email to browse the available workflows.
+        ) : dataStatus.projects === "unavailable" ? (
+          <p className="text-muted-foreground text-sm" role="alert">
+            Projects could not be loaded. Refresh to try again.
           </p>
+        ) : (
+          <div className="studio-session-row">
+            {projects.slice(0, 4).map((project) => (
+              <Link
+                key={project.id}
+                className="studio-session-card"
+                href={`/projects/${project.id}`}
+              >
+                <span className="studio-session-top">
+                  <ProjectStatusBadge status={project.status} />
+                  <span className="studio-session-meta">
+                    {project.aspect_ratio} · {project.resolution}
+                  </span>
+                </span>
+                <span className="studio-session-title">{project.title}</span>
+                <span className="studio-session-foot">
+                  {getProjectSummary(project).join(" · ")}
+                </span>
+              </Link>
+            ))}
+            <Link
+              className="studio-session-card studio-session-empty"
+              href="/create/text-to-video"
+              aria-label="Start a new storyboard project"
+            >
+              <Sparkles className="size-5" aria-hidden="true" />
+              <span className="studio-session-title">New project</span>
+              <span className="studio-session-foot">
+                Start from a brief or a reference image.
+              </span>
+            </Link>
+          </div>
         )}
       </section>
 
-      {emailVerified ? (
-        <section className="studio-metrics" aria-label="Workspace overview">
-          <Metric
-            icon={Coins}
-            label="Credits"
-            value={
-              dataStatus.balance === "ready" && balance
-                ? balance.credits.toLocaleString()
-                : "Unavailable"
-            }
-            href="/credits"
-          />
-          <Metric
-            icon={Film}
-            label="Generations"
-            value={
-              dataStatus.generations === "ready"
-                ? formatDashboardCount(generations.length, generationsHasMore)
-                : "Unavailable"
-            }
-            href="/generations"
-          />
-          <Metric
-            icon={LoaderCircle}
-            label={processingMetricLabel(generationsHasMore)}
-            value={
-              dataStatus.generations === "ready"
-                ? String(inFlight.length)
-                : "Unavailable"
-            }
-            pulse={dataStatus.generations === "ready" && inFlight.length > 0}
-            href="/generations"
-          />
-          <Metric
-            icon={Clapperboard}
-            label="Projects"
-            value={
-              dataStatus.projects === "ready" && projectsCount !== null
-                ? projectsCount
-                : "Unavailable"
-            }
-            href="/projects"
-          />
-        </section>
-      ) : null}
-
-      <section className="grid gap-7 xl:grid-cols-[1.15fr_.85fr]">
-        <div className="studio-data-panel">
-          <div className="studio-section-head">
-            <h2>Recent projects</h2>
-            <Link href="/projects" className="studio-text-link">
+      <section aria-labelledby="recent-generations-title">
+        <div className="studio-section-head">
+          <h2 id="recent-generations-title">Recent generations</h2>
+          <div className="flex items-center gap-3">
+            <span className="studio-count">
+              {dataStatus.generations === "ready"
+                ? `${formatDashboardCount(generations.length, generationsHasMore)} generations`
+                : "Unavailable"}
+            </span>
+            {inFlight.length > 0 ? (
+              <DashboardRefreshButton label="Refresh status" variant="ghost" />
+            ) : null}
+            <Link href="/generations" className="studio-text-link">
               View all <ArrowRight className="size-4" />
             </Link>
           </div>
-          {dataStatus.projects === "unavailable" ? (
-            <p className="text-muted-foreground p-4 text-sm" role="alert">
-              Projects could not be loaded. Refresh to try again.
-            </p>
-          ) : projects.length === 0 && emailVerified ? (
-            <Link
-              className="studio-empty-state"
-              href="/create"
-              aria-label="Create your first storyboard project"
-            >
-              <Clapperboard className="size-5" />
-              <span>Your first project starts here</span>
-              <ArrowRight className="ml-auto size-4" />
-              <span className="studio-hover-note" role="tooltip">
-                Plan a film, review its scenes and export a finished cut.
-              </span>
-            </Link>
-          ) : !emailVerified ? (
-            <p className="text-muted-foreground p-4 text-sm">
-              Verify your email to view your projects.
-            </p>
-          ) : (
-            <div className="studio-project-list">
-              {projects.slice(0, 5).map((project) => (
-                <Link
-                  key={project.id}
-                  className="studio-project-row"
-                  href={`/projects/${project.id}`}
-                  title={
-                    project.description ??
-                    `${project.aspect_ratio} · ${project.resolution} storyboard project`
-                  }
-                >
-                  <span className="studio-project-icon">
-                    <Clapperboard className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {project.title}
-                    </span>
-                    <span className="studio-project-meta">
-                      {getProjectSummary(project).join(" · ")}
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <ProjectStatusBadge status={project.status} />
-                    <ArrowUpRight className="text-muted-foreground size-4" />
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
         </div>
-
-        <div className="studio-data-panel">
-          <div className="studio-section-head">
-            <h2>Recent generations</h2>
-            <div className="flex items-center gap-3">
-              {inFlight.length > 0 ? (
-                <DashboardRefreshButton
-                  label="Refresh status"
-                  variant="ghost"
-                />
-              ) : null}
-              <Link href="/generations" className="studio-text-link">
-                View all <ArrowRight className="size-4" />
-              </Link>
-            </div>
-          </div>
-          {dataStatus.generations === "unavailable" ? (
-            <p className="text-muted-foreground p-4 text-sm" role="alert">
-              Generations could not be loaded. Refresh to try again.
-            </p>
-          ) : generations.length === 0 && emailVerified ? (
-            <Link
-              className="studio-empty-state"
-              href="/create"
-              aria-label="Start your first generation"
-            >
-              <Sparkles className="size-5" />
-              <span>No generations yet</span>
-              <ArrowRight className="ml-auto size-4" />
-              <span className="studio-hover-note" role="tooltip">
-                Your finished and in-progress media will appear here.
-              </span>
-            </Link>
-          ) : !emailVerified ? (
-            <p className="text-muted-foreground p-4 text-sm">
-              Verify your email to view your generations.
-            </p>
-          ) : (
-            <div className="studio-project-list">
-              {generations.slice(0, 5).map((item) => (
-                <Link
-                  key={item.id}
-                  href={`/generations/${item.id}`}
-                  className="studio-project-row"
-                >
-                  <span className="studio-project-icon">
-                    <Play className="size-4" />
+        {dataStatus.generations === "unavailable" ? (
+          <p className="text-muted-foreground p-4 text-sm" role="alert">
+            Generations could not be loaded. Refresh to try again.
+          </p>
+        ) : generations.length === 0 && emailVerified ? (
+          <Link
+            className="studio-empty-state"
+            href="/create"
+            aria-label="Start your first generation"
+          >
+            <Sparkles className="size-5" />
+            <span>No generations yet</span>
+            <ArrowRight className="ml-auto size-4" />
+            <span className="studio-hover-note" role="tooltip">
+              Your finished and in-progress media will appear here.
+            </span>
+          </Link>
+        ) : !emailVerified ? (
+          <p className="text-muted-foreground p-4 text-sm">
+            Verify your email to view your generations.
+          </p>
+        ) : (
+          <div className="studio-generation-grid">
+            {generations.slice(0, 4).map((item) => (
+              <Link
+                key={item.id}
+                href={`/generations/${item.id}`}
+                className="studio-generation-card"
+              >
+                <span className="studio-generation-media" aria-hidden="true">
+                  <Play className="size-5" />
+                </span>
+                <span className="studio-generation-body">
+                  <span className="studio-generation-title">
+                    {item.title ?? TYPE_LABELS[item.type] ?? item.type}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium">
-                      {item.title ?? TYPE_LABELS[item.type] ?? item.type}
-                    </span>
-                    <span className="studio-project-meta">
+                  <span className="studio-generation-foot">
+                    <GenerationStatusBadge status={item.status} />
+                    <span className="studio-session-meta">
                       {item.created_at
                         ? formatDistanceToNow(new Date(item.created_at), {
                             addSuffix: true,
@@ -475,12 +274,11 @@ export function HomeDashboard({
                         : ""}
                     </span>
                   </span>
-                  <GenerationStatusBadge status={item.status} />
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
       </section>
 
       <section className="studio-account-strip">
@@ -513,32 +311,5 @@ export function HomeDashboard({
           : "Recent credit transactions unavailable"}
       </span>
     </div>
-  );
-}
-
-function Metric({
-  icon: Icon,
-  label,
-  value,
-  href,
-  pulse = false,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: string;
-  href: string;
-  pulse?: boolean;
-}) {
-  return (
-    <Link
-      className="studio-metric"
-      href={href}
-      title={label}
-      aria-label={`${label}: ${value}`}
-    >
-      <Icon className={`size-4 ${pulse ? "animate-spin" : ""}`} />
-      <span className="studio-metric-value">{value}</span>
-      <span className="studio-metric-label">{label}</span>
-    </Link>
   );
 }

@@ -1,0 +1,424 @@
+{
+  "kind": "vividgen-responsive-overflow-audit",
+  "checkedAt": "2026-12-20T17:18:25.826Z",
+  "baseUrl": "http://127.0.0.1:3001",
+  "checked": 35,
+  "overflowing": 0,
+  "results": [
+    {
+      "id": "studio_dashboard",
+      "route": "/dashboard",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_dashboard_empty_state",
+      "route": "/dashboard",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_dashboard_generating_state",
+      "route": "/dashboard",
+      "viewport": {
+        "width": 1600,
+        "height": 1318
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "projects_library_1",
+      "route": "/projects",
+      "viewport": {
+        "width": 1600,
+        "height": 1321
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "projects_library_2",
+      "route": "/projects",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "projects_library_no_search_results_state",
+      "route": "/projects?q=zzz-no-match",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_projects_library",
+      "route": "/projects",
+      "viewport": {
+        "width": 536,
+        "height": 1600
+      },
+      "scrollWidth": 536,
+      "clientWidth": 536,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_projects_vault_empty_states",
+      "route": "/projects",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "scrollWidth": 706,
+      "clientWidth": 706,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "create_studio",
+      "route": "/create",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_studio_quick_create",
+      "route": "/create",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "scrollWidth": 706,
+      "clientWidth": 706,
+      "overflow": 0,
+      "widest": {
+        "overhang": 134,
+        "tag": "span",
+        "className": "studio-workflow-tooltip"
+      }
+    },
+    {
+      "id": "text_to_video_studio_create_text_to_video",
+      "route": "/create/text-to-video",
+      "viewport": {
+        "width": 1257,
+        "height": 1600
+      },
+      "scrollWidth": 1257,
+      "clientWidth": 1257,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_ingest_upload_transfer_progress",
+      "route": "/create/image-to-video",
+      "viewport": {
+        "width": 621,
+        "height": 1600
+      },
+      "scrollWidth": 621,
+      "clientWidth": 621,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "generations_library",
+      "route": "/generations",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "generation_detail_view_generations_id",
+      "route": "/generations/g-completed",
+      "viewport": {
+        "width": 1600,
+        "height": 1312
+      },
+      "error": "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3001/generations/g-completed\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/generations/g-completed\", waiting until \"networkidle\"\u001b[22m\n"
+    },
+    {
+      "id": "generation_detail_view_in_flight_processing_state",
+      "route": "/generations/g-processing",
+      "viewport": {
+        "width": 1238,
+        "height": 1600
+      },
+      "error": "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3001/generations/g-processing\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/generations/g-processing\", waiting until \"networkidle\"\u001b[22m\n"
+    },
+    {
+      "id": "generation_detail_view_failed_recovery_state",
+      "route": "/generations/g-failed",
+      "viewport": {
+        "width": 1392,
+        "height": 1600
+      },
+      "error": "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:3001/generations/g-failed\nCall log:\n\u001b[2m  - navigating to \"http://127.0.0.1:3001/generations/g-failed\", waiting until \"networkidle\"\u001b[22m\n"
+    },
+    {
+      "id": "project_storyboard_ai_director",
+      "route": "/projects/fix-project-planned",
+      "viewport": {
+        "width": 1563,
+        "height": 1600
+      },
+      "scrollWidth": 1563,
+      "clientWidth": 1563,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "project_storyboard_empty_ai_director_brief_state",
+      "route": "/projects/fix-project-empty",
+      "viewport": {
+        "width": 1336,
+        "height": 1600
+      },
+      "scrollWidth": 1336,
+      "clientWidth": 1336,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "multi_track_video_timeline_empty_assembly_state",
+      "route": "/projects/fix-project-versioned",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "multi_track_video_timeline_sequence_editor",
+      "route": "/projects/fix-project-editor",
+      "viewport": {
+        "width": 1600,
+        "height": 1300
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "multi_track_video_timeline_master_render_processing_state",
+      "route": "/projects/fix-project-rendering",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "project_storyboard_master_cut_export_modal_state",
+      "route": "/projects/fix-project-exports",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_shot_detail_version_picker",
+      "route": "/projects/fix-project-versioned",
+      "viewport": {
+        "width": 706,
+        "height": 1600
+      },
+      "scrollWidth": 706,
+      "clientWidth": 706,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "render_monitoring_mobile",
+      "route": "/projects/fix-project-rendering",
+      "viewport": {
+        "width": 445,
+        "height": 1600
+      },
+      "scrollWidth": 445,
+      "clientWidth": 445,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "render_monitoring_minimal_mobile",
+      "route": "/projects/fix-project-rendering",
+      "viewport": {
+        "width": 546,
+        "height": 1600
+      },
+      "scrollWidth": 546,
+      "clientWidth": 546,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "credits_billing_minimalist",
+      "route": "/credits",
+      "viewport": {
+        "width": 1600,
+        "height": 1332
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "credit_packs_invoicing",
+      "route": "/credits",
+      "viewport": {
+        "width": 1455,
+        "height": 1600
+      },
+      "scrollWidth": 1455,
+      "clientWidth": 1455,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_account_credits_top_up",
+      "route": "/credits",
+      "viewport": {
+        "width": 509,
+        "height": 1600
+      },
+      "scrollWidth": 509,
+      "clientWidth": 509,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "credits_ledger_settlement",
+      "route": "/admin/review",
+      "viewport": {
+        "width": 1567,
+        "height": 1600
+      },
+      "scrollWidth": 1567,
+      "clientWidth": 1567,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "brand_kit_editor_modal",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_settings_brand_kits",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1563,
+        "height": 1600
+      },
+      "scrollWidth": 1563,
+      "clientWidth": 1563,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_settings_brand_kits_empty_state",
+      "route": "/brand-kits",
+      "viewport": {
+        "width": 1440,
+        "height": 1600
+      },
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "mobile_asset_vault",
+      "route": "/storage",
+      "viewport": {
+        "width": 596,
+        "height": 1600
+      },
+      "scrollWidth": 596,
+      "clientWidth": 596,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_settings_workspace_defaults",
+      "route": "/storage",
+      "viewport": {
+        "width": 1380,
+        "height": 1600
+      },
+      "scrollWidth": 1380,
+      "clientWidth": 1380,
+      "overflow": 0,
+      "widest": null
+    },
+    {
+      "id": "studio_settings_transfer_ownership_archive_modal",
+      "route": "/projects",
+      "viewport": {
+        "width": 1600,
+        "height": 1280
+      },
+      "scrollWidth": 1600,
+      "clientWidth": 1600,
+      "overflow": 0,
+      "widest": null
+    }
+  ]
+}

@@ -10,3 +10,9 @@ terraform.tfvars
 *.auto.tfvars
 !*.tfvars.example
 backend.hcl
+
+# Stitch visual-fidelity evidence: commit the measured manifests and the
+# contact sheet; the raw per-artifact captures are large and regenerate with
+# `node frontend/scripts/visual/capture.mjs` (see frontend/scripts/visual/README.md).
+docs/audits/evidence/stitch-visual/*/app/
+docs/audits/evidence/stitch-visual/*/reference/
