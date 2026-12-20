@@ -205,8 +205,9 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 
 **Recovered state.** Branch `codex/performance-integration-clean`; recovered tip
 `97619297949f8bacc17f4d309a611904405972b7` (clean tree, local == `origin`). No
-history was rewritten. Published successor: see the SHA recorded at the end of
-this section after the commit (`git ls-remote` verified).
+history was rewritten. **Published successor:
+`0676a3aa9c87d057c99d98934535234d7e09672f`**, verified equal to
+`git ls-remote origin refs/heads/codex/performance-integration-clean`.
 
 **Kevin's Batch A findings (recovered and corrected):**
 
