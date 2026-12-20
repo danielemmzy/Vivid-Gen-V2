@@ -1,6 +1,7 @@
 import { listBrandKits } from "~/actions/brand-kits";
 import { getUsageSummary } from "~/actions/usage";
 import { BrandKitsList } from "~/components/brand-kits-list";
+import { SettingsSectionTabs } from "~/components/settings/settings-section-tabs";
 
 export default async function BrandKitsPage() {
   const [{ brand_kits }, usage] = await Promise.all([
@@ -21,6 +22,7 @@ export default async function BrandKitsPage() {
           </p>
         </div>
       </div>
+      <SettingsSectionTabs active="brand-kits" />
       <BrandKitsList brandKits={brand_kits} planKey={usage.plan_key} />
     </div>
   );

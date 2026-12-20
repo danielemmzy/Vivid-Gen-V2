@@ -870,3 +870,46 @@
 .studio-gallery-body{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px}
 .studio-gallery-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:18px;font-weight:500;color:var(--foreground)}
 .studio-gallery-meta{display:flex;align-items:center;gap:8px;font-family:var(--font-mono);font-size:10px;line-height:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted-foreground)}
+
+/* -------------------------------------------------------------------------
+ * Editor workspace grammar (multi_track_video_timeline frames).
+ * Asset browser | preview canvas | inspector, with the timeline under the
+ * canvas and a top editor bar.
+ * ------------------------------------------------------------------------- */
+.studio-editor-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:12px;padding:8px 0}
+@media (min-width:1024px){.studio-editor-grid{grid-template-columns:260px minmax(0,1fr)}}
+@media (min-width:1280px){.studio-editor-grid{grid-template-columns:260px minmax(0,1fr) 340px}}
+.studio-editor-main{display:flex;min-width:0;flex-direction:column;gap:12px}
+.studio-editor-side{display:flex;min-width:0;flex-direction:column;gap:12px}
+@media (min-width:1280px){.studio-editor-side.is-left{grid-column:1;grid-row:1}.studio-editor-main{grid-column:2;grid-row:1}.studio-editor-side.is-right{grid-column:3;grid-row:1}}
+@media (min-width:1024px) and (max-width:1279px){.studio-editor-side.is-left{grid-column:1;grid-row:2}.studio-editor-main{grid-column:2;grid-row:1/span 2}}
+
+/* -------------------------------------------------------------------------
+ * Metric card row (credits_billing_minimalist frame).
+ * ------------------------------------------------------------------------- */
+.studio-metric-grid{display:grid;grid-template-columns:repeat(1,minmax(0,1fr));gap:12px}
+@media (min-width:768px){.studio-metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.studio-metric-card{display:flex;flex-direction:column;justify-content:space-between;gap:12px;padding:20px;border-radius:8px;background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.24)}
+.studio-metric-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.studio-metric-label{display:block;font-family:var(--font-mono);font-size:11px;line-height:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-foreground)}
+.studio-metric-value-row{display:flex;align-items:baseline;gap:6px;margin-top:8px}
+.studio-metric-value{font-family:var(--font-display);font-size:30px;font-weight:600;line-height:34px;letter-spacing:-.02em;color:var(--foreground)}
+.studio-metric-unit{margin-left:2px;font-family:var(--font-mono);font-size:11px;font-weight:400;line-height:16px;color:var(--muted-foreground)}
+.studio-metric-note{display:block;margin-top:4px;font-size:12px;line-height:18px;color:var(--muted-foreground)}
+.studio-metric-icon{display:grid;width:40px;height:40px;flex:none;place-items:center;border-radius:4px;background:var(--accent);color:var(--muted-foreground)}
+.studio-metric-icon.is-accent{color:var(--primary)}
+.studio-meter{height:4px;width:100%;overflow:hidden;border-radius:9999px;background:var(--accent)}
+.studio-meter-fill{height:100%;border-radius:9999px;background:var(--primary)}
+.studio-meter-fill.is-muted{background:var(--muted-foreground)}
+.studio-metric-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:4px}
+
+/* -------------------------------------------------------------------------
+ * Settings section tabs (studio_settings_workspace_defaults frame).
+ * ------------------------------------------------------------------------- */
+.studio-settings-tabs{display:flex;align-items:center;gap:4px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.studio-settings-tabs::-webkit-scrollbar{display:none}
+.studio-settings-tab{display:inline-flex;flex:none;align-items:center;gap:6px;padding:8px 12px;border-radius:4px;color:var(--muted-foreground);font-size:12px;line-height:18px;text-decoration:none;transition:background .15s,color .15s}
+.studio-settings-tab:hover{background:var(--card);color:var(--foreground)}
+.studio-settings-tab.is-active{background:var(--accent);color:var(--foreground);font-weight:500}
+.studio-settings-tab .studio-settings-dot{width:6px;height:6px;border-radius:9999px;background:var(--primary)}
+.studio-settings-count{padding:0 6px;border-radius:4px;background:var(--muted);color:var(--muted-foreground);font-family:var(--font-mono);font-size:11px;line-height:16px}

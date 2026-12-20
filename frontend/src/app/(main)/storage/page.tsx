@@ -5,6 +5,7 @@ import { StorageUsagePanel } from "~/components/storage-usage-panel";
 import { StoredFilesPanel } from "~/components/stored-files-panel";
 import { VerificationNotice } from "~/components/account/verification-notice";
 import { auth } from "~/lib/auth";
+import { SettingsSectionTabs } from "~/components/settings/settings-section-tabs";
 
 export default async function StoragePage() {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -45,6 +46,7 @@ export default async function StoragePage() {
           </p>
         </div>
       </div>
+      <SettingsSectionTabs active="storage" />
       <StorageUsagePanel initialUsage={usage} />
       <StoredFilesPanel
         initialFiles={filePage?.files ?? null}

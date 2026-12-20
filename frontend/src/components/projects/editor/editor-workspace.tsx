@@ -1159,31 +1159,27 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
 
   return (
     <div className="space-y-4" data-testid="editor-workspace">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Button asChild size="icon-sm" variant="outline" aria-label="Back to project overview">
-            <Link href={`/projects/${projectId}`}>
-              <ArrowLeft />
-            </Link>
-          </Button>
+      <header className="studio-workspace-head">
+        <div className="studio-workspace-ident">
+          <Link href={`/projects/${projectId}`} className="studio-ws-btn">
+            <ArrowLeft aria-hidden="true" className="size-4" />
+            Storyboard
+          </Link>
+          <span className="studio-workspace-sep">/</span>
+          <Clapperboard aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Clapperboard className="text-muted-foreground size-4 shrink-0" aria-hidden />
-              <h1 className="truncate font-display text-xl font-semibold">
-                {project.title}
-              </h1>
-            </div>
-            <p className="text-muted-foreground text-xs">
-              Edit the generated video. Changes save automatically.
-            </p>
+            <h1 className="font-display truncate text-lg leading-[22px] font-semibold tracking-tight normal-case">
+              {project.title}
+            </h1>
+            <span className="studio-group-sub">
+              Timeline · {timeline.clips.length} clip
+              {timeline.clips.length === 1 ? "" : "s"} · rev {revision}
+            </span>
           </div>
-        </div>
-        <div className="flex items-center gap-2">
           <span
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]",
+              "studio-stat-pill",
               saveState === "saved" && "text-success",
-              saveState === "saving" && "text-muted-foreground",
               saveState === "dirty" && "text-warning",
               saveState === "error" && "text-destructive",
             )}
@@ -1191,13 +1187,12 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
           >
             {saveState === "saving" && <Loader2 className="size-3 animate-spin" />}
             {saveLabel}
-            {saveState === "saved" && (
-              <span className="text-muted-foreground">· rev {revision}</span>
-            )}
           </span>
-          <Button asChild size="sm" variant="outline">
-            <Link href={`/projects/${projectId}`}>Overview</Link>
-          </Button>
+        </div>
+        <div className="studio-workspace-actions">
+          <Link href={`/projects/${projectId}`} className="studio-ws-btn">
+            Overview
+          </Link>
         </div>
       </header>
 
@@ -1255,8 +1250,28 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
         </p>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0 space-y-4">
+      <div className="studio-editor-grid">
+        <aside className="studio-editor-side is-left">
+          <AssetLibrary
+            projectId={projectId}
+            durationSeconds={duration}
+            library={library}
+            libraryLoading={libraryLoading}
+            libraryError={libraryError}
+            onReloadCatalog={loadCatalog}
+            images={imageAssets}
+            imagesLoading={imageAssetsLoading}
+            imagesError={imageAssetsError}
+            onReloadImages={loadImages}
+            onInsert={addAssetLayer}
+            disabledReason={
+              duration > 0
+                ? null
+                : "Add or generate a clip before placing an overlay."
+            }
+          />
+        </aside>
+        <div className="studio-editor-main">
           <PreviewCanvas
             timeline={timeline}
             shots={Object.fromEntries(shotsById)}
@@ -1298,7 +1313,7 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
             zoom={timeline.zoom}
             onZoom={setZoom}
           />
-          <p className="text-muted-foreground text-[11px]">
+          <p className="studio-group-sub">
             Playhead {playhead.toFixed(2)}s · video {duration.toFixed(2)}s
             {layerEnd > duration + 0.05
               ? ` · layers run to ${layerEnd.toFixed(2)}s, past the video end`
@@ -1307,25 +1322,7 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
           </p>
         </div>
 
-        <aside className="space-y-4">
-          <AssetLibrary
-            projectId={projectId}
-            durationSeconds={duration}
-            library={library}
-            libraryLoading={libraryLoading}
-            libraryError={libraryError}
-            onReloadCatalog={loadCatalog}
-            images={imageAssets}
-            imagesLoading={imageAssetsLoading}
-            imagesError={imageAssetsError}
-            onReloadImages={loadImages}
-            onInsert={addAssetLayer}
-            disabledReason={
-              duration > 0
-                ? null
-                : "Add or generate a clip before placing an overlay."
-            }
-          />
+        <aside className="studio-editor-side is-right">
           <Inspector
             projectId={projectId}
             project={project}
