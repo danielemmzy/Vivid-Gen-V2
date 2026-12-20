@@ -179,3 +179,39 @@ targets, writes only the seeded user's rows).
   23/26 sidebars.
 - Pixel-perfect acceptance: **not claimed and not established**.
 - Independent acceptance (Kevin): **not granted**.
+
+---
+
+## Appendix — Batch A (library and settings families), candidate `755a928`
+
+Product Owner resolved the design-authority conflict: **the approved frames win**
+over `DESIGN.md` (Geist + Space Mono, accent `#ff516a` on `#5b0017`, canvas
+`#0e0e10`, panel `#1b1b1d`, container `#201f21`, 64 px desktop header, 8 px
+container radius, 11/12/13/15/16 px type scale). No further approval is needed
+for that tie-break.
+
+Shared corrections in this batch (each one moves several artifacts):
+
+| Correction | Artifacts affected |
+| --- | --- |
+| Shared page grammar (`studio-page*`, kicker → 24/32 title → 13/20 description) | Projects (3), Generations, Credits (2), Brand kits (2), Storage (2) |
+| Segmented status tab bar + search field with real ⌘K shortcut | Projects (3) |
+| 3-up card grid with 16:9 media area, mono status chip, footer action | Projects (3) |
+| Dashed empty/no-results panel with circular icon tile | Projects (3), Storage |
+| 56 px mobile header below `md` | all mobile launch artifacts |
+
+Measured mean channel delta, same fixtures and viewports before → after:
+
+| Artifact | Before | After |
+| --- | --- | --- |
+| `generations_library` | 17.65 | **12.07** |
+| `credit_packs_invoicing` | 21.15 | **18.36** |
+| `studio_settings_brand_kits` | 17.30 | **14.69** |
+| `studio_settings_workspace_defaults` | 15.51 | **14.61** |
+| `mobile_asset_vault` | 21.59 | **20.45** |
+| `projects_library_1` | 14.06 | **13.87** |
+| `mobile_projects_library` | 27.62 | **23.77** |
+
+Deliberate non-reproduction (recorded, not hidden): status-tab counts (no
+account-wide aggregate contract), ⌘K removed in favour of a real shortcut only,
+card thumbnails (no media in fixtures), sample balances/prices/telemetry.
