@@ -10,6 +10,7 @@ from app.core.logging import get_logger
 from app.jobs.cleanup import (
     process_due_production_settlements,
     purge_expired_temporary_uploads,
+    purge_expired_trashed_files,
     purge_old_previews,
     purge_old_webhook_events,
 )
@@ -76,6 +77,9 @@ async def run_scheduler_loop(
                 uploads = await purge_expired_temporary_uploads()
                 if uploads:
                     logger.info("temporary_uploads_purged", count=uploads)
+                trashed = await purge_expired_trashed_files()
+                if trashed:
+                    logger.info("stored_files_purged", count=trashed)
                 inventory = await reconcile_stored_file_sizes()
                 if inventory:
                     logger.info("stored_file_sizes_reconciled", checked=inventory)

@@ -30,7 +30,14 @@ export interface StoredFile {
   content_type: string | null;
   size_bytes: number | null;
   size_verified: boolean;
-  status: "available" | "reconciliation_required";
+  status:
+    | "available"
+    | "reconciliation_required"
+    | "trashed"
+    | "deletion_pending"
+    | "deleted";
+  trashed_at: string | null;
+  retention_until: string | null;
   created_at: string | null;
 }
 
@@ -50,6 +57,7 @@ export async function listStoredFiles(
     cursor?: string;
     category?: string;
     query?: string;
+    view?: "active" | "trash";
   } = {},
 ) {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -58,6 +66,7 @@ export async function listStoredFiles(
   if (input.cursor) params.set("cursor", input.cursor);
   else params.set("offset", String(input.offset ?? 0));
   if (input.category) params.set("category", input.category);
+  if (input.view && input.view !== "active") params.set("view", input.view);
   if (input.query?.trim()) params.set("q", input.query.trim());
   return backendFetch<{
     files: StoredFile[];
@@ -67,6 +76,38 @@ export async function listStoredFiles(
     has_more: boolean;
     next_cursor: string | null;
   }>(session.user.id, `/uploads/files?${params}`, { method: "GET" });
+}
+
+export async function trashStoredFile(fileId: string): Promise<StoredFile> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/auth/sign-in");
+  return backendFetch<StoredFile>(
+    session.user.id,
+    `/uploads/files/${encodeURIComponent(fileId)}/trash`,
+    { method: "POST" },
+  );
+}
+
+export async function restoreStoredFile(fileId: string): Promise<StoredFile> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/auth/sign-in");
+  return backendFetch<StoredFile>(
+    session.user.id,
+    `/uploads/files/${encodeURIComponent(fileId)}/restore`,
+    { method: "POST" },
+  );
+}
+
+export async function deleteStoredFilePermanently(
+  fileId: string,
+): Promise<StoredFile> {
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session) redirect("/auth/sign-in");
+  return backendFetch<StoredFile>(
+    session.user.id,
+    `/uploads/files/${encodeURIComponent(fileId)}`,
+    { method: "DELETE" },
+  );
 }
 
 export async function getStoredFileDownloadUrl(

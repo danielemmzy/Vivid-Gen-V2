@@ -1,15 +1,24 @@
 "use client";
 
-import { Download, Loader2, Search } from "lucide-react";
+import { Download, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
+  deleteStoredFilePermanently,
   getStoredFileDownloadUrl,
   listStoredFiles,
+  restoreStoredFile,
+  trashStoredFile,
   type StoredFile,
 } from "~/actions/storage";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { formatBytes } from "~/lib/storage-display";
+import {
+  canDeletePermanently,
+  canRestore,
+  describeRetention,
+  describeStoredFileStatus,
+} from "~/lib/stored-file-lifecycle";
 
 const PAGE_SIZE = 50;
 const CATEGORIES = [
@@ -47,6 +56,45 @@ export function StoredFilesPanel({
   );
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState("");
+  const [view, setView] = useState<"active" | "trash">("active");
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  async function reload(nextView: "active" | "trash" = view) {
+    const result = await listStoredFiles({
+      limit: PAGE_SIZE,
+      query: appliedQuery,
+      category: appliedCategory,
+      view: nextView,
+    });
+    setFiles(result.files);
+    setTotal(result.total);
+    setHasMore(result.has_more);
+    setNextCursor(result.next_cursor);
+  }
+
+  async function runFileAction(
+    file: StoredFile,
+    action: "trash" | "restore" | "delete",
+  ) {
+    setMutatingId(file.id);
+    setError("");
+    try {
+      if (action === "trash") await trashStoredFile(file.id);
+      else if (action === "restore") await restoreStoredFile(file.id);
+      else await deleteStoredFilePermanently(file.id);
+      setConfirmDeleteId(null);
+      await reload();
+    } catch {
+      setError(
+        action === "delete"
+          ? "That file could not be deleted. It is still in your library."
+          : "That change did not apply. Refresh the list and try again.",
+      );
+    } finally {
+      setMutatingId(null);
+    }
+  }
 
   async function downloadFile(file: StoredFile) {
     setDownloadingId(file.id);
@@ -74,6 +122,7 @@ export function StoredFilesPanel({
         limit: PAGE_SIZE,
         query: nextQuery,
         category: nextCategory,
+        view,
       });
       setFiles(result.files);
       setTotal(result.total);
@@ -100,6 +149,7 @@ export function StoredFilesPanel({
         cursor: nextCursor,
         query: appliedQuery,
         category: appliedCategory,
+        view,
       });
       setFiles((current) => [...(current ?? []), ...result.files]);
       setHasMore(result.has_more);
@@ -128,6 +178,35 @@ export function StoredFilesPanel({
           {total.toLocaleString()} recorded
         </p>
       </header>
+
+      <div
+        className="flex flex-wrap gap-2"
+        role="tablist"
+        aria-label="Saved file view"
+      >
+        {(
+          [
+            ["active", "Active files"],
+            ["trash", "Trash"],
+          ] as const
+        ).map(([value, label]) => (
+          <Button
+            key={value}
+            role="tab"
+            aria-selected={view === value}
+            variant={view === value ? "default" : "outline"}
+            onClick={() => {
+              setView(value);
+              setConfirmDeleteId(null);
+              setBusy(true);
+              setError("");
+              void reload(value).finally(() => setBusy(false));
+            }}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
 
       <form
         onSubmit={(event) => void search(event)}
@@ -197,8 +276,16 @@ export function StoredFilesPanel({
             <FileRow
               key={file.id}
               file={file}
+              view={view}
               downloading={downloadingId === file.id}
+              busy={mutatingId === file.id}
+              confirmingDelete={confirmDeleteId === file.id}
               onDownload={() => void downloadFile(file)}
+              onTrash={() => void runFileAction(file, "trash")}
+              onRestore={() => void runFileAction(file, "restore")}
+              onAskDelete={() => setConfirmDeleteId(file.id)}
+              onCancelDelete={() => setConfirmDeleteId(null)}
+              onDelete={() => void runFileAction(file, "delete")}
             />
           ))}
         </ul>
@@ -224,8 +311,9 @@ export function StoredFilesPanel({
         </div>
       ) : null}
       <p className="text-muted-foreground text-xs">
-        This library lists available and size-reconciliation records only.
-        Trash, restore, and permanent deletion are not available here.
+        Moving a file to trash starts a 30-day recovery window. Permanent
+        deletion becomes available only after that window closes, and a file
+        still referenced by a project, generation or render is never removed.
       </p>
     </section>
   );
@@ -233,13 +321,33 @@ export function StoredFilesPanel({
 
 function FileRow({
   file,
+  view,
   downloading,
+  busy,
+  confirmingDelete,
   onDownload,
+  onTrash,
+  onRestore,
+  onAskDelete,
+  onCancelDelete,
+  onDelete,
 }: {
   file: StoredFile;
+  view: "active" | "trash";
   downloading: boolean;
+  busy: boolean;
+  confirmingDelete: boolean;
   onDownload: () => void;
+  onTrash: () => void;
+  onRestore: () => void;
+  onAskDelete: () => void;
+  onCancelDelete: () => void;
+  onDelete: () => void;
 }) {
+  const trashed = view === "trash";
+  const retentionLabel = describeRetention(file);
+  const restorable = canRestore(file);
+  const deletable = canDeletePermanently(file);
   return (
     <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
@@ -247,9 +355,7 @@ function FileRow({
         <p className="text-muted-foreground mt-1 text-xs">
           {file.category.replaceAll("_", " ")} ·{" "}
           {file.content_type ?? file.source_record_type.replaceAll("_", " ")} ·{" "}
-          {file.status === "available"
-            ? "Available"
-            : "Size reconciliation pending"}
+          {describeStoredFileStatus(file.status)}
         </p>
         <p className="text-muted-foreground mt-1 text-xs">
           {file.size_verified && file.size_bytes !== null
@@ -258,28 +364,89 @@ function FileRow({
           {file.project_id
             ? ` · Project ${file.project_id}`
             : " · Account file"}
-          {file.created_at
-            ? ` · ${new Date(file.created_at).toLocaleDateString()}`
-            : ""}
+          {trashed && retentionLabel
+            ? ` · ${retentionLabel}`
+            : file.created_at
+              ? ` · ${new Date(file.created_at).toLocaleDateString()}`
+              : ""}
         </p>
       </div>
-      {file.status === "available" ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="shrink-0"
-          onClick={onDownload}
-          disabled={downloading}
-          aria-label={`Download ${file.file_name}`}
-        >
-          <Download aria-hidden="true" className="size-4" />{" "}
-          {downloading ? "Preparing…" : "Download"}
-        </Button>
-      ) : (
-        <span className="text-muted-foreground shrink-0 text-xs">
-          Download unavailable until verified
-        </span>
-      )}
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {trashed ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onRestore}
+              disabled={busy || !restorable}
+              aria-label={`Restore ${file.file_name}`}
+            >
+              <RotateCcw aria-hidden="true" className="size-4" /> Restore
+            </Button>
+            {confirmingDelete ? (
+              <>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  onClick={onDelete}
+                  disabled={busy}
+                >
+                  {busy ? "Deleting…" : "Confirm delete"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={onCancelDelete}
+                  disabled={busy}
+                >
+                  Cancel
+                </Button>
+              </>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onAskDelete}
+                disabled={busy || !deletable}
+                aria-label={`Delete ${file.file_name} permanently`}
+                title={
+                  deletable
+                    ? undefined
+                    : "Permanent deletion opens after the 30-day recovery window"
+                }
+              >
+                <Trash2 aria-hidden="true" className="size-4" /> Delete
+              </Button>
+            )}
+          </>
+        ) : file.status === "available" ? (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onDownload}
+              disabled={downloading || busy}
+              aria-label={`Download ${file.file_name}`}
+            >
+              <Download aria-hidden="true" className="size-4" />{" "}
+              {downloading ? "Preparing…" : "Download"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={onTrash}
+              disabled={busy}
+              aria-label={`Move ${file.file_name} to trash`}
+            >
+              <Trash2 aria-hidden="true" className="size-4" /> Trash
+            </Button>
+          </>
+        ) : (
+          <span className="text-muted-foreground shrink-0 text-xs">
+            Download unavailable until verified
+          </span>
+        )}
+      </div>
     </li>
   );
 }

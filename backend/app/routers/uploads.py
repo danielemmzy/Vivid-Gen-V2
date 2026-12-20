@@ -13,7 +13,11 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.exceptions import InvalidGenerationParamsError, UnsupportedUploadTypeError
+from app.core.exceptions import (
+    GenerationNotFoundError,
+    InvalidGenerationParamsError,
+    UnsupportedUploadTypeError,
+)
 from app.dependencies import current_user_id, db_session, require_verified_email
 from app.models.stored_file import StoredFile
 from app.models.temporary_upload import TemporaryUpload
@@ -28,6 +32,11 @@ from app.services.storage.upload_records import validated_upload_key
 from app.services.storage.upload_validation import validate_uploaded_file
 from app.services.storage.usage import summarize_storage_usage
 from app.services.storage.file_cursor import decode_file_cursor, encode_file_cursor
+from app.services.storage.lifecycle import (
+    permanent_delete_transition,
+    restore_transition,
+    trash_transition,
+)
 
 router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(require_verified_email)])
 
@@ -35,6 +44,8 @@ router = APIRouter(prefix="/uploads", tags=["uploads"], dependencies=[Depends(re
 def stored_file_payload(record: StoredFile) -> dict:
     metadata = record.metadata_json or {}
     filename = metadata.get("file_name") or metadata.get("original_file_name")
+    trashed_at = getattr(record, "trashed_at", None)
+    retention_until = getattr(record, "retention_until", None)
     return {
         "id": record.id,
         "project_id": record.project_id,
@@ -46,6 +57,8 @@ def stored_file_payload(record: StoredFile) -> dict:
         "size_bytes": int(record.size_bytes) if record.size_bytes is not None else None,
         "size_verified": record.size_bytes is not None and record.size_verified_at is not None,
         "status": record.status,
+        "trashed_at": trashed_at.isoformat() if trashed_at else None,
+        "retention_until": retention_until.isoformat() if retention_until else None,
         "created_at": record.created_at.isoformat() if record.created_at else None,
     }
 
@@ -56,6 +69,7 @@ async def list_stored_files(
     offset: int = Query(default=0, ge=0),
     cursor: str | None = Query(default=None, min_length=1, max_length=512),
     category: str | None = Query(default=None, pattern=r"^(upload|generated|derivative|render|preview|branding)$"),
+    view: str = Query(default="active", pattern=r"^(active|trash)$"),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
@@ -77,7 +91,11 @@ async def list_stored_files(
     )
     filters = [
         StoredFile.user_id == user_id,
-        StoredFile.status.in_(("available", "reconciliation_required")),
+        (
+            StoredFile.status.in_(("trashed", "deletion_pending"))
+            if view == "trash"
+            else StoredFile.status.in_(("available", "reconciliation_required"))
+        ),
     ]
     if category:
         filters.append(StoredFile.category == category)
@@ -150,6 +168,62 @@ async def get_stored_file_download(
     if not record:
         raise InvalidGenerationParamsError("This saved file is unavailable for download")
     return {"url": presign_download(record.storage_key)}
+
+
+async def _owned_stored_file(session: AsyncSession, file_id: str, user_id: str) -> StoredFile:
+    record = (await session.execute(
+        select(StoredFile).where(
+            StoredFile.id == file_id,
+            StoredFile.user_id == user_id,
+        )
+    )).scalar_one_or_none()
+    if not record:
+        raise GenerationNotFoundError("This saved file was not found")
+    return record
+
+
+@router.post("/files/{file_id}/trash")
+async def trash_stored_file(
+    file_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Move an owned file into its 30-day recovery window."""
+    record = await _owned_stored_file(session, file_id, user_id)
+    trash_transition(record)
+    await session.commit()
+    return stored_file_payload(record)
+
+
+@router.post("/files/{file_id}/restore")
+async def restore_stored_file(
+    file_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Restore a trashed file before its recovery window closes."""
+    record = await _owned_stored_file(session, file_id, user_id)
+    restore_transition(record)
+    await session.commit()
+    return stored_file_payload(record)
+
+
+@router.delete("/files/{file_id}")
+async def permanently_delete_stored_file(
+    file_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Mark an expired trashed file for deletion; the sweep removes the object.
+
+    Deletion intent is recorded here and the bytes are removed by the
+    maintenance sweep, so an interrupted request cannot orphan an object or
+    leave a live reference pointing at already-deleted bytes.
+    """
+    record = await _owned_stored_file(session, file_id, user_id)
+    permanent_delete_transition(record)
+    await session.commit()
+    return stored_file_payload(record)
 
 
 @router.get("/storage-usage")

@@ -20,6 +20,7 @@ from app.models.production_plan import ProductionPlanRecord
 from app.models.production_settlement import ProductionSettlementCase, ProductionSettlementEvent
 from app.models.project import Character, Project, Shot
 from app.models.render_job import RenderJob
+from app.models.stored_file import StoredFile
 from app.models.temporary_upload import TemporaryUpload
 from app.models.webhook_event import WebhookEvent
 from app.services.production.settlement_service import (
@@ -265,9 +266,9 @@ def _json_contains(value, needle: str) -> bool:
     return False
 
 
-async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, key: str | None = None) -> bool:
-    key = key or upload.object_key
-    reference_queries = (
+def _media_reference_queries(key: str):
+    """Every domain row that must keep an object alive, keyed on its storage key."""
+    return (
         select(Asset.id).where(Asset.s3_key == key),
         select(Generation.id).where(or_(
             Generation.input_s3_key == key,
@@ -286,7 +287,11 @@ async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, k
         select(ContentVariant.id).where(ContentVariant.s3_key == key),
         select(Export.id).where(Export.s3_key == key),
     )
-    for stmt in reference_queries:
+
+
+async def _stored_file_is_referenced(session, key: str) -> bool:
+    """Whether any live project, generation, render or kit still uses this key."""
+    for stmt in _media_reference_queries(key):
         if (await session.execute(stmt.limit(1))).scalar_one_or_none() is not None:
             return True
 
@@ -297,6 +302,10 @@ async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, k
         select(ProductionPlanRecord.director_input, ProductionPlanRecord.plan_json)
     )).all()
     return any(_json_contains(value, key) for row in plans for value in row)
+
+
+async def _temporary_upload_is_referenced(session, upload: TemporaryUpload, *, key: str | None = None) -> bool:
+    return await _stored_file_is_referenced(session, key or upload.object_key)
 
 
 def _owned_direct_upload_key(upload: TemporaryUpload, key: str) -> bool:
@@ -418,3 +427,58 @@ async def purge_expired_temporary_uploads(*, limit: int = 100) -> int:
             deleted += 1
         await session.commit()
     return deleted
+
+
+async def purge_expired_trashed_files(*, limit: int = 100) -> int:
+    """Permanently delete stored files whose 30-day recovery window has closed.
+
+    Deletion intent is committed before storage I/O so an interruption leaves a
+    resumable ``deletion_pending`` row instead of an unreferenced orphan. A key
+    still referenced by a project, generation, render or kit is never removed.
+    """
+    from app.services.storage.lifecycle import permanent_delete_transition
+
+    cutoff = datetime.now(UTC)
+    purged = 0
+    async with system_session() as session:
+        rows = (await session.execute(
+            select(StoredFile)
+            .where(
+                StoredFile.status.in_(("trashed", "deletion_pending")),
+                StoredFile.retention_until.is_not(None),
+                StoredFile.retention_until <= cutoff,
+            )
+            .order_by(StoredFile.retention_until.asc())
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )).scalars().all()
+
+        for row in rows:
+            if row.status not in {"trashed", "deletion_pending"}:
+                continue
+            key = row.storage_key
+            if await _stored_file_is_referenced(session, key):
+                logger.warning("stored_file_delete_preserved_reference", file_id=row.id)
+                continue
+            try:
+                permanent_delete_transition(row)
+            except Exception as exc:  # noqa: BLE001 - keep the row for the next sweep
+                logger.warning("stored_file_delete_not_eligible", file_id=row.id, error=type(exc).__name__)
+                continue
+            await session.commit()
+            try:
+                exists = await asyncio.to_thread(object_exists, key)
+                if exists:
+                    await asyncio.to_thread(delete_object, key)
+                    exists = await asyncio.to_thread(object_exists, key)
+                if exists:
+                    logger.warning("stored_file_delete_unconfirmed", file_id=row.id)
+                    continue
+            except Exception as exc:  # noqa: BLE001 - preserve and retry on the next sweep
+                logger.warning("stored_file_cleanup_deferred", file_id=row.id, error=type(exc).__name__)
+                continue
+            row.status = "deleted"
+            row.deleted_at = datetime.now(UTC)
+            purged += 1
+            await session.commit()
+    return purged
