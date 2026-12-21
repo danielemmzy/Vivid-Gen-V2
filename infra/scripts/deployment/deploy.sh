@@ -37,12 +37,16 @@ python3 infra/scripts/verification/verify-release-manifest.py \
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build postgres redis \
   | tee "$RECEIPT_DIR/start-infra.log"
 
-# Verify the database we are about to migrate is the one this environment declares.
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-  psql -At -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT current_database()" \
-  | tee "$RECEIPT_DIR/migration-target.txt"
-grep -qx "$POSTGRES_DB" "$RECEIPT_DIR/migration-target.txt" \
-  || { echo "migration target identity mismatch" >&2; exit 1; }
+# Verify the *effective* migration connection, in the same container and
+# environment the migrations will use. A matching database name read through a
+# separate psql connection proves nothing about Alembic's own URL.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
+  -e MIGRATION_TARGET_ENV="$EXPECTED_ENV" \
+  -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
+  -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
+  api python /opt/verify/verify-migration-target.py \
+  | tee "$RECEIPT_DIR/migration-target.txt" \
+  || { echo "migration target refused; no migration was run" >&2; exit 1; }
 
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
   python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations-alembic.log"

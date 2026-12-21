@@ -1,0 +1,71 @@
+# Gate A evidence — CI, Terraform, migration and recovery corrections
+
+## Actual CI failure root causes (run 50779170533, candidate 3995b8a)
+
+| Job | Failure | Root cause | Fix |
+| --- | --- | --- | --- |
+| `lint-and-security` | `Set up job` — `Unable to resolve action aquasecurity/trivy-action@0.28.0` | that tag does not exist; the reference failed **before** any scan ran | replaced with a pinned Trivy release binary (v0.57.1) downloaded and verified against the release checksums |
+| `terraform` | `Format check` | attribute alignment drifted in three files (`environments/{staging,production}/main.tf`, `modules/media-storage/main.tf`) | `terraform fmt -recursive` applied |
+| (both) | provider lockfiles missing | never generated | generated below and committed |
+
+## Terraform validation actually executed (Terraform 1.10.5, no AWS credentials)
+
+```
+terraform fmt -recursive            → 3 files rewritten
+terraform fmt -recursive -check     → clean (exit 0)
+terraform init -backend=false       → bootstrap, environments/staging, environments/production
+terraform validate                  → "Success! The configuration is valid." (all three roots)
+terraform providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=darwin_amd64
+                                    → committed lockfiles with 3 h1: hashes each
+```
+No backend initialised, no `plan`, no `apply`, no AWS API call.
+
+## Committed lockfiles
+
+`infra/terraform/bootstrap/.terraform.lock.hcl`,
+`infra/terraform/environments/staging/.terraform.lock.hcl`,
+`infra/terraform/environments/production/.terraform.lock.hcl`
+(provider `hashicorp/aws ~> 6.0`, multi-platform checksums). CI now fails if a
+lockfile is missing or has no hashes.
+
+## Migration target authority (was: database name via a separate connection)
+
+`infra/scripts/verification/verify-migration-target.py` runs **inside the api
+container with the same environment Alembic uses**, and refuses unless:
+`APP_ENV == MIGRATION_TARGET_ENV`, the effective `settings.database_url`
+host/database/role match the authorized values, a live connection reports the same
+`current_database()/current_user`, and (when set) the server-side
+`public.migration_target_marker` equals `MIGRATION_TARGET_INSTANCE_ID`.
+`deploy.sh` runs it before `alembic upgrade head` and before `prisma migrate
+deploy`; a refusal exits non-zero with no migration performed.
+
+## Restore target identity (was: "different name is enough")
+
+`restore.sh` now requires `RESTORE_AUTHORIZED_DB == TARGET_DB`,
+`RESTORE_INSTANCE_ID` and `RESTORE_TARGET_ENV`, verifies the target's
+`public.restore_target_marker` equals `<instance>|<env>`, refuses a target that
+already contains `core`/`auth` tables, and verifies the backup's `.sha256` plus
+decrypt/decompress integrity before writing anything.
+**Executed refusal:** wrong `TARGET_DB` → exit 1,
+`refusing: TARGET_DB (prod) is not the authorized restore database (restore_check)`.
+
+## Rollback schema compatibility (was: digest-only)
+
+The release manifest now carries `schema.alembic_head` and
+`schema.rollback_compatible_heads`; the manifest verifier refuses a manifest
+without them, and `rollback.sh` reads the deployed head from the running API and
+refuses a rollback when that head is not listed (directing the operator to forward
+repair). Migrations are never reversed automatically.
+
+## Dispositions
+
+| Capability | Status |
+| --- | --- |
+| Terraform fmt/init/validate, multi-platform lockfiles | **Executed** (this host, no cloud access) |
+| Corrected workflow | Source implemented; **green run pending** (see below) |
+| Migration/restore/rollback authority | Source implemented + refusal controls **executed** (restore, manifest) |
+| Migration target verifier, rollback head gate | Implemented; **execution requires the disposable stack** (Milestone B) |
+| Any cloud resource | **None created** |
+
+TFLint, Trivy and ShellCheck execute in CI rather than on this shared VPS; their
+results are recorded from the workflow run, not claimed here.

@@ -78,7 +78,7 @@ resource "aws_s3_bucket_cors_configuration" "media" {
   bucket = var.bucket_name
 
   cors_rule {
-    id = "browser-direct-upload"
+    id              = "browser-direct-upload"
     allowed_methods = ["PUT", "GET", "HEAD"]
     allowed_origins = var.cors_allowed_origins
     allowed_headers = ["content-type", "content-md5", "x-amz-*"]

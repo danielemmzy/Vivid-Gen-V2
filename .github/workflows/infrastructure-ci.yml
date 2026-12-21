@@ -54,6 +54,16 @@ jobs:
             terraform -chdir=environments/$env validate -no-color
           done
 
+      - name: Provider lockfiles present and unchanged
+        # A missing lockfile silently re-resolves provider versions; these are
+        # committed for multi-platform use.
+        run: |
+          set -euo pipefail
+          for root in bootstrap environments/staging environments/production; do
+            test -f "$root/.terraform.lock.hcl" || { echo "missing lockfile in $root"; exit 1; }
+            grep -q 'h1:' "$root/.terraform.lock.hcl" || { echo "lockfile in $root has no hashes"; exit 1; }
+          done
+
       - name: Module validation
         run: |
           for module in modules/*/; do
@@ -75,21 +85,38 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install Trivy (pinned release, checksum verified)
+        # Marketplace tag `aquasecurity/trivy-action@0.28.0` does not exist and
+        # failed job setup. A pinned release binary is reproducible and has no
+        # third-party action resolution risk.
+        run: |
+          set -euo pipefail
+          TRIVY_VERSION=0.57.1
+          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
+          curl -fsSL -o trivy.tar.gz "${base}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          curl -fsSL -o trivy_checksums.txt "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
+          grep "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy_checksums.txt | sha256sum -c -
+          tar -xzf trivy.tar.gz trivy
+          sudo install -m 0755 trivy /usr/local/bin/trivy
+          trivy --version
+
       - name: Trivy IaC scan
-        uses: aquasecurity/trivy-action@0.28.0
-        with:
-          scan-type: config
-          scan-ref: infra/terraform
-          severity: HIGH,CRITICAL
-          exit-code: "1"
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 --no-progress infra/terraform
 
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Shellcheck deploy scripts
-        run: shellcheck infra/scripts/**/*.sh
+      - name: ShellCheck deploy scripts
+        # Explicit file list: `**` needs globstar, and an unmatched glob made the
+        # step fail without checking anything.
+        run: |
+          set -euo pipefail
+          mapfile -t scripts < <(find infra/scripts -name '*.sh' -type f | sort)
+          printf 'checking %s scripts\n' "${#scripts[@]}"
+          shellcheck --version
+          shellcheck "${scripts[@]}"
 
       - name: Compose configuration validity
         run: docker compose -f infra/docker/compose.production.yml config --quiet

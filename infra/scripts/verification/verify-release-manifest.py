@@ -67,6 +67,12 @@ def main() -> int:
     if not migrations.get("prisma_migrations_present"):
         fail("manifest does not record the Prisma migration authority")
 
+    schema = manifest.get("schema", {})
+    if not schema.get("alembic_head"):
+        fail("manifest does not record schema.alembic_head")
+    if not schema.get("rollback_compatible_heads"):
+        fail("manifest does not record schema.rollback_compatible_heads")
+
     rollback = manifest.get("rollback", {})
     for name in ("api", "frontend"):
         if not DIGEST.search(rollback.get(name, "")):
