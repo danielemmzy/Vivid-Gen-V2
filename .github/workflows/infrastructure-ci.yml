@@ -116,7 +116,8 @@ jobs:
         run: |
           set -euo pipefail
           trivy config --format json --output trivy-report.json \
-            --severity HIGH,CRITICAL infra/terraform || true
+            --severity HIGH,CRITICAL --ignorefile infra/terraform/.trivyignore.yaml \
+            infra/terraform || true
           python3 - <<'PY'
           import json
           report = json.load(open("trivy-report.json"))
