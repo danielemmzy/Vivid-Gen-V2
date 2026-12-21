@@ -34,6 +34,12 @@ resource "aws_cloudfront_distribution" "media" {
   }
 
   default_cache_behavior {
+    # Viewer authorisation: with OAC alone anyone holding a path could fetch any
+    # private object, because the origin read grant covers the whole bucket.
+    # `trusted_key_groups` makes CloudFront reject unsigned, invalid and expired
+    # canned/policy signatures at the edge. The value is REQUIRED (validated in
+    # variables.tf), so a distribution cannot be created without it.
+    trusted_key_groups     = [var.trusted_key_group_id]
     allowed_methods        = ["GET", "HEAD"]
     cached_methods         = ["GET", "HEAD"]
     target_origin_id       = "media-s3"

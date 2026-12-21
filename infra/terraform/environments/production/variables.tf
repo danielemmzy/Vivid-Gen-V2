@@ -45,6 +45,15 @@ variable "cors_allowed_origins" {
   default     = ["https://vividgen.invalid"]
 }
 
+variable "cloudfront_key_group_id" {
+  description = "CloudFront key group that signs customer media URLs. No distribution is created without it, so viewer authorisation cannot be dropped by accident."
+  type        = string
+  validation {
+    condition     = can(regex("^[a-f0-9-]{36}$", var.cloudfront_key_group_id))
+    error_message = "cloudfront_key_group_id must be a CloudFront key group id (UUID)."
+  }
+}
+
 variable "acm_certificate_arn" {
   description = "Optional ACM certificate for custom aliases."
   type        = string

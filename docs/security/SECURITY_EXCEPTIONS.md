@@ -33,6 +33,7 @@ expired or undated exception.
 | Verified/estimated cost | **Estimated**: WAF from ~$5/month per ACL + ~$1/rule + $0.60 per million requests |
 | Residual risk if deferred | Request floods cost CloudFront/S3 egress rather than compromise data; no application surface is exposed |
 | Recommended for launch | **Defer** (exception) until the distribution serves any HTML or session-bearing response |
+| Verification added | Viewer authorization is now enforced by a **required** `trusted_key_groups` binding, so WAF would add request filtering rather than access control. See `docs/security/MEDIA_AUTHORIZATION.md` (live refusals pending Milestone C) |
 | Exception scope | AWS-0011, path `modules/media-delivery/main.tf`, expiry **2027-03-31** |
 | Reconsider immediately if | CloudFront is used for anything other than signed object delivery, or egress cost becomes material |
 

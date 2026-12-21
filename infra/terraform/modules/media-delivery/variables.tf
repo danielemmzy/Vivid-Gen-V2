@@ -26,6 +26,16 @@ variable "price_class" {
   }
 }
 
+variable "trusted_key_group_id" {
+  description = "CloudFront key group whose public keys sign customer media URLs. Required: without it the distribution would serve private objects to any viewer that knows the path."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-f0-9-]{36}$", var.trusted_key_group_id))
+    error_message = "trusted_key_group_id must be a CloudFront key group id (UUID)."
+  }
+}
+
 variable "acm_certificate_arn" {
   description = "ACM certificate (us-east-1) for custom aliases; null keeps the CloudFront default certificate."
   type        = string

@@ -30,6 +30,7 @@ module "media_delivery" {
   source = "../../modules/media-delivery"
 
   name_prefix                        = "vividgen-media-${var.environment}"
+  trusted_key_group_id               = var.cloudfront_key_group_id
   origin_bucket_regional_domain_name = module.media_storage.bucket_regional_domain_name
   acm_certificate_arn                = var.acm_certificate_arn
   logging_bucket_domain_name         = var.logging_bucket_domain_name
