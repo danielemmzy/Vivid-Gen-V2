@@ -111,7 +111,7 @@ jobs:
           trivy --version
 
       - name: Trivy IaC scan
-        run: trivy config --severity HIGH,CRITICAL --exit-code 1 --quiet infra/terraform
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
 
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
