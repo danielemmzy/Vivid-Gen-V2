@@ -60,25 +60,16 @@ docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
   python -m alembic current | tee "$RECEIPT_DIR/migrations-alembic-current.log"
 # Prisma owns the auth schema and has its own connection (DATABASE_URL in the
-# frontend image). The frontend service itself is attached only to `edge`, so the
-# migration runs in a dedicated one-shot job that joins the private `data` network,
-# verifies the effective target, and only then applies migrations.
+# frontend image). ONE authoritative invocation runs verify -> migrate inside the
+# same one-shot job with the same environment, so the identity can never differ
+# between the check and the write.
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
   -e MIGRATION_TARGET_ENV="$EXPECTED_ENV" \
   -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
-  --entrypoint /bin/sh migrate-auth -c 'node /opt/verify/verify-prisma-target.mjs' \
-  | tee "$RECEIPT_DIR/prisma-target.txt"
-prisma_target_status=${PIPESTATUS[0]}
-if [ "$prisma_target_status" -ne 0 ]; then
-  echo "Prisma target refused; no auth migration was run" >&2
-  exit 1
-fi
-
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
   migrate-auth | tee "$RECEIPT_DIR/migrations-prisma.log"
-prisma_migrate_status=${PIPESTATUS[0]}
-if [ "$prisma_migrate_status" -ne 0 ]; then
-  echo "Prisma migration failed" >&2
+prisma_status=${PIPESTATUS[0]}
+if [ "$prisma_status" -ne 0 ]; then
+  echo "Prisma verification or migration failed; deployment aborted" >&2
   exit 1
 fi
 

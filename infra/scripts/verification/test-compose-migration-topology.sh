@@ -46,8 +46,10 @@ else:
 
 if "run --rm" not in deploy or "migrate-auth" not in deploy:
     problems.append("deploy.sh does not invoke the migrate-auth job")
-if "prisma_target_status" not in deploy or "prisma_migrate_status" not in deploy:
+if "prisma_status" not in deploy:
     problems.append("deploy.sh does not propagate the Prisma failure exit status")
+if "deployment aborted" not in deploy:
+    problems.append("deploy.sh does not abort the deployment on a Prisma failure")
 
 if problems:
     for p in problems:

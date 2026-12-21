@@ -103,3 +103,42 @@ documented with owner, mitigation and 2026-06-30 expiry.
 | Rollback controls | **executed** 4/4: approved pair ok; unapproved backend refused; mismatched pair refused; mutable tag refused | `test-rollback-authority.sh` |
 | Deleted-service references | no `render-worker` remains in any operational script | grep |
 | Security CI | five independent jobs, all green: https://github.com/danielemmzy/Vivid-Gen-V2/actions/runs/50793769393 | workflow run |
+
+## Single authoritative Prisma execution (final Gate A correction)
+
+`deploy.sh` previously called the migration job twice and passed the run identity
+only to the first call. It now makes **one** call to the `migrate-auth` job, which
+runs `verify-prisma-target.mjs` and then `prisma migrate deploy` in the same
+container with the same environment; `MIGRATION_TARGET_ENV` and
+`MIGRATION_TARGET_INSTANCE_ID` are passed explicitly (`-e`), not inherited from
+`runtime.env`, and any non-zero exit aborts the deployment.
+
+### Client-resolution defect and proof
+
+The verifier was mounted at `/opt/verify`, outside the image's application root,
+so Node could not resolve `@prisma/client` (module resolution walks up from the
+script's directory). It is now mounted at `/app/verify`, and the import fails with
+an explicit message if the client is absent.
+
+Executed locally against the same directory layout the container uses:
+
+```
+# /app layout (mounted beside node_modules)
+$ node verify/verify-prisma-target.mjs
+PRISMA TARGET REFUSED: server reports x/y, expected vividgen/vividgen
+   → client resolved; run continued to the live identity check (correct refusal)
+
+# /opt layout (the old mount)
+$ node verify/verify-prisma-target.mjs
+PRISMA CLIENT UNAVAILABLE: Cannot find package '@prisma/client' ...
+```
+
+That proves resolution, not image execution: running the real frontend image and
+`prisma migrate deploy` is a **Milestone B requirement** (no Docker on this host).
+
+### Controls (executed)
+
+`test-migration-execution.sh` — 4/4: verify precedes migrate in one job; verifier
+mounted under `/app`; env + run identity passed explicitly; failure aborts deploy.
+`test-compose-migration-topology.sh` — 3/3 (frontend stays on `edge`, job on
+`data`, same image reference, ordering, propagation).

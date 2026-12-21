@@ -10,7 +10,18 @@
  *
  * Exit codes: 0 authorised, 1 refused.
  */
-import { PrismaClient } from "@prisma/client";
+// The client is resolved from the image's own node_modules (mounted next to it),
+// never installed at deploy time.
+let PrismaClient;
+try {
+  ({ PrismaClient } = await import("@prisma/client"));
+} catch (error) {
+  console.error(
+    `PRISMA CLIENT UNAVAILABLE: ${error.message}. The verifier must run inside the ` +
+      "frontend image (or the migrate stage) with node_modules present.",
+  );
+  process.exit(1);
+}
 
 function fail(message) {
   console.error(`PRISMA TARGET REFUSED: ${message}`);

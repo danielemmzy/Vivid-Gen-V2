@@ -140,10 +140,13 @@ services:
     command:
       - |
         set -eu
-        node /opt/verify/verify-prisma-target.mjs
+        node /app/verify/verify-prisma-target.mjs
         exec node node_modules/prisma/build/index.js migrate deploy
     volumes:
-      - ./../scripts/verification:/opt/verify:ro
+      # Mounted INSIDE the app root on purpose: Node resolves `@prisma/client`
+      # by walking up from the script's directory, so /opt/verify could not see
+      # /app/node_modules and the verifier would fail to load the client.
+      - ./../scripts/verification:/app/verify:ro
     deploy:
       resources:
         limits:
