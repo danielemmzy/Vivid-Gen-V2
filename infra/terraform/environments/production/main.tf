@@ -25,7 +25,6 @@ module "media_storage" {
 
   bucket_name          = var.media_bucket_name
   cors_allowed_origins = var.cors_allowed_origins
-  tags                 = { Environment = var.environment }
 }
 
 module "media_delivery" {
@@ -33,10 +32,8 @@ module "media_delivery" {
 
   name_prefix                        = "vividgen-media-${var.environment}"
   origin_bucket_regional_domain_name = module.media_storage.bucket_regional_domain_name
-  origin_bucket_arn                  = module.media_storage.bucket_arn
   acm_certificate_arn                = var.acm_certificate_arn
   logging_bucket_domain_name         = var.logging_bucket_domain_name
-  tags                               = { Environment = var.environment }
 }
 
 module "runtime_identity" {
@@ -46,7 +43,6 @@ module "runtime_identity" {
   # against the customer bucket.
   name       = "vividgen-media-${var.environment}"
   bucket_arn = module.media_storage.bucket_arn
-  tags       = { Environment = var.environment }
 }
 
 # Exactly one bucket policy for the media bucket: the TLS-only deny and the

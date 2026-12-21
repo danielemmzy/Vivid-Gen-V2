@@ -8,10 +8,6 @@ variable "origin_bucket_regional_domain_name" {
   type        = string
 }
 
-variable "origin_bucket_arn" {
-  description = "ARN of the media bucket, used to scope the origin-read policy."
-  type        = string
-}
 
 variable "aliases" {
   description = "Optional custom hostnames. Empty means the CloudFront domain is used."

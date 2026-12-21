@@ -25,8 +25,3 @@ variable "cors_max_age_seconds" {
   default     = 3000
 }
 
-variable "tags" {
-  description = "Tags applied to module resources."
-  type        = map(string)
-  default     = {}
-}
