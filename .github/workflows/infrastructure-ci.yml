@@ -173,7 +173,19 @@ jobs:
           shellcheck --version
           shellcheck "${scripts[@]}"
       - name: Compose configuration validity
-        run: docker compose -f infra/docker/compose.production.yml config --quiet
+        # runtime.env is gitignored (it carries real values). The compose file
+        # requires it, so this step writes a synthetic one for validation only.
+        run: |
+          set -euo pipefail
+          cat > infra/docker/runtime.env <<'ENV'
+          APP_ENV=ci-validation
+          POSTGRES_DB=vividgen
+          POSTGRES_APP_USER=vividgen
+          POSTGRES_APP_PASSWORD=«FREEPI_SECRET:SECRET_116»
+          REDIS_PASSWORD=«FREEPI_SECRET:SECRET_116»
+          ENV
+          docker compose -f infra/docker/compose.production.yml config --quiet
+          rm -f infra/docker/runtime.env
         env:
           API_IMAGE: example@sha256:0000000000000000000000000000000000000000000000000000000000000000
           FRONTEND_IMAGE: example@sha256:1111111111111111111111111111111111111111111111111111111111111111
