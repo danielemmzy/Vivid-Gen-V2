@@ -14,6 +14,32 @@ const STATUS_LABELS: Record<string, string> = {
 export type ProjectLibraryState = "empty" | "no-results" | "results";
 
 /**
+ * Statuses the backend accepts for `POST /projects/{id}/plan-jobs`.
+ * Mirrors `app/services/planning.PLANNABLE_STATUSES`.
+ */
+export const PLANNABLE_PROJECT_STATUSES = [
+  "draft",
+  "planning",
+  "failed",
+  "awaiting_approval",
+] as const;
+
+/**
+ * Whether the project workspace may offer the Director brief.
+ *
+ * The editable timeline needs completed shots; the Director entry does not. A
+ * new empty project must therefore still be able to start a plan, otherwise the
+ * storyboard area renders an empty panel with no way in.
+ */
+export function canStartDirectorPlan(
+  status: string,
+  shotCount: number,
+): boolean {
+  if (shotCount > 0) return false;
+  return (PLANNABLE_PROJECT_STATUSES as readonly string[]).includes(status);
+}
+
+/**
  * Project library status tabs.
  *
  * Every tab maps to exactly one `app.core.constants.ProjectStatus` value (plus

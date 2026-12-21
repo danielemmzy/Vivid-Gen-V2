@@ -55,6 +55,7 @@ import { useDirectUpload } from "~/hooks/use-direct-upload";
 import { useProjectPoll } from "~/hooks/use-project-poll";
 import { cn } from "~/lib/utils";
 import { canSelectShotVersion } from "~/lib/shot-version-picker";
+import { canStartDirectorPlan } from "~/components/projects/projects-library-model";
 
 // gap-closure: matches backend/app/core/constants.py::ProjectStatus —
 // only these states are actually cancellable server-side (see
@@ -102,6 +103,11 @@ export function ProjectDetail({
     project.shots.some(
       (shot) => shot.status === "completed" && Boolean(shot.generation_id),
     );
+  // Planning authority is separate from editor authority: the editable timeline
+  // needs completed shots, the Director brief does not. Gating the brief behind
+  // `canEdit` left a new project with "No scenes yet" and no way to enter the
+  // Director at all.
+  const canPlan = canStartDirectorPlan(project.status, project.shots.length);
   const editing = view === "edit" && canEdit;
   const [sceneQuery, setSceneQuery] = useState("");
 
@@ -430,7 +436,7 @@ export function ProjectDetail({
                 })
             ) : (
               <>
-                {canEdit ? (
+                {canPlan ? (
                   <DirectorBriefForm
                     projectId={project.id}
                     initialPrompt={project.description ?? ""}
@@ -444,7 +450,9 @@ export function ProjectDetail({
                     </span>
                     <p className="mt-3 text-sm">No scenes yet</p>
                     <p className="text-muted-foreground mx-auto mt-1 max-w-sm text-[12px] leading-[18px]">
-                      This project has no storyboard yet.
+                      {project.status === "cancelled"
+                        ? "This project was cancelled, so a new Director plan cannot be started on it. Create a new project to keep working."
+                        : "This project has no storyboard yet."}
                     </p>
                   </div>
                 )}

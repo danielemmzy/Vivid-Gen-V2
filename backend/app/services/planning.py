@@ -227,6 +227,12 @@ async def start_planning_job(
             details={"status": project.status},
         )
 
+    # Planning can move a FAILED/cancelled-back project into an active status, so
+    # it takes the same owner-scoped serialization as creation and restore.
+    from app.repository.projects import lock_owner_project_slot
+
+    await lock_owner_project_slot(session, user_id)
+
     existing = await active_planning_job(session, project.id)
     if existing is not None:
         await _fail_if_stale(existing)

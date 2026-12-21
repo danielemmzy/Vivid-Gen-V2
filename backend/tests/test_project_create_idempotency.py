@@ -20,6 +20,17 @@ class FakeSession:
     async def get(self, _model, project_id: str):
         return self.projects.get(project_id)
 
+    async def execute(self, statement, params=None):
+        """The creation path takes the owner-scoped advisory lock.
+
+        A unit double cannot model PostgreSQL locking; it records the call so the
+        ordering (lock before insert) is testable, and the real serialization is
+        covered by the PostgreSQL concurrency regressions.
+        """
+        self.lock_calls = getattr(self, "lock_calls", [])
+        self.lock_calls.append(str(statement))
+        return None
+
     def add(self, row: Project) -> None:
         self.project_creates += 1
         self.pending.append(row)

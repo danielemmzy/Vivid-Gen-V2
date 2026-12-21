@@ -101,3 +101,19 @@ void test("archive is a separate page scope, never implied by omission", async (
   assert.equal(params.get("archived"), "true");
   assert.equal(params.get("cursor"), "opaque-cursor");
 });
+
+void test("a new empty project can still enter the Director", async () => {
+  const { canStartDirectorPlan } = await import("./projects-library-model.ts");
+  // The regression: the brief used to require completed shots, so an empty
+  // project rendered "No scenes yet" with no entry point at all.
+  assert.equal(canStartDirectorPlan("draft", 0), true);
+  assert.equal(canStartDirectorPlan("failed", 0), true);
+  assert.equal(canStartDirectorPlan("planning", 0), true);
+  assert.equal(canStartDirectorPlan("awaiting_approval", 0), true);
+  // Backend refuses planning from these states, so the UI must too.
+  assert.equal(canStartDirectorPlan("cancelled", 0), false);
+  assert.equal(canStartDirectorPlan("generating", 0), false);
+  assert.equal(canStartDirectorPlan("ready", 0), false);
+  // Once shots exist the storyboard (not the brief) is the entry point.
+  assert.equal(canStartDirectorPlan("draft", 3), false);
+});

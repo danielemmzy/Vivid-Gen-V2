@@ -85,6 +85,10 @@ class MovieService:
         *,
         idempotency_key: str | None = None,
     ) -> Project:
+        # Creation participates in the owner's project-slot serialization: a new
+        # project is active from birth, so a restore racing this insert must not
+        # both succeed (see unarchive_project).
+        await self.repo.lock_owner_project_slot(user_id)
         if not idempotency_key:
             project = Project(
                 id="proj_" + uuid4().hex,
@@ -582,29 +586,46 @@ async def unarchive_project(session, *, user_id: str, project_id: str):
 
     PD-77/PD-78: never auto-archive another project to make room. The caller gets
     an explicit conflict it can show verbatim, listing the blocking project.
+
+    Correctness notes (both were real defects):
+
+    * The authority check is database-wide (`find_active_blocker`), not a page of
+      the newest projects, so an older active project can never be missed.
+    * The check and the mutation are serialized by an owner-scoped advisory lock
+      held until this transaction commits, so two concurrent restores (or a
+      restore racing project creation/activation) cannot both observe a free
+      slot. The same lock is taken by creation and activation paths.
     """
     from app.core.exceptions import ProjectArchiveConflictError, ProjectNotFoundError
 
     repo = ProjectRepository(session)
+    # Lock first: everything read below is then authoritative for this owner.
+    await repo.lock_owner_project_slot(user_id)
     project = await repo.get_owned(project_id, user_id)
     if not project:
+        await session.rollback()
         raise ProjectNotFoundError("Project not found", details={"project_id": project_id})
     if project.archived_at is None:
+        await session.rollback()
         return project
 
-    others = await repo.list_for_user(user_id, limit=100, offset=0, archived=False)
-    blockers = [
-        other
-        for other in others
-        if other.id != project.id and other.status in ACTIVE_PROJECT_STATUSES
-    ]
-    if blockers:
+    blocker = await repo.find_active_blocker(
+        user_id,
+        exclude_project_id=project.id,
+        active_statuses=ACTIVE_PROJECT_STATUSES,
+    )
+    if blocker is not None:
+        # Read the reported identity *before* rolling back: rollback expires ORM
+        # attributes, and touching them afterwards raises instead of returning a
+        # clean conflict.
+        blocker_id, blocker_title = blocker.id, blocker.title
+        await session.rollback()
         raise ProjectArchiveConflictError(
             "Archive or finish another active project before restoring this one",
             details={
                 "project_id": project_id,
-                "blocking_project_id": blockers[0].id,
-                "blocking_project_title": blockers[0].title,
+                "blocking_project_id": blocker_id,
+                "blocking_project_title": blocker_title,
             },
         )
     project.archived_at = None

@@ -109,7 +109,7 @@ async def test_production_start_route_cannot_reserve_or_enqueue_without_quote(mo
         execution_status=ProductionStatus.APPROVED,
         started_at=None,
     )
-    session = SimpleNamespace(commit=AsyncMock())
+    session = SimpleNamespace(commit=AsyncMock(), execute=AsyncMock())
     enqueue = AsyncMock()
     monkeypatch.setattr(productions, "_get_owned_production_or_404", AsyncMock(return_value=production))
     monkeypatch.setattr("app.services.entitlements.enforce_production_concurrency", AsyncMock())

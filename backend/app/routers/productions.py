@@ -230,7 +230,12 @@ async def start_production_endpoint(production_id: str, user_id: str = Depends(c
         )
     from datetime import datetime, timezone
 
+    from app.repository.projects import lock_owner_project_slot
     from app.services.entitlements import enforce_production_concurrency
+
+    # Activation participates in the owner's active-project serialization: a
+    # restore racing this start must not both observe a free active slot.
+    await lock_owner_project_slot(session, user_id)
     await enforce_production_concurrency(session, user_id, production_id)
     await ProductionBudgetService(session).reserve(production_id)
     production.status = ProductionStatus.RUNNING
@@ -356,6 +361,9 @@ async def resume_production_endpoint(
         if task.status == ProductionTaskStatus.BLOCKED:
             await evaluate_and_unlock(session, task.id)
 
+    from app.repository.projects import lock_owner_project_slot
+
+    await lock_owner_project_slot(session, user_id)
     from datetime import datetime, timezone
     project = await session.get(Project, production.project_id)
     production.started_at = datetime.now(timezone.utc)

@@ -310,6 +310,18 @@ function Read-PlaywrightVerdict {
             throw "Playwright report does not include the mandatory spec $spec"
         }
     }
+    # The shipped verdict rule is the same executable rule the unit tests cover
+    # (backend/app/testing/acceptance_verdict.py). Running it here means the
+    # launcher cannot drift from the tested policy.
+    $verdictArgs = @("-m", "app.testing.acceptance_verdict", "--playwright", $JsonPath,
+        "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts")
+    Push-Location (Join-Path $repoRoot "backend")
+    try {
+        Invoke-Checked "acceptance verdict policy" $pythonExe $verdictArgs
+    }
+    finally {
+        Pop-Location
+    }
     $verdict = [pscustomobject]@{
         expected   = $expected
         unexpected = $unexpected
@@ -319,6 +331,38 @@ function Read-PlaywrightVerdict {
     $script:BrowserVerdict = $verdict
     Write-Log ("BROWSER VERDICT: passed={0} unexpected={1} skipped={2} flaky={3}" -f $expected, $unexpected, $skipped, $flaky)
     return $verdict
+}
+
+function Assert-CleanupOwnership {
+    <#
+      Prove every container carrying this project label was created by this run
+      before any removal happens. A container id we did not record can only mean
+      another run (or a manually started stack) is using the same project name,
+      so removal would delete foreign resources.
+    #>
+    if ($script:OwnedContainerIds.Count -eq 0) {
+        Write-Log "CLEANUP: this run created no containers; nothing to remove"
+        return $false
+    }
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $current = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) {
+        throw "Could not verify cleanup ownership for project $($script:ProjectName)"
+    }
+    $currentIds = @($current | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $foreign = @($currentIds | Where-Object { $script:OwnedContainerIds -notcontains $_ })
+    if ($foreign.Count -gt 0) {
+        throw "Refusing cleanup: $($foreign.Count) container(s) with project label $($script:ProjectName) were not created by this run ($($foreign -join ', '))"
+    }
+    Write-Log "CLEANUP: all $($currentIds.Count) container(s) belong to this run"
+    return $true
 }
 
 function New-HexSecret {
@@ -335,6 +379,9 @@ function New-HexSecret {
 }
 
 $script:ProjectName = "vividgen-p0-test"
+# Container ids created by *this* run. Cleanup may only remove these; anything
+# else wearing the project label belongs to another run and must be refused.
+$script:OwnedContainerIds = @()
 $script:DockerExe = Resolve-Executable "docker"
 $pythonExe = Resolve-Executable "python"
 $nodeExe = Resolve-Executable "node"
@@ -573,6 +620,12 @@ try {
 
     Write-Log "PHASE start production-mode app runtime"
     Invoke-Checked "start api/worker/frontend" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "--no-deps", "test-api", "test-worker", "test-frontend"))
+    # Record exactly what this run created so cleanup can refuse anything else.
+    $createdOutput = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "Could not record the containers created by this run" }
+    $script:OwnedContainerIds = @($createdOutput | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($script:OwnedContainerIds.Count -eq 0) { throw "No isolated containers were recorded after startup" }
+    Write-Log "Recorded $($script:OwnedContainerIds.Count) run-owned container(s) for cleanup"
     Wait-ServiceHealthy "test-api" 180
     Wait-ServiceHealthy "test-frontend" 240
     Wait-ServiceRunning "test-worker" 60
@@ -678,10 +731,18 @@ finally {
     if ($envFileCreated -and -not $KeepRuntime) {
         $composeBase = @("compose", "-p", $script:ProjectName, "-f", $composeFile, "--env-file", $envFile, "--profile", "test-runner")
         try {
-            Invoke-Checked "remove owned isolated runtime" $script:DockerExe ($composeBase + @("down", "--volumes", "--remove-orphans"))
+            # Ownership is proven before anything is removed; a refusal here
+            # leaves the runtime intact and is reported, never silently skipped.
+            if (Assert-CleanupOwnership) {
+                Invoke-Checked "remove owned isolated runtime" $script:DockerExe ($composeBase + @("down", "--volumes", "--remove-orphans"))
+                $script:CleanupNotes += "run-owned runtime removed"
+            }
+            else {
+                $script:CleanupNotes += "no run-owned containers to remove"
+            }
         }
         catch {
-            $script:CleanupNotes += ("runtime cleanup failed: " + $_.Exception.Message)
+            $script:CleanupNotes += ("runtime cleanup refused/failed: " + $_.Exception.Message)
             Write-Log ("CLEANUP WARNING: " + $_.Exception.Message)
         }
     }

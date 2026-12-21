@@ -22,6 +22,8 @@ class FakeProjectRepository:
     calls: list[dict] = []
     archived_rows: list = []
     project: object | None = None
+    blocker: object | None = None
+    locks: list[str] = []
 
     async def list_for_user(self, user_id: str, *, limit: int, offset: int = 0,
                             query=None, status=None, cursor=None, archived: bool = False):
@@ -33,6 +35,17 @@ class FakeProjectRepository:
 
     async def get_owned(self, project_id: str, user_id: str):
         return FakeProjectRepository.project
+
+    async def lock_owner_project_slot(self, user_id: str) -> None:
+        FakeProjectRepository.locks.append(user_id)
+
+    async def find_active_blocker(self, user_id: str, *, exclude_project_id: str,
+                                  active_statuses):
+        FakeProjectRepository.calls.append(
+            {"check": "active_blocker", "user_id": user_id,
+             "exclude": exclude_project_id, "statuses": list(active_statuses)}
+        )
+        return FakeProjectRepository.blocker
 
 
 class FakeMovieService:
@@ -49,7 +62,7 @@ def api(monkeypatch):
         return "user_archive_test"
 
     async def session():
-        yield SimpleNamespace(commit=_commit)
+        yield SimpleNamespace(commit=_commit, rollback=_commit)
 
     async def _commit():
         return None
@@ -67,6 +80,8 @@ def api(monkeypatch):
     FakeProjectRepository.archived_rows = []
     FakeProjectRepository.calls = []
     FakeProjectRepository.project = None
+    FakeProjectRepository.blocker = None
+    FakeProjectRepository.locks = []
     try:
         yield AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
     finally:
@@ -141,7 +156,7 @@ async def test_restore_is_refused_while_another_project_is_active(api):
     blocking = _project(id="proj_active", title="Active one", status="awaiting_approval")
     restored = _project(id="proj_1", archived_at=datetime(2026, 12, 2, tzinfo=UTC))
     FakeProjectRepository.project = restored
-    FakeProjectRepository.rows = [blocking, restored]
+    FakeProjectRepository.blocker = blocking
 
     response = await api.post("/api/v1/projects/proj_1/unarchive")
 
@@ -155,10 +170,9 @@ async def test_restore_is_refused_while_another_project_is_active(api):
 
 @pytest.mark.asyncio
 async def test_restore_succeeds_when_no_other_project_is_active(api):
-    finished = _project(id="proj_done", status="ready")
     restored = _project(id="proj_1", archived_at=datetime(2026, 12, 2, tzinfo=UTC))
     FakeProjectRepository.project = restored
-    FakeProjectRepository.rows = [finished, restored]
+    FakeProjectRepository.blocker = None
 
     response = await api.post("/api/v1/projects/proj_1/unarchive")
 
@@ -170,7 +184,7 @@ async def test_restore_succeeds_when_no_other_project_is_active(api):
 async def test_restore_of_a_non_archived_project_is_a_no_op(api):
     project = _project()
     FakeProjectRepository.project = project
-    FakeProjectRepository.rows = [_project(id="proj_active", status="planning")]
+    FakeProjectRepository.blocker = _project(id="proj_active", status="planning")
 
     response = await api.post("/api/v1/projects/proj_1/unarchive")
 

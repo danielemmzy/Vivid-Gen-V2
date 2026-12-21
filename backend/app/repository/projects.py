@@ -1,10 +1,34 @@
 from datetime import datetime
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
 from app.models.project import Character, Project, Shot
+
+
+def project_slot_lock_key(user_id: str) -> str:
+    return f"vividgen:project-slot:{user_id}"
+
+
+async def lock_owner_project_slot(session: AsyncSession, user_id: str) -> None:
+    """Serialize the one-active-project invariant for one owner.
+
+    Transaction-scoped PostgreSQL advisory lock, released on commit or rollback.
+    Every operation that can add an active project for this owner takes it:
+
+    * project creation (a new project is active from birth),
+    * archive restore (the only transition from archived back to active),
+    * planning/activation entry points that can move a finished project back
+      into an active status.
+
+    Tenant isolation is preserved: the key is derived only from the verified
+    owner id, so different accounts never contend.
+    """
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"),
+        {"key": project_slot_lock_key(user_id)},
+    )
 
 
 class ProjectRepository:
@@ -96,6 +120,37 @@ class ProjectRepository:
             )
         )
         return int((await self.session.execute(stmt)).scalar_one())
+
+    async def find_active_blocker(
+        self,
+        user_id: str,
+        *,
+        exclude_project_id: str,
+        active_statuses: tuple[str, ...],
+    ) -> Project | None:
+        """Authoritative, database-wide authority check for the active slot.
+
+        Deliberately not a page query: the previous implementation inspected only
+        the newest page of projects, so an older active project outside that page
+        could be missed. This scans every row owned by the caller (no limit) and
+        returns one deterministic blocker for the conflict message.
+        """
+        stmt = (
+            select(Project)
+            .where(
+                Project.user_id == user_id,
+                Project.archived_at.is_(None),
+                Project.status.in_(active_statuses),
+                Project.id != exclude_project_id,
+            )
+            .order_by(Project.created_at.asc(), Project.id.asc())
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalars().first()
+
+    async def lock_owner_project_slot(self, user_id: str) -> None:
+        """Serialize the one-active-project invariant for one owner."""
+        await lock_owner_project_slot(self.session, user_id)
 
     def add(self, project: Project) -> None:
         self.session.add(project)
