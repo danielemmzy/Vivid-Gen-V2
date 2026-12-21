@@ -100,10 +100,13 @@ jobs:
           version="${tag#v}"
           echo "trivy ${version}"
           base="https://github.com/aquasecurity/trivy/releases/download/${tag}"
-          curl -fsSL -o trivy.tar.gz "${base}/trivy_${version}_Linux-64bit.tar.gz"
+          # Keep the release filename: the checksum file references it by name, so
+          # renaming the asset made `sha256sum -c` fail with "cannot be read".
+          asset="trivy_${version}_Linux-64bit.tar.gz"
+          curl -fsSL -o "$asset" "${base}/${asset}"
           curl -fsSL -o trivy_checksums.txt "${base}/trivy_${version}_checksums.txt"
           grep "trivy_${version}_Linux-64bit.tar.gz" trivy_checksums.txt | sha256sum -c -
-          tar -xzf trivy.tar.gz trivy
+          tar -xzf "$asset" trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
           trivy --version
 
