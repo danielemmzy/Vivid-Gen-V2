@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (gitignored) or pass via TF_VAR_*.
+environment         = "staging"
+aws_region          = "us-east-1"
+expected_account_id = "REPLACE_WITH_PRACTICE_ACCOUNT_ID"
+
+# A dedicated practice bucket, never the customer bucket.
+media_bucket_name = "vividgen-media-staging-example"
+
+# Account that holds customer media; a practice plan refuses to target it.
+forbidden_production_account_id = "REPLACE_WITH_PRODUCTION_ACCOUNT_ID"
+
+cors_allowed_origins = ["https://staging.example.com"]

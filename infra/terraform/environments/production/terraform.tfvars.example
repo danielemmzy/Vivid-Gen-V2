@@ -1,0 +1,13 @@
+# Copy to terraform.tfvars (gitignored) or pass via TF_VAR_*.
+environment         = "production"
+aws_region          = "us-east-1"
+expected_account_id = "REPLACE_WITH_MEDIA_ACCOUNT_ID"
+
+# Existing customer bucket, adopted by import only (see ../../ADOPTION.md).
+media_bucket_name = "vivid-gen-assets"
+
+cors_allowed_origins = ["https://app.example.com"]
+
+# Production plans are refused until this is deliberately set from an approved
+# change record.
+production_change_approved = false

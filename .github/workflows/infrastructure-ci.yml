@@ -1,0 +1,94 @@
+name: infrastructure-ci
+
+# Source-only validation. This workflow never authenticates to AWS and never
+# plans against live state, so a pull request cannot mutate cloud resources.
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".github/workflows/infrastructure-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terraform:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Format check
+        run: terraform fmt -recursive -check -diff
+
+      - name: Validate bootstrap root
+        run: |
+          terraform -chdir=bootstrap init -backend=false -input=false
+          terraform -chdir=bootstrap validate -no-color
+
+      - name: Validate environment roots
+        run: |
+          for env in staging production; do
+            terraform -chdir=environments/$env init -backend=false -input=false
+            terraform -chdir=environments/$env validate -no-color
+          done
+
+      - name: Module validation
+        run: |
+          for module in modules/*/; do
+            terraform -chdir="$module" init -backend=false -input=false >/dev/null
+            terraform -chdir="$module" validate -no-color
+          done
+
+  lint-and-security:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: TFLint
+        uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.53.0
+      - run: tflint --init && tflint --recursive --format compact
+        working-directory: infra/terraform
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trivy IaC scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Shellcheck deploy scripts
+        run: shellcheck infra/scripts/**/*.sh
+
+      - name: Compose configuration validity
+        run: docker compose -f infra/docker/compose.production.yml config --quiet
+        env:
+          API_IMAGE: example@sha256:0000000000000000000000000000000000000000000000000000000000000000
+          FRONTEND_IMAGE: example@sha256:1111111111111111111111111111111111111111111111111111111111111111
+          POSTGRES_DB: vividgen
+          POSTGRES_APP_USER: vividgen
+          POSTGRES_APP_PASSWORD: ci-placeholder-not-a-secret
+          REDIS_PASSWORD: ci-placeholder-not-a-secret

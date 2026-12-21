@@ -1,0 +1,43 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadOnlyBucketConfiguration",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketLocation", "s3:GetBucketPolicy",
+        "s3:GetBucketVersioning", "s3:GetEncryptionConfiguration",
+        "s3:GetBucketPublicAccessBlock", "s3:GetBucketOwnershipControls",
+        "s3:GetBucketCORS", "s3:GetLifecycleConfiguration",
+        "s3:GetBucketTagging", "s3:GetBucketLogging",
+        "s3:GetBucketWebsite", "s3:GetBucketObjectLockConfiguration",
+        "s3:ListBucket", "s3:GetObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::vivid-gen-assets",
+        "arn:aws:s3:::vivid-gen-assets/*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyIdentityInspection",
+      "Effect": "Allow",
+      "Action": ["iam:GetUser", "iam:ListAttachedUserPolicies", "iam:GetPolicy", "iam:GetPolicyVersion"],
+      "Resource": [
+        "arn:aws:iam::*:user/vividgen-*",
+        "arn:aws:iam::*:policy/vividgen-*"
+      ]
+    },
+    {
+      "Sid": "ReadOnlyCloudFrontInspection",
+      "Effect": "Allow",
+      "Action": ["cloudfront:GetDistribution", "cloudfront:ListDistributions", "cloudfront:GetOriginAccessControl"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "SesAccountInspection",
+      "Effect": "Allow",
+      "Action": ["ses:GetAccount", "ses:ListEmailIdentities", "ses:GetEmailIdentity"],
+      "Resource": "*"
+    }
+  ]
+}

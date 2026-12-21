@@ -1,0 +1,62 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "MediaBucketConfiguration",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketLocation", "s3:GetBucketPolicy", "s3:PutBucketPolicy",
+        "s3:GetBucketVersioning", "s3:PutBucketVersioning",
+        "s3:GetEncryptionConfiguration", "s3:PutEncryptionConfiguration",
+        "s3:GetBucketPublicAccessBlock", "s3:PutBucketPublicAccessBlock",
+        "s3:GetBucketOwnershipControls", "s3:PutBucketOwnershipControls",
+        "s3:GetBucketCORS", "s3:PutBucketCORS",
+        "s3:GetLifecycleConfiguration", "s3:PutLifecycleConfiguration",
+        "s3:GetBucketTagging", "s3:PutBucketTagging"
+      ],
+      "Resource": "arn:aws:s3:::vivid-gen-assets"
+    },
+    {
+      "Sid": "MediaObjectsReadOnly",
+      "Effect": "Allow",
+      "Action": ["s3:ListBucket", "s3:GetObject"],
+      "Resource": [
+        "arn:aws:s3:::vivid-gen-assets",
+        "arn:aws:s3:::vivid-gen-assets/*"
+      ]
+    },
+    {
+      "Sid": "RuntimeIdentityManagement",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetUser", "iam:CreateUser", "iam:TagUser",
+        "iam:GetPolicy", "iam:CreatePolicy", "iam:GetPolicyVersion",
+        "iam:ListPolicyVersions", "iam:AttachUserPolicy", "iam:ListAttachedUserPolicies"
+      ],
+      "Resource": [
+        "arn:aws:iam::*:user/vividgen-media-*",
+        "arn:aws:iam::*:policy/vividgen-media-*"
+      ]
+    },
+    {
+      "Sid": "CloudFrontDistributionManagement",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:GetDistribution", "cloudfront:CreateDistribution",
+        "cloudfront:UpdateDistribution", "cloudfront:TagResource",
+        "cloudfront:GetOriginAccessControl", "cloudfront:CreateOriginAccessControl",
+        "cloudfront:UpdateOriginAccessControl"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "StateBucketReadWrite",
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket"],
+      "Resource": [
+        "arn:aws:s3:::REPLACE_WITH_STATE_BUCKET",
+        "arn:aws:s3:::REPLACE_WITH_STATE_BUCKET/vividgen/*"
+      ]
+    }
+  ]
+}
