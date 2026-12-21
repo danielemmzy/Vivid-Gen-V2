@@ -17,24 +17,52 @@ if [ -n "$previous_api" ]; then
   docker inspect --format '{{.Config.Image}}' "$previous_api" > "$RECEIPT_DIR/previous-api-image.txt"
 fi
 
-# Migrations run as a one-shot service, never as a side effect of app startup, so
-# a failed migration cannot leave a half-started stack.
+# Migrations run as one-shot jobs, never as a side effect of app startup, so a
+# failed migration cannot leave a half-started stack.
+#
+# Order matters and both authorities must run:
+#   1. Alembic owns the `core` schema (backend/app/...).
+#   2. Prisma owns the `auth` schema (frontend/prisma/migrations) and is applied by
+#      the frontend image's own migrate command. Alembic alone does NOT create the
+#      auth tables the API reads.
+set -a; . "$RUNTIME_ENV"; set +a
+# Release manifest: refuse to deploy a candidate that does not match the reviewed
+# manifest (commit, digests, migration inventory). A template manifest is not a
+# receipt, so this fails until Milestone B populates it from real builds.
+RELEASE_MANIFEST="${RELEASE_MANIFEST:-infra/release/release-manifest.json}"
+[ -f "$RELEASE_MANIFEST" ] || { echo "missing release manifest: $RELEASE_MANIFEST" >&2; exit 1; }
+python3 infra/scripts/verification/verify-release-manifest.py \
+  "$RELEASE_MANIFEST" --sha "$EXPECTED_SHA" --env "$EXPECTED_ENV" --runtime-env "$RUNTIME_ENV" \
+  | tee "$RECEIPT_DIR/release-manifest.log"
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build postgres redis \
+  | tee "$RECEIPT_DIR/start-infra.log"
+
+# Verify the database we are about to migrate is the one this environment declares.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
+  psql -At -U "$POSTGRES_APP_USER" -d "$POSTGRES_DB" -c "SELECT current_database()" \
+  | tee "$RECEIPT_DIR/migration-target.txt"
+grep -qx "$POSTGRES_DB" "$RECEIPT_DIR/migration-target.txt" \
+  || { echo "migration target identity mismatch" >&2; exit 1; }
+
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
-  python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations.log"
+  python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations-alembic.log"
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
-  python -m alembic current | tee "$RECEIPT_DIR/migrations-current.log"
+  python -m alembic current | tee "$RECEIPT_DIR/migrations-alembic-current.log"
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm frontend \
+  node node_modules/prisma/build/index.js migrate deploy | tee "$RECEIPT_DIR/migrations-prisma.log"
 
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build \
-  postgres redis | tee "$RECEIPT_DIR/start-infra.log"
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build \
-  api worker render-worker scheduler frontend | tee "$RECEIPT_DIR/start-app.log"
+  api worker scheduler frontend | tee "$RECEIPT_DIR/start-app.log"
 
-deadline=$(( $(date +%s) + 180 ))
-until docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" ps --format json \
-  | grep -q '"Health":"healthy"'; do
-  [ "$(date +%s)" -lt "$deadline" ] || { echo "readiness timed out" | tee -a "$RECEIPT_DIR/deploy.log"; exit 1; }
-  sleep 5
-done
+# EVERY required long-running service must be ready; one healthy service is not
+# enough (see infra/scripts/deployment/wait-for-ready.sh).
+if ! COMPOSE_FILE="$COMPOSE_FILE" RUNTIME_ENV="$RUNTIME_ENV" \
+     bash infra/scripts/deployment/wait-for-ready.sh 2>&1 | tee "$RECEIPT_DIR/readiness.log"; then
+  docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" ps | tee -a "$RECEIPT_DIR/deploy.log"
+  docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" logs --tail 80 | tee -a "$RECEIPT_DIR/deploy.log"
+  echo "DEPLOY FAILED: a required service is not ready (no receipt written)" >&2
+  exit 1
+fi
 
 curl -fsS http://127.0.0.1:3000/api/health | tee "$RECEIPT_DIR/health.json"
 printf '{"sha":"%s","environment":"%s","deployed_at":"%s"}\n' \

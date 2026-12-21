@@ -1,5 +1,17 @@
 # Production-shaped runtime for one host (VPS or disposable acceptance VM).
 #
+# Service set is exactly what the application actually provides (verified against
+# app/workers/worker.py, app/scheduler/run.py and docker-compose.yml):
+#   api, worker, scheduler, frontend, postgres, redis.
+#
+# There is deliberately NO separate "render worker": the ARQ worker registers one
+# job set on the single default queue (app/workers/worker.py::WorkerSettings), so a
+# second worker container would consume the same jobs rather than isolate
+# rendering. Per-render CPU bounding therefore comes from the worker's job
+# concurrency (WorkerSettings.max_jobs) and the container limits below;
+# true render/queue separation is a code change tracked as ADR-008, not a Compose
+# knob. No FFMPEG_* variable is set because nothing in the application reads one.
+#
 # Differences from the acceptance lane (backend/docker-compose.test.yml):
 #   * no test-only services, no seeded fixtures, no captured-email transport;
 #   * PostgreSQL and Redis are NOT published on any host port;
@@ -81,7 +93,7 @@ services:
   worker:
     image: ${API_IMAGE:?API_IMAGE must be an image digest reference}
     restart: unless-stopped
-    command: ["python", "-m", "app.workers.arq_worker"]
+    command: ["python", "-m", "app.workers.worker"]
     env_file: [./runtime.env]
     depends_on:
       api: { condition: service_healthy }
@@ -94,32 +106,10 @@ services:
     networks: [data]
     <<: *logging
 
-  render-worker:
-    # Rendering is isolated from the request path: FFmpeg is the only workload
-    # that can consume an unbounded amount of CPU, so it gets its own container
-    # and an explicit concurrency bound.
-    image: ${API_IMAGE:?API_IMAGE must be an image digest reference}
-    restart: unless-stopped
-    command: ["python", "-m", "app.workers.arq_worker", "--queue", "render"]
-    env_file: [./runtime.env]
-    environment:
-      FFMPEG_MAX_CONCURRENT_RENDERS: ${FFMPEG_MAX_CONCURRENT_RENDERS:-1}
-      FFMPEG_THREADS: ${FFMPEG_THREADS:-2}
-    depends_on:
-      api: { condition: service_healthy }
-    stop_grace_period: 120s
-    deploy:
-      resources:
-        limits:
-          memory: 2g
-          cpus: "2.0"
-    networks: [data]
-    <<: *logging
-
   scheduler:
     image: ${API_IMAGE:?API_IMAGE must be an image digest reference}
     restart: unless-stopped
-    command: ["python", "-m", "app.scheduler.runner"]
+    command: ["python", "-m", "app.scheduler.run"]
     env_file: [./runtime.env]
     depends_on:
       api: { condition: service_healthy }

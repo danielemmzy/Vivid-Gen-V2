@@ -1,0 +1,26 @@
+{
+  "manifest_version": 1,
+  "status": "template",
+  "comment": "A template is NOT a deployment receipt. deploy.sh refuses it. Milestone B copies this file to release-manifest.json and fills every field from real builds.",
+  "candidate": {
+    "git_sha": "REPLACE_WITH_40_CHAR_SHA",
+    "branch": "feat/devops-production-infrastructure"
+  },
+  "images": {
+    "api": "REPLACE_WITH_registry/api@sha256:...",
+    "frontend": "REPLACE_WITH_registry/frontend@sha256:..."
+  },
+  "lockfiles": {
+    "frontend_package_lock_sha256": "REPLACE",
+    "backend_python_lock_sha256": "REPLACE"
+  },
+  "migrations": {
+    "alembic_head": "0028_project_archive",
+    "prisma_migrations_present": true
+  },
+  "target_environment": "staging",
+  "rollback": {
+    "api": "REPLACE_WITH_previous_api@sha256:...",
+    "frontend": "REPLACE_WITH_previous_frontend@sha256:..."
+  }
+}
