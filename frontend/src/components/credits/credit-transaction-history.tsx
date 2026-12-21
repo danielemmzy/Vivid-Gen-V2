@@ -8,6 +8,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { cn } from "~/lib/utils";
 import {
+  creditTypeExplanation,
   filterCreditTransactions,
   serializeCreditTransactionsCsv,
   type CreditActivityCategory,
@@ -141,6 +142,14 @@ export function CreditTransactionHistory({
                         addSuffix: true,
                       })}
                     </p>
+                    {/* What this entry actually did to the balance: a
+                        reservation is held, not spent (settlement decides
+                        charge or refund). */}
+                    {creditTypeExplanation(txn.type) ? (
+                      <p className="text-muted-foreground/80 mt-0.5 text-[11px] leading-4">
+                        {creditTypeExplanation(txn.type)}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="text-right">
                     <p

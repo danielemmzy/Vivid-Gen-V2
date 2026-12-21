@@ -71,3 +71,27 @@ export function serializeCreditTransactionsCsv(
     .map((row) => row.map(csvCell).join(","))
     .join("\r\n");
 }
+
+/**
+ * Plain-language meaning of one ledger entry.
+ *
+ * A reservation is *held*, not spent: those credits leave the spendable balance
+ * until the job settles. A charge is the settled spend on a delivered result; a
+ * refund returns held or charged credits after a failure or cancellation. The
+ * wording follows the ledger semantics the backend actually writes.
+ */
+const CREDIT_TYPE_EXPLANATION: Record<string, string> = {
+  GRANT: "Added by Vivid without a purchase.",
+  PURCHASE: "Credits added by a completed purchase.",
+  SUBSCRIPTION_RENEWAL: "Credits added by a subscription renewal.",
+  GENERATION_RESERVATION:
+    "Held while the generation runs. Not spent yet \u2014 it becomes a charge or a refund when the job settles.",
+  GENERATION_CHARGE: "Spent on a generation that was delivered.",
+  GENERATION_REFUND:
+    "Returned because the generation failed, was rejected, or was cancelled.",
+  ADMIN_ADJUSTMENT: "Corrected by support with a recorded reason.",
+};
+
+export function creditTypeExplanation(type: string): string | null {
+  return CREDIT_TYPE_EXPLANATION[type] ?? null;
+}
