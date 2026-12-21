@@ -91,11 +91,17 @@ jobs:
         # third-party action resolution risk.
         run: |
           set -euo pipefail
-          TRIVY_VERSION=0.57.1
-          base="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}"
-          curl -fsSL -o trivy.tar.gz "${base}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
-          curl -fsSL -o trivy_checksums.txt "${base}/trivy_${TRIVY_VERSION}_checksums.txt"
-          grep "trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz" trivy_checksums.txt | sha256sum -c -
+          # Resolve the current release instead of pinning a guessed version
+          # (0.57.1 404ed; the asset name pattern is stable, the version is not).
+          tag="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
+            https://api.github.com/repos/aquasecurity/trivy/releases/latest \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+          version="${tag#v}"
+          echo "trivy ${version}"
+          base="https://github.com/aquasecurity/trivy/releases/download/${tag}"
+          curl -fsSL -o trivy.tar.gz "${base}/trivy_${version}_Linux-64bit.tar.gz"
+          curl -fsSL -o trivy_checksums.txt "${base}/trivy_${version}_checksums.txt"
+          grep "trivy_${version}_Linux-64bit.tar.gz" trivy_checksums.txt | sha256sum -c -
           tar -xzf trivy.tar.gz trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
           trivy --version
