@@ -69,3 +69,23 @@ repair). Migrations are never reversed automatically.
 
 TFLint, Trivy and ShellCheck execute in CI rather than on this shared VPS; their
 results are recorded from the workflow run, not claimed here.
+
+## CI execution history (actual runs, no fabrication)
+
+| Run | Terraform job | Security job | Cause |
+| --- | --- | --- | --- |
+| 50779170533 | fail (fmt) | fail (setup: trivy-action tag does not resolve) | original candidate 3995b8a |
+| 50782559206 | **success** | fail (TFLint: 3 real findings) | fixed at source |
+| 50783214589 | success | fail (Trivy asset 404) | pinned version guessed |
+| 50783549834 / 50783895779 | success | fail (GitHub API 403; checksum filename) | resolved via redirect + real asset name |
+| 50784708970 / 50785171431 | success | fail (`--no-progress` / clean-scan exit quirk) | gate rewritten to parse the report |
+| 50785614075 | success | fail — **3 genuine HIGH findings reported** | gate now works |
+| 50786157408 | success | still 3 findings | `.trivyignore.yaml` exceptions not yet honoured by the scan |
+
+**Open item for the next session (single, precise):** Trivy's `--ignorefile
+infra/terraform/.trivyignore.yaml` is not being applied in the configured scan
+invocation, so the three documented exceptions (AWS-0132, AWS-0011 ×2) still fail
+the job. Next action: run the scan from the `infra/terraform` working directory with
+`--ignorefile .trivyignore.yaml`, or convert the exceptions to Trivy's own
+`trivy.yaml` ignore mechanism, then re-run. The exceptions themselves are already
+documented with owner, mitigation and 2026-06-30 expiry.
