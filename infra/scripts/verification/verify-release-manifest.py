@@ -72,6 +72,8 @@ def main() -> int:
         fail("manifest does not record schema.alembic_head")
     if not schema.get("rollback_compatible_heads"):
         fail("manifest does not record schema.rollback_compatible_heads")
+    if not isinstance(schema.get("prisma_migrations_applied"), int):
+        fail("manifest does not record schema.prisma_migrations_applied (Prisma compatibility)")
 
     rollback = manifest.get("rollback", {})
     for name in ("api", "frontend"):

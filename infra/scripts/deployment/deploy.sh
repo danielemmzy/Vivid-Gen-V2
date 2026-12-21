@@ -52,6 +52,16 @@ docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
   python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations-alembic.log"
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
   python -m alembic current | tee "$RECEIPT_DIR/migrations-alembic-current.log"
+# Prisma has its own connection (DATABASE_URL in the frontend container), so it
+# gets its own authority check before it may write the auth schema.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
+  -e MIGRATION_TARGET_ENV="$EXPECTED_ENV" \
+  -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
+  -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
+  frontend node /opt/verify/verify-prisma-target.mjs \
+  | tee "$RECEIPT_DIR/prisma-target.txt" \
+  || { echo "Prisma target refused; no auth migration was run" >&2; exit 1; }
+
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm frontend \
   node node_modules/prisma/build/index.js migrate deploy | tee "$RECEIPT_DIR/migrations-prisma.log"
 

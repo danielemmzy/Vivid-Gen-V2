@@ -69,7 +69,9 @@ def main() -> int:
     live, marker = asyncio.run(check_live())
     if live != f"{expected_db}/{expected_user}":
         fail(f"server reports {live!r}, expected {expected_db}/{expected_user}")
-    if expected_instance and marker != expected_instance:
+    if not expected_instance:
+        fail("MIGRATION_TARGET_INSTANCE_ID is required: a target without a run marker cannot be authorised")
+    if marker != expected_instance:
         fail(
             "server marker "
             f"{marker!r} does not match MIGRATION_TARGET_INSTANCE_ID {expected_instance!r}"

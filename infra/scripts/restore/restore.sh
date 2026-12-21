@@ -20,18 +20,10 @@ set -a; . "$RUNTIME_ENV"; set +a
 [ "$TARGET_DB" != "$POSTGRES_DB" ] || { echo "refusing to restore over the deployed database ($POSTGRES_DB)" >&2; exit 1; }
 [ -f "$BACKUP_FILE" ] || { echo "missing backup: $BACKUP_FILE" >&2; exit 1; }
 
-# Marker check before any data is written: the target must exist, be empty of the
-# application schema, and carry this run's marker + expected environment.
-marker="$(docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-  psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$TARGET_DB" -c \
-  "SELECT instance_id || '|' || target_env FROM public.restore_target_marker LIMIT 1" 2>/dev/null || true)"
-[ "$marker" = "$RESTORE_INSTANCE_ID|$RESTORE_TARGET_ENV" ] \
-  || { echo "refusing: target $TARGET_DB has no matching restore marker (found '${marker:-none}')" >&2; exit 1; }
-app_schema="$(docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-  psql -At -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$TARGET_DB" -c \
-  "SELECT count(*) FROM information_schema.tables WHERE table_schema IN ('core','auth')")"
-[ "$app_schema" = "0" ] || { echo "refusing: target $TARGET_DB already contains application tables ($app_schema)" >&2; exit 1; }
-echo "RESTORE TARGET OK: instance=$RESTORE_INSTANCE_ID env=$RESTORE_TARGET_ENV db=$TARGET_DB (empty)"
+# Positive target identity (instance + run marker + empty schema), shared with the
+# executable regression in infra/scripts/verification/verify-restore-target.sh.
+RESTORE_PSQL="docker compose -f $COMPOSE_FILE --env-file $RUNTIME_ENV exec -T postgres psql -v ON_ERROR_STOP=1 -U $POSTGRES_APP_USER" \
+  bash infra/scripts/verification/verify-restore-target.sh
 
 # Backup integrity before touching the target.
 [ -f "$BACKUP_FILE.sha256" ] || { echo "refusing: missing checksum $BACKUP_FILE.sha256" >&2; exit 1; }

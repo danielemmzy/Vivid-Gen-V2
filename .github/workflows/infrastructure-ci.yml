@@ -71,82 +71,107 @@ jobs:
             terraform -chdir="$module" validate -no-color
           done
 
-  lint-and-security:
+  tflint:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
-      - name: TFLint
-        uses: terraform-linters/setup-tflint@v4
+      - uses: terraform-linters/setup-tflint@v4
         with:
           tflint_version: v0.53.0
-      - run: tflint --init && tflint --recursive --format compact
+      - name: TFLint
         working-directory: infra/terraform
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tflint --init
+          tflint --recursive --format compact
 
+  trivy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
       - name: Install Trivy (pinned release, checksum verified)
-        # Marketplace tag `aquasecurity/trivy-action@0.28.0` does not exist and
-        # failed job setup. A pinned release binary is reproducible and has no
-        # third-party action resolution risk.
         run: |
           set -euo pipefail
-          # Resolve the current release instead of pinning a guessed version
-          # (0.57.1 404ed; the asset name pattern is stable, the version is not).
-          # Resolve via the release redirect header: the unauthenticated GitHub
-          # API returns 403 under rate limiting.
           tag="$(curl -fsSI https://github.com/aquasecurity/trivy/releases/latest \
             | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}' | sed 's#.*/tag/##')"
           version="${tag#v}"
           echo "trivy ${version}"
           base="https://github.com/aquasecurity/trivy/releases/download/${tag}"
-          # Keep the release filename: the checksum file references it by name, so
-          # renaming the asset made `sha256sum -c` fail with "cannot be read".
           asset="trivy_${version}_Linux-64bit.tar.gz"
           curl -fsSL -o "$asset" "${base}/${asset}"
           curl -fsSL -o trivy_checksums.txt "${base}/trivy_${version}_checksums.txt"
-          grep "trivy_${version}_Linux-64bit.tar.gz" trivy_checksums.txt | sha256sum -c -
+          grep "${asset}" trivy_checksums.txt | sha256sum -c -
           tar -xzf "$asset" trivy
           sudo install -m 0755 trivy /usr/local/bin/trivy
           trivy --version
-
       - name: Trivy IaC scan
-        # Gate on the reported findings rather than Trivy's exit code: v0.77
-        # exits 1 even on a clean report, which produced a false failure.
+        # Run from infra/terraform so the ignore file is resolved relative to the
+        # scan root (the previous absolute-path form was silently not applied).
+        # Gate on the REPORT, not Trivy's exit code, and enforce exception expiry
+        # so an accepted risk cannot quietly become permanent.
+        working-directory: infra/terraform
         run: |
           set -euo pipefail
-          trivy config --format json --output trivy-report.json \
-            --severity HIGH,CRITICAL --ignorefile infra/terraform/.trivyignore.yaml \
-            infra/terraform || true
-          python3 - <<'PY'
-          import json
-          report = json.load(open("trivy-report.json"))
+          trivy config --format json --output "$RUNNER_TEMP/trivy-report.json" \
+            --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml . || true
+          python3 - "$RUNNER_TEMP/trivy-report.json" .trivyignore.yaml <<'PY'
+          import datetime, json, sys, yaml
+
+          report = json.load(open(sys.argv[1]))
+          ignore = yaml.safe_load(open(sys.argv[2])) or {}
+          today = datetime.date.today()
+          expired = [
+              (e.get("id"), e.get("expiry"))
+              for e in (ignore.get("misconfigurations") or [])
+              if not e.get("expiry") or e["expiry"] < today
+          ]
           findings = [
-              f for result in (report.get("Results") or [])
-              for f in (result.get("Misconfigurations") or [])
+              f for r in (report.get("Results") or [])
+              for f in (r.get("Misconfigurations") or [])
               if f.get("Severity") in {"HIGH", "CRITICAL"}
           ]
-          print(f"trivy HIGH/CRITICAL findings: {len(findings)}")
+          print(f"trivy HIGH/CRITICAL findings after exceptions: {len(findings)}")
           for item in findings:
               print(f"  {item.get('ID')} {item.get('Title')} ({item.get('Target')})")
-          raise SystemExit(1 if findings else 0)
+          for entry_id, expiry in expired:
+              print(f"  EXPIRED EXCEPTION: {entry_id} expired {expiry}")
+          raise SystemExit(1 if findings or expired else 0)
           PY
 
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # The marketplace action requires a licence on private repositories; the
+        # pinned CLI needs none and scans the same history.
+        run: |
+          set -euo pipefail
+          tag="$(curl -fsSI https://github.com/gitleaks/gitleaks/releases/latest \
+            | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}' | sed 's#.*/tag/##')"
+          version="${tag#v}"
+          base="https://github.com/gitleaks/gitleaks/releases/download/${tag}"
+          asset="gitleaks_${version}_linux_x64.tar.gz"
+          curl -fsSL -o "$asset" "${base}/${asset}"
+          curl -fsSL -o checksums.txt "${base}/gitleaks_${version}_checksums.txt"
+          grep " ${asset}$" checksums.txt | sha256sum -c -
+          tar -xzf "$asset" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+          gitleaks detect --redact --no-banner --exit-code 1
 
-      - name: ShellCheck deploy scripts
-        # Explicit file list: `**` needs globstar, and an unmatched glob made the
-        # step fail without checking anything.
+  shell-and-compose:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck
         run: |
           set -euo pipefail
           mapfile -t scripts < <(find infra/scripts -name '*.sh' -type f | sort)
           printf 'checking %s scripts\n' "${#scripts[@]}"
           shellcheck --version
           shellcheck "${scripts[@]}"
-
       - name: Compose configuration validity
         run: docker compose -f infra/docker/compose.production.yml config --quiet
         env:
@@ -154,5 +179,5 @@ jobs:
           FRONTEND_IMAGE: example@sha256:1111111111111111111111111111111111111111111111111111111111111111
           POSTGRES_DB: vividgen
           POSTGRES_APP_USER: vividgen
-          POSTGRES_APP_PASSWORD: ci-placeholder-not-a-secret
-          REDIS_PASSWORD: ci-placeholder-not-a-secret
+          POSTGRES_APP_PASSWORD: compose-placeholder
+          REDIS_PASSWORD: compose-placeholder

@@ -28,6 +28,7 @@
     "rollback_compatible_heads": [
       "0028_project_archive"
     ],
-    "note": "Application rollback is only permitted when the deployed schema is one of rollback_compatible_heads. A destructive migration removes the head from this list and forces forward repair."
+    "prisma_migrations_applied": 1,
+    "note": "Application rollback is authorised only for the exact rollback image pair recorded here, and only while the deployed Alembic head is listed and the deployed Prisma migration count matches. A destructive migration removes the head from this list and forces reviewed forward repair."
   }
 }
