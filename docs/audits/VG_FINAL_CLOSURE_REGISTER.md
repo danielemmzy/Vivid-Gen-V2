@@ -201,6 +201,26 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 
 ---
 
+### Final candidate freeze record (functional closure)
+
+| Item | Value |
+| --- | --- |
+| Branch | `codex/performance-integration-clean` |
+| Published implementation SHA | `30dd6fd7c47d403e65c2f5ec9cf669a1092eebb7` |
+| Published state SHA (this record) | `815bcfb146744760d6cbae8e047cc269034982ed` |
+| Working tree | clean (`git status --porcelain` empty) |
+| Alembic head | `0028_project_archive` (28 revisions, `0001`–`0028`) |
+| Prisma auth migrations | 1 directory, applied by the migrate role on the PC lane |
+| Lockfiles | `frontend/package-lock.json` sha256 `42ddd7a8e8a5871e…`; `backend/requirements*.txt` and `pyproject.toml` hashed in the evidence manifest |
+| Mandatory suites | backend non-integration (729 passed), `tests/integration`, `tests/integration_recovered` (incl. archive concurrency), frontend unit (116), frontend email (24), Playwright editor/library journeys |
+| Build configuration | production Next.js (`next build`/`next start`) in the test-frontend image; pinned Python 3.12 backend image |
+| Launcher identity | `backend/scripts/run_pc_acceptance.ps1` + tested verdict module `app/testing/acceptance_verdict.py` |
+| External dependencies | Kevin's PC-execution clearance; owner decision-sheet items 1–9 |
+
+Not frozen as a release: no merge to `main`, no deployment.
+
+---
+
 ## Producer checkpoint — archive authority, Director entry, launcher ownership (FreePi)
 
 Recovered tip `e467259`. **Published `30dd6fd7c47d403e65c2f5ec9cf669a1092eebb7`.**
