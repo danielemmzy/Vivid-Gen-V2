@@ -89,3 +89,17 @@ the job. Next action: run the scan from the `infra/terraform` working directory 
 `--ignorefile .trivyignore.yaml`, or convert the exceptions to Trivy's own
 `trivy.yaml` ignore mechanism, then re-run. The exceptions themselves are already
 documented with owner, mitigation and 2026-06-30 expiry.
+
+## Final Gate A closure (candidate with green CI)
+
+| Area | Correction | Evidence |
+| --- | --- | --- |
+| Alembic authority | run-instance marker is now **mandatory**; missing marker fails closed | `verify-migration-target.py` |
+| Prisma authority | independent verifier runs in the **frontend** container against `DATABASE_URL` used by `prisma migrate deploy`, checking env, URL database/role/host, live `current_database()/current_user` and the marker row | `verify-prisma-target.mjs` |
+| Migration ordering | Alembic (core) then Prisma (auth), each gated by its own verifier before any write | `deploy.sh` |
+| Restore target | identity check extracted to a testable script; requires authorised DB name, instance marker, empty `core`/`auth` | `verify-restore-target.sh` |
+| Foreign-instance refusal | **executed** with two disposable PostgreSQL clusters both hosting `vividgen_restore_check`: authorised accepted, foreign refused, foreign DB unchanged, wrong marker refused — 4/4 pass | `test-restore-foreign-instance.sh` |
+| Rollback authority | approved **image pair** from the manifest; Alembic head **and** Prisma migration count must both match | `rollback.sh` |
+| Rollback controls | **executed** 4/4: approved pair ok; unapproved backend refused; mismatched pair refused; mutable tag refused | `test-rollback-authority.sh` |
+| Deleted-service references | no `render-worker` remains in any operational script | grep |
+| Security CI | five independent jobs, all green: https://github.com/danielemmzy/Vivid-Gen-V2/actions/runs/50793769393 | workflow run |
