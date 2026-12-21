@@ -8,6 +8,14 @@ on:
     paths:
       - "infra/**"
       - ".github/workflows/infrastructure-ci.yml"
+  push:
+    # The dedicated infrastructure branch can be validated directly. This job
+    # never authenticates to AWS, so pushing here cannot mutate cloud resources.
+    branches:
+      - feat/devops-production-infrastructure
+    paths:
+      - "infra/**"
+      - ".github/workflows/infrastructure-ci.yml"
   workflow_dispatch:
 
 permissions:
