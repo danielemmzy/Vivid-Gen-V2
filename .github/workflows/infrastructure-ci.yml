@@ -93,9 +93,10 @@ jobs:
           set -euo pipefail
           # Resolve the current release instead of pinning a guessed version
           # (0.57.1 404ed; the asset name pattern is stable, the version is not).
-          tag="$(curl -fsSL -H 'Accept: application/vnd.github+json' \
-            https://api.github.com/repos/aquasecurity/trivy/releases/latest \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')"
+          # Resolve via the release redirect header: the unauthenticated GitHub
+          # API returns 403 under rate limiting.
+          tag="$(curl -fsSI https://github.com/aquasecurity/trivy/releases/latest \
+            | tr -d '\r' | awk 'tolower($1)=="location:" {print $2}' | sed 's#.*/tag/##')"
           version="${tag#v}"
           echo "trivy ${version}"
           base="https://github.com/aquasecurity/trivy/releases/download/${tag}"
