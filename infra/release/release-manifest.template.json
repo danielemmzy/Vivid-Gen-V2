@@ -28,7 +28,12 @@
     "rollback_compatible_heads": [
       "0028_project_archive"
     ],
-    "prisma_migrations_applied": 1,
-    "note": "Application rollback is authorised only for the exact rollback image pair recorded here, and only while the deployed Alembic head is listed and the deployed Prisma migration count matches. A destructive migration removes the head from this list and forces reviewed forward repair."
+    "note": "Application rollback is authorised only for the exact image pair below, only while the deployed Alembic head is listed, and only while the deployed Prisma migration HISTORY (name + checksum + completion) matches schema.prisma_migrations exactly. A count match is insufficient. Destructive migrations remove the head and force reviewed forward repair.",
+    "prisma_migrations": [
+      {
+        "migration_name": "20260904154554_init_auth",
+        "checksum": "REPLACE_WITH_PRISMA_CHECKSUM"
+      }
+    ]
   }
 }

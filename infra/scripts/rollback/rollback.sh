@@ -25,20 +25,20 @@ done
 
 [ -f "$MANIFEST" ] || refuse "missing release manifest $MANIFEST"
 
-read -r approved_api approved_frontend approved_heads prisma_count <<<"$(python3 - "$MANIFEST" <<'PY'
+read -r approved_api approved_frontend approved_heads <<<"$(python3 - "$MANIFEST" <<'PY'
 import json, sys
 m = json.load(open(sys.argv[1]))
 schema = m.get("schema") or {}
 rb = m.get("rollback") or {}
 heads = schema.get("rollback_compatible_heads") or []
-count = schema.get("prisma_migrations_applied")
-if not rb.get("api") or not rb.get("frontend") or not heads or count is None:
-    print("", "", "", "")
+history = schema.get("prisma_migrations") or []
+if not rb.get("api") or not rb.get("frontend") or not heads or not history:
+    print("", "", "")
 else:
-    print(rb["api"], rb["frontend"], ",".join(heads), count)
+    print(rb["api"], rb["frontend"], ",".join(heads))
 PY
 )"
-[ -n "${approved_api:-}" ] || refuse "manifest does not record an approved rollback pair (api, frontend, head list, prisma count)"
+[ -n "${approved_api:-}" ] || refuse "manifest does not record an approved rollback pair (api, frontend, head list, Prisma history)"
 
 # Exact pair: an arbitrary digest may not inherit another release's approval.
 [ "$TARGET_API_IMAGE" = "$approved_api" ] \
@@ -54,15 +54,24 @@ case ",$approved_heads," in
   *) refuse "deployed head $deployed_head is not rollback-compatible for this pair (approved: $approved_heads) — use reviewed forward repair" ;;
 esac
 
-deployed_prisma="$(docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm frontend \
-  node -e 'const {PrismaClient}=require("@prisma/client");const p=new PrismaClient();
-  p.$queryRaw`SELECT count(*)::int AS n FROM auth."_prisma_migrations" WHERE finished_at IS NOT NULL`
-   .then(r=>{console.log(r[0].n);return p.$disconnect()}).catch(()=>{process.exit(1)})' 2>/dev/null | tail -1 || true)"
-[ -n "$deployed_prisma" ] || refuse "cannot read the deployed Prisma migration state; compatibility unproven"
-[ "$deployed_prisma" = "$prisma_count" ] \
-  || refuse "deployed Prisma migrations ($deployed_prisma) differ from the approved pair ($prisma_count) — use reviewed forward repair"
+# Prisma compatibility is an exact migration HISTORY check (names + checksums +
+# completion), not a count: two different histories can share a count.
+tmpdir="$(mktemp -d)"
+trap 'rm -rf "$tmpdir"' EXIT
+python3 -c 'import json,sys
+m=json.load(open(sys.argv[1]))
+json.dump(((m.get("schema") or {}).get("prisma_migrations") or []), sys.stdout)' \
+  "$MANIFEST" > "$tmpdir/approved.json"
+[ -s "$tmpdir/approved.json" ] || refuse "manifest records no approved Prisma migration history for this pair"
 
-echo "SCHEMA COMPATIBLE: alembic=$deployed_head prisma_migrations=$deployed_prisma for the approved pair"
+COMPOSE_FILE="$COMPOSE_FILE" RUNTIME_ENV="$RUNTIME_ENV" \
+  bash infra/scripts/verification/dump-prisma-history.sh > "$tmpdir/deployed.json" 2>/dev/null || true
+[ -s "$tmpdir/deployed.json" ] || refuse "cannot read the deployed Prisma migration history; compatibility unproven"
+
+bash infra/scripts/verification/prisma-history.sh "$tmpdir/deployed.json" "$tmpdir/approved.json" \
+  || refuse "deployed Prisma history is not the approved history for this image pair — use reviewed forward repair"
+
+echo "SCHEMA COMPATIBLE: alembic=$deployed_head and the approved Prisma history for this pair"
 
 API_IMAGE="$TARGET_API_IMAGE" FRONTEND_IMAGE="$TARGET_FRONTEND_IMAGE" \
   docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build \

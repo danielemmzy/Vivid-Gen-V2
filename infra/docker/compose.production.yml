@@ -121,6 +121,36 @@ services:
     networks: [data]
     <<: *logging
 
+  # One-shot Prisma migration job (NOT a long-running service).
+  #
+  # The frontend container is attached only to `edge` (it serves HTTP and must not
+  # reach the database), so it cannot run `prisma migrate deploy`. This job uses the
+  # same approved frontend image digest but joins the private `data` network, runs
+  # the target verifier first, and only then applies auth migrations. It is started
+  # explicitly by deploy.sh (`docker compose run --rm migrate-auth`) under the
+  # `migrate` profile, so `up` never launches it.
+  migrate-auth:
+    image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be an image digest reference}
+    profiles: ["migrate"]
+    restart: "no"
+    env_file: [./runtime.env]
+    depends_on:
+      postgres: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        node /opt/verify/verify-prisma-target.mjs
+        exec node node_modules/prisma/build/index.js migrate deploy
+    volumes:
+      - ./../scripts/verification:/opt/verify:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    networks: [data]
+    <<: *logging
+
   frontend:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be an image digest reference}
     restart: unless-stopped
