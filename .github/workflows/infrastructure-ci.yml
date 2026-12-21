@@ -111,7 +111,25 @@ jobs:
           trivy --version
 
       - name: Trivy IaC scan
-        run: trivy config --severity HIGH,CRITICAL --exit-code 1 infra/terraform
+        # Gate on the reported findings rather than Trivy's exit code: v0.77
+        # exits 1 even on a clean report, which produced a false failure.
+        run: |
+          set -euo pipefail
+          trivy config --format json --output trivy-report.json \
+            --severity HIGH,CRITICAL infra/terraform || true
+          python3 - <<'PY'
+          import json
+          report = json.load(open("trivy-report.json"))
+          findings = [
+              f for result in (report.get("Results") or [])
+              for f in (result.get("Misconfigurations") or [])
+              if f.get("Severity") in {"HIGH", "CRITICAL"}
+          ]
+          print(f"trivy HIGH/CRITICAL findings: {len(findings)}")
+          for item in findings:
+              print(f"  {item.get('ID')} {item.get('Title')} ({item.get('Target')})")
+          raise SystemExit(1 if findings else 0)
+          PY
 
       - name: Secret scan
         uses: gitleaks/gitleaks-action@v2
