@@ -1,5 +1,77 @@
 # Hermes final closure continuation
 
+## FreePi closure — archive authority, Director entry, launcher ownership (current)
+
+Agent: FreePi (sole engineer, no subagents). Branch `codex/performance-integration-clean`.
+Recovered tip `e467259419a669fad23d3e9421cf1163acc6e5e9` (clean, local == origin).
+**Published successor: `30dd6fd7c47d403e65c2f5ec9cf669a1092eebb7`.**
+
+### Kevin's two archive defects — corrected
+
+1. **Page-limited authority check.** `unarchive_project` inspected the newest 100
+   unarchived rows. It now calls `ProjectRepository.find_active_blocker`, an
+   unbounded owner-scoped existence query (`status IN active_statuses AND
+   archived_at IS NULL AND id != restoring_id`), returning one deterministic
+   blocker for the 409 payload.
+2. **Non-atomic check/write.** A transaction-scoped `pg_advisory_xact_lock` on the
+   owner key (`app.repository.projects.lock_owner_project_slot`) now wraps the
+   authority check and the mutation. The same lock is taken by project creation,
+   Director planning start and production start/resume, so restore cannot race a
+   second restore, a creation or an activation. The blocker identity is read
+   before rollback (rollback-expired ORM access previously raised instead of
+   returning a clean conflict).
+
+### Executed PostgreSQL evidence (disposable cluster, independent connections)
+
+- Migration `0028_project_archive` applied; 10/10 concurrency/authority checks
+  passed: older active project outside the newest page blocks restore; two
+  concurrent restores -> exactly one; restore vs creation serialized; restore vs
+  activation serialized; lifecycle status preserved; archive idempotent;
+  cross-account isolation; active/archived pages disjoint; cursor scope mismatch
+  rejected; refused restore leaves state unchanged.
+- **Negative control:** the same run with the lock disabled FAILS (both restores
+  succeed), so the checks really exercise serialization.
+- Durable coverage authored: `tests/integration_recovered/
+  test_project_archive_concurrency_recovered.py` (PC lane, pending execution).
+
+### Director entry defect — corrected
+
+`canEdit` (requires a completed shot) gated the Director brief, so a new project
+rendered "No scenes yet" with no entry point. Planning authority is now
+`canStartDirectorPlan(status, shotCount)` mirroring the backend
+`PLANNABLE_STATUSES`; a cancelled project explains that a new plan cannot start.
+
+### PC launcher (still awaiting Kevin's clearance)
+
+- Browser verdict now comes from the tested policy module
+  `app/testing/acceptance_verdict.py` (17 negative controls: zero-test, skipped,
+  flaky, unexpected, missing/empty/invalid report, missing mandatory spec, CLI
+  refusal).
+- Cleanup proves ownership: run-created container ids are recorded at startup and
+  teardown is refused if any container wearing the project label was not created
+  by this run. Cleanup notes record refusal/failure explicitly.
+
+### Verification
+
+Backend non-integration suite: **729 passed, 6 skipped** (FFmpeg absent).
+Frontend `test:unit` **116 passed**; `tsc --noEmit` exit 0; changed-file ESLint
+clean; launcher brace/paren balance checked statically (no PowerShell here).
+
+### Not executed
+
+Both PostgreSQL integration trees (authored, pending PC), Docker/Compose stack,
+registered worker+Redis, Playwright journeys, production Next.js build, live
+provider/payment/email/S3 effects, and every current-candidate visual capture
+(deferred by the Product Owner, not cancelled).
+
+### Exact next actions
+
+1. Kevin: review this checkpoint (archive authority, Director entry, launcher
+   ownership/verdict) and clear database-writing PC execution.
+2. PC: `run_pc_acceptance.ps1` on `30dd6fd` (applies 0028, runs the new
+   recovered tree including the archive concurrency regressions).
+3. Owner: decision-sheet items 1-6 (release) and 7-9 (deploy).
+
 ## FreePi functional closure — project archive contract (current)
 
 Agent: FreePi (sole engineer, no subagents). Branch `codex/performance-integration-clean`.

@@ -201,6 +201,28 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 
 ---
 
+## Producer checkpoint — archive authority, Director entry, launcher ownership (FreePi)
+
+Recovered tip `e467259`. **Published `30dd6fd7c47d403e65c2f5ec9cf669a1092eebb7`.**
+
+| Area | Correction | Evidence |
+| --- | --- | --- |
+| Archive authority (Kevin #A) | `find_active_blocker`: unbounded owner-scoped existence query replaces the newest-100 page scan. | Real PostgreSQL: older active project behind 120 newer rows still blocks. |
+| Archive atomicity (Kevin #B) | Owner-scoped `pg_advisory_xact_lock` wraps check + mutation; creation, Director planning and production start take the same lock. Blocker identity read before rollback. | Two concurrent restores -> `restored`/`conflict`; lock-disabled control -> both restored (RED). |
+| Director entry | Planning authority separated from editor authority (`canStartDirectorPlan` mirrors backend `PLANNABLE_STATUSES`); empty project now offers the brief. | Unit regression `8 passed`; route inspection. |
+| PC launcher verdict | Tested policy module `app/testing/acceptance_verdict.py` is the single source of truth; launcher invokes it. | 17 negative controls (zero-test/skipped/flaky/unexpected/missing report/spec/CLI). |
+| PC cleanup ownership | Run-created container ids recorded at startup; teardown refused for any foreign container under the project label; refusal recorded in cleanup notes. | Static review (no PowerShell on this host). |
+
+**Executed:** backend non-integration **729 passed, 6 skipped**; frontend `test:unit`
+**116 passed**; `tsc` 0; ESLint 0 errors; 10/10 disposable-PostgreSQL archive
+checks plus the lock-disabled negative control.
+
+**Pending:** the authored recovered suite `test_project_archive_concurrency_recovered.py`
+runs in the PC lane; Kevin's clearance for database-writing execution is still
+required. Visual acceptance remains deferred, not cancelled.
+
+---
+
 ## Producer checkpoint — functional closure: project archive contract (FreePi)
 
 Recovered tip `f4db87134577537e910555ea89cfa318b7e471dc`. **PD-77/PD-78 archive
