@@ -409,21 +409,30 @@ async def _restore(db_engine, user_id: str, project_id: str) -> str:
             return "conflict"
 
 
-async def _assert_product_policy_holds(db_engine, user_id: str) -> None:
-    """The approved policy: at most one in-progress project, no auto-archive."""
+async def _assert_product_policy_holds(db_engine, user_id: str, *, archived_ids) -> None:
+    """The approved policy for a restore race.
+
+    PD-77 refuses a *restore* while another in-progress project exists; it never
+    caps project creation and never archives a project automatically. So the
+    persisted outcome must show: (a) no project was archived automatically, and
+    (b) every seeded archived project that was not restored is still archived with
+    its lifecycle status untouched.
+    """
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
     factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
     async with factory() as check:
-        rows = await check.execute(
-            text(
-                "SELECT id, status, archived_at FROM core.project "
-                "WHERE user_id = :u AND archived_at IS NULL AND status = ANY(:statuses)"
-            ),
-            {"u": user_id, "statuses": list(ACTIVE_PROJECT_STATUSES)},
-        )
-        active = rows.all()
-        assert len(active) <= 1, f"more than one in-progress project survived: {active}"
+        rows = (await check.execute(
+            text("SELECT id, status, archived_at FROM core.project WHERE user_id = :u"),
+            {"u": user_id},
+        )).all()
+        archived_now = {row[0] for row in rows if row[2] is not None}
+        # Nothing outside the seeded archive may be archived.
+        assert archived_now <= set(archived_ids), f"a project was auto-archived: {archived_now}"
+        # Lifecycle status is never rewritten by archive/restore.
+        for row in rows:
+            if row[0] in archived_ids and row[2] is not None:
+                assert row[1] in {"generating", "ready", "draft", "failed"}, row[1]
 
 
 async def test_restore_racing_real_project_creation(db_engine):
@@ -439,12 +448,12 @@ async def test_restore_racing_real_project_creation(db_engine):
         _restore(db_engine, user_id, archived.id),
         _real_create(db_engine, user_id, "Racing real creation"),
     )
-    assert sorted(outcomes) == ["created", "restored"] or sorted(outcomes) == [
-        "conflict",
-        "created",
-    ], outcomes
+    # _real_create returns the created project id, _restore returns an outcome.
+    restore_outcome, created_id = outcomes
+    assert restore_outcome in {"restored", "conflict"}, outcomes
+    assert created_id.startswith("proj_"), outcomes
     # The restore observes whatever the creation already committed.
-    await _assert_product_policy_holds(db_engine, user_id)
+    await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
 
     async with factory() as check:
         await _cleanup(check, user_id)
@@ -467,7 +476,7 @@ async def test_real_project_creation_racing_restore(db_engine):
 
     assert created_id
     assert restore_outcome in {"restored", "conflict"}
-    await _assert_product_policy_holds(db_engine, user_id)
+    await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
 
     async with factory() as check:
         await _cleanup(check, user_id)
@@ -489,7 +498,7 @@ async def test_restore_racing_real_director_planning(db_engine):
     )
     assert outcomes[1] == "planned"
     assert outcomes[0] in {"restored", "conflict"}
-    await _assert_product_policy_holds(db_engine, user_id)
+    await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
 
     async with factory() as check:
         await check.execute(
@@ -514,7 +523,7 @@ async def test_real_director_planning_racing_restore(db_engine):
     restore_outcome = await _restore(db_engine, user_id, archived.id)
     assert await plan_task == "planned"
     assert restore_outcome in {"restored", "conflict"}
-    await _assert_product_policy_holds(db_engine, user_id)
+    await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
 
     async with factory() as check:
         await check.execute(

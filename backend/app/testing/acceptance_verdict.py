@@ -149,6 +149,11 @@ def main(argv: list[str] | None = None) -> int:
         default="",
         help="File of collected pytest node ids (one per line)",
     )
+    parser.add_argument(
+        "--pytest-executed",
+        default="",
+        help="File of executed pytest node ids (one per line)",
+    )
     parser.add_argument("--receipts-dir", default="", help="Run evidence directory")
     parser.add_argument("--candidate", default="", help="Expected candidate SHA")
     parser.add_argument("--run-id", default="", help="Expected acceptance run id")
@@ -162,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.pytest_inventory:
             collected = Path(args.pytest_inventory).read_text(encoding="utf-8").splitlines()
             verify_pytest_inventory(collected)
+            if args.pytest_executed:
+                executed = Path(args.pytest_executed).read_text(encoding="utf-8").splitlines()
+                reconcile_pytest_ids(collected, executed)
         if args.receipts_dir:
             if not args.candidate or not args.run_id:
                 raise VerdictError(
@@ -197,6 +205,27 @@ MANDATORY_PYTEST_ID_PREFIXES: tuple[str, ...] = (
     "tests/integration/",
     "tests/integration_recovered/",
 )
+
+def reconcile_pytest_ids(
+    expected_ids: Iterable[str], executed_ids: Iterable[str]
+) -> int:
+    """Every mandatory (collected) test id must appear in the executed report.
+
+    A tree being present is not enough: an individual mandatory test that was
+    deselected, skipped at collection or silently dropped must fail the verdict.
+    """
+    expected = {line.strip() for line in expected_ids if line and line.strip()}
+    executed = {line.strip() for line in executed_ids if line and line.strip()}
+    if not expected:
+        raise VerdictError("Expected pytest inventory is empty; the inventory is unproven")
+    missing = sorted(expected - executed)
+    if missing:
+        preview = ", ".join(missing[:5])
+        raise VerdictError(
+            f"{len(missing)} mandatory pytest test(s) were not executed: {preview}"
+        )
+    return len(expected)
+
 
 #: Required non-pytest receipts, relative to the run evidence directory.
 MANDATORY_RECEIPTS: tuple[str, ...] = (

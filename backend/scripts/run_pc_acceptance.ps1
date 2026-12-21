@@ -315,7 +315,8 @@ function Read-PlaywrightVerdict {
     # launcher cannot drift from the tested policy.
     $verdictArgs = @("-m", "app.testing.acceptance_verdict", "--playwright", $JsonPath,
         "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
-        "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"))
+        "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"),
+        "--pytest-executed", (Join-Path $evidenceDir "pytest-executed.txt"))
     Push-Location (Join-Path $repoRoot "backend")
     try {
         Invoke-Checked "acceptance verdict policy" $pythonExe $verdictArgs
@@ -332,6 +333,55 @@ function Read-PlaywrightVerdict {
     $script:BrowserVerdict = $verdict
     Write-Log ("BROWSER VERDICT: passed={0} unexpected={1} skipped={2} flaky={3}" -f $expected, $unexpected, $skipped, $flaky)
     return $verdict
+}
+
+function Assert-RunResourceOwnership {
+    <#
+      Prove every container wearing this Compose project label was created by
+      THIS run: each one must carry the run's instance id in its environment and
+      must have been created after the run started. A compose name, a loopback
+      address or a fresh container id alone is not ownership.
+    #>
+    param([string]$Stage)
+    if (-not $script:RunStartedAt) { throw "Run start time is not recorded; ownership cannot be proven" }
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $ids = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Could not enumerate run containers during [$Stage]" }
+    $containerIds = @($ids | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($containerIds.Count -eq 0) { throw "No containers found during [$Stage]; ownership cannot be proven" }
+    foreach ($id in $containerIds) {
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $id 2>&1)
+            $created = (& $script:DockerExe inspect --format "{{.Created}}" $id 2>&1 | Select-Object -First 1)
+            $code = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($code -ne 0) { throw "Could not inspect container $id during [$Stage]" }
+        $hasRunId = @($envDump | Where-Object { ([string]$_).Trim() -eq "VIVIDGEN_TEST_INSTANCE_ID=$($instanceId)" })
+        if ($hasRunId.Count -ne 1) {
+            throw "Container $id does not carry this run's instance id; refusing [$Stage]"
+        }
+        $createdAt = [datetime]::MinValue
+        if (-not [datetime]::TryParse([string]$created, [ref]$createdAt)) {
+            throw "Container $id has an unreadable creation time; refusing [$Stage]"
+        }
+        if ($createdAt.ToUniversalTime() -lt $script:RunStartedAt.AddSeconds(-5)) {
+            throw "Container $id predates this run; refusing [$Stage]"
+        }
+    }
+    $script:VerifiedContainerIds = $containerIds
+    Write-Log "OWNERSHIP [$Stage]: $($containerIds.Count) container(s) proven to belong to run $($instanceId)"
 }
 
 function Assert-CleanupOwnership {
@@ -526,6 +576,7 @@ try {
     # One acceptance run identity, written into every receipt so evidence from a
     # different run can never be reconciled into this verdict.
     $script:RunId = $instanceId
+    $script:RunStartedAt = (Get-Date).ToUniversalTime()
     $passwords = @{
         postgres = New-HexSecret 32
         app = New-HexSecret 32
@@ -574,6 +625,11 @@ try {
     Wait-ServiceHealthy "test-postgres" 180
     Wait-ServiceHealthy "test-redis" 120
     Invoke-Checked "verify infrastructure isolation" $pythonExe @($verifierPath, "--infrastructure-only")
+
+    # Ownership must be proven BEFORE migrations, fixtures or any application
+    # database write. Migrations run in `docker compose run` against the database
+    # this run created, so the identity check gates them.
+    Assert-RunResourceOwnership "before migrations"
 
     Write-Log "PHASE migrations and authority readback"
     Invoke-Checked "apply Alembic core migrations" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-core"))
@@ -655,6 +711,8 @@ try {
     $script:PhaseResults += [pscustomobject]@{ label = "live isolation endpoint identity"; exit_code = 0 }
     Write-Log "Frontend/backend live database isolation identity confirmed"
 
+    Assert-RunResourceOwnership "before application writes"
+
     Write-Log "PHASE recovered backend tests"
     # The complete maintained inventory, not a hand-picked subset: recovered
     # interruption/ledger regressions, the PostgreSQL integration tree, and
@@ -668,14 +726,14 @@ try {
         "tests/test_dubbing_admission_refusal.py",
         "tests/test_isolated_test_environment.py"
     )
-    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q") + $runnerTestArgs
+    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q", "-v") + $runnerTestArgs
     Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
     [void](Assert-PytestSummary "isolated backend recovered tests")
 
     Write-Log "PHASE backend unit tests"
     $unitTestArgs = @(
         "run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
-        "test-runner", "python", "-m", "pytest", "-q",
+        "test-runner", "python", "-m", "pytest", "-q", "-v",
         "tests", "--ignore=tests/integration", "--ignore=tests/integration_recovered"
     )
     Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
@@ -692,6 +750,7 @@ try {
     $collectedPath = Join-Path $evidenceDir "pytest-collected.txt"
     [System.IO.File]::WriteAllLines($collectedPath, @($script:LastOutput), (New-Object System.Text.UTF8Encoding($false)))
     Write-Log "Mandatory pytest inventory recorded: $collectedPath"
+    if (-not (Test-Path -LiteralPath $collectedPath)) { throw "Mandatory pytest inventory receipt was not saved" }
 
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
@@ -813,6 +872,7 @@ finally {
                 "--playwright", (Join-Path $evidenceDir "playwright-report.json"),
                 "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
                 "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"),
+                "--pytest-executed", (Join-Path $evidenceDir "pytest-executed.txt"),
                 "--receipts-dir", $evidenceDir,
                 "--candidate", $headSha, "--run-id", $script:RunId)
             Push-Location (Join-Path $repoRoot "backend")
@@ -825,7 +885,13 @@ finally {
         }
     }
     catch {
-        Write-Host ("Failed to write evidence summary: " + $_.Exception.Message)
+        # Evidence is mandatory: a failed or unverifiable receipt can never be
+        # reported as acceptance. This failure must survive cleanup and produce a
+        # non-zero exit code.
+        $script:FinalStatus = "failed"
+        $script:FinalError = "evidence failure: " + $_.Exception.Message
+        Write-Host ("Failed to write/validate mandatory evidence: " + $_.Exception.Message)
+        Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
     }
 }
 

@@ -229,3 +229,15 @@ def test_a_partial_verdict_receipt_is_refused(tmp_path):
     with pytest.raises(VerdictError) as raised:
         require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
     assert "partial" in str(raised.value)
+
+
+def test_an_individual_omitted_pytest_id_is_refused():
+    from app.testing.acceptance_verdict import reconcile_pytest_ids
+
+    expected = ["tests/test_a.py::test_1", "tests/test_a.py::test_2"]
+    assert reconcile_pytest_ids(expected, ["tests/test_a.py::test_1", "tests/test_a.py::test_2"]) == 2
+    with pytest.raises(VerdictError) as raised:
+        reconcile_pytest_ids(expected, ["tests/test_a.py::test_1"])
+    assert "test_2" in str(raised.value)
+    with pytest.raises(VerdictError):
+        reconcile_pytest_ids([], [])

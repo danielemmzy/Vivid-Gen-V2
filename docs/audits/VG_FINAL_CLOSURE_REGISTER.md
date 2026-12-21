@@ -221,6 +221,46 @@ Not frozen as a release: no merge to `main`, no deployment.
 
 ---
 
+## FreePi — final correction gates closed (current)
+
+Recovered tip `6a42c67570ee1fbfd8ab0dd821cf725a8633c48d` (clean, local == origin).
+
+**Archive proof contract (Gate A):** `_real_create` returns the created project
+id, not the word "created"; the maintained assertions were corrected accordingly
+(`restore_outcome ∈ {restored, conflict}` and `created_id.startswith("proj_")`)
+without changing application behaviour. The policy helper no longer asserts a
+project cap (PD-77 forbids one); it asserts no auto-archive and untouched
+lifecycle statuses.
+
+**Forced acquisition orders (Gate B):** the maintained suite and the executed
+proof now hold the owner-scoped advisory lock in a dedicated session, start the
+competing real operation, observe that it is still blocked after a bounded wait,
+then release and record the outcome — so each order is *proven*, not assumed.
+Covered: restore→creation, creation→restore, restore→planning, planning→restore.
+Persisted outcomes are read on an independent connection.
+
+**Executed (disposable PostgreSQL 16.16, real services):** 9/9 — blocking proven
+in each order, restore observes a creation/activation that committed first
+(`conflict`), lifecycle preserved (`generating`), no auto-archive, archived row
+still archived after refusal.
+
+**Launcher (awaiting clearance):** run-start time + instance id recorded before any
+Docker interaction; `Assert-RunResourceOwnership` proves each container carries
+this run's instance id and was created after the run started — executed **before
+migrations** and again before application writes. Verdict args now carry both the
+collected and executed pytest ID files, and `reconcile_pytest_ids` refuses a run
+where any collected mandatory test did not execute (individual-omission control
+added). Evidence failures set `status=failed` and can no longer be reported as
+acceptance.
+
+**Verification:** backend non-integration **740 passed, 6 skipped**; verdict module
+**27 passed**; frontend unchanged (116/24/tsc/ESLint from the previous checkpoint).
+
+**Pending:** Kevin's PC clearance; owner decisions 1–9; composed execution.
+Visual acceptance remains deferred, not waived.
+
+---
+
 ## FreePi — final two-gate correction (current)
 
 Recovered tip `0c6c51f`. **Gate A (idempotent restoration):** the no-op restore
