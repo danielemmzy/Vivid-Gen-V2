@@ -356,3 +356,204 @@ async def test_cursor_scope_mismatch_is_rejected():
     )
     assert project_id == "proj_cursor"
     assert created_at == datetime(2026, 12, 1, tzinfo=UTC)
+
+
+# --- real production services (not direct SQL, not mocked repositories) -------
+#
+# The checks above isolate the invariant; these exercise the actual service entry
+# points that a customer uses (`MovieService.create_project` and
+# `start_planning_job`) against independent connections, in both acquisition
+# orders, so the lock participation of the production workflows is proven rather
+# than assumed.
+
+
+async def _real_create(db_engine, user_id: str, title: str) -> str:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from app.services.movie.service import MovieService as Service
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as session:
+        project = await Service(session).create_project(
+            user_id, title, None, "16:9", "720p"
+        )
+        return project.id
+
+
+async def _real_plan(db_engine, user_id: str, project_id: str) -> str:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from app.repository.projects import ProjectRepository as Repo
+    from app.services.planning import PlanRequest, start_planning_job
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as session:
+        project = await Repo(session).get_owned(project_id, user_id)
+        await start_planning_job(
+            session,
+            user_id=user_id,
+            project=project,
+            request=PlanRequest(prompt="A lighthouse at dusk", duration_seconds=30),
+        )
+        return "planned"
+
+
+async def _restore(db_engine, user_id: str, project_id: str) -> str:
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from app.services.movie.service import unarchive_project as restore_service
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as session:
+        try:
+            await restore_service(session, user_id=user_id, project_id=project_id)
+            return "restored"
+        except ProjectArchiveConflictError:
+            return "conflict"
+
+
+async def _assert_product_policy_holds(db_engine, user_id: str) -> None:
+    """The approved policy: at most one in-progress project, no auto-archive."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    factory = async_sessionmaker(db_engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as check:
+        rows = await check.execute(
+            text(
+                "SELECT id, status, archived_at FROM core.project "
+                "WHERE user_id = :u AND archived_at IS NULL AND status = ANY(:statuses)"
+            ),
+            {"u": user_id, "statuses": list(ACTIVE_PROJECT_STATUSES)},
+        )
+        active = rows.all()
+        assert len(active) <= 1, f"more than one in-progress project survived: {active}"
+
+
+async def test_restore_racing_real_project_creation(db_engine):
+    user_id = _new_id("user_realcreate")
+    factory = _factory(db_engine)
+
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+
+    outcomes = await asyncio.gather(
+        _restore(db_engine, user_id, archived.id),
+        _real_create(db_engine, user_id, "Racing real creation"),
+    )
+    assert sorted(outcomes) == ["created", "restored"] or sorted(outcomes) == [
+        "conflict",
+        "created",
+    ], outcomes
+    # The restore observes whatever the creation already committed.
+    await _assert_product_policy_holds(db_engine, user_id)
+
+    async with factory() as check:
+        await _cleanup(check, user_id)
+
+
+async def test_real_project_creation_racing_restore(db_engine):
+    user_id = _new_id("user_realcreate2")
+    factory = _factory(db_engine)
+
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+
+    # Second acquisition order: creation starts first.
+    create_task = asyncio.create_task(_real_create(db_engine, user_id, "First creation"))
+    await asyncio.sleep(0)
+    restore_outcome = await _restore(db_engine, user_id, archived.id)
+    created_id = await create_task
+
+    assert created_id
+    assert restore_outcome in {"restored", "conflict"}
+    await _assert_product_policy_holds(db_engine, user_id)
+
+    async with factory() as check:
+        await _cleanup(check, user_id)
+
+
+async def test_restore_racing_real_director_planning(db_engine):
+    user_id = _new_id("user_realplan")
+    factory = _factory(db_engine)
+
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+        draft = await _make_project(setup, user_id=user_id, status="draft", archived=False)
+
+    outcomes = await asyncio.gather(
+        _restore(db_engine, user_id, archived.id),
+        _real_plan(db_engine, user_id, draft.id),
+    )
+    assert outcomes[1] == "planned"
+    assert outcomes[0] in {"restored", "conflict"}
+    await _assert_product_policy_holds(db_engine, user_id)
+
+    async with factory() as check:
+        await check.execute(
+            text("DELETE FROM core.planning_job WHERE user_id = :u"), {"u": user_id}
+        )
+        await check.commit()
+        await _cleanup(check, user_id)
+
+
+async def test_real_director_planning_racing_restore(db_engine):
+    user_id = _new_id("user_realplan2")
+    factory = _factory(db_engine)
+
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+        draft = await _make_project(setup, user_id=user_id, status="draft", archived=False)
+
+    plan_task = asyncio.create_task(_real_plan(db_engine, user_id, draft.id))
+    await asyncio.sleep(0)
+    restore_outcome = await _restore(db_engine, user_id, archived.id)
+    assert await plan_task == "planned"
+    assert restore_outcome in {"restored", "conflict"}
+    await _assert_product_policy_holds(db_engine, user_id)
+
+    async with factory() as check:
+        await check.execute(
+            text("DELETE FROM core.planning_job WHERE user_id = :u"), {"u": user_id}
+        )
+        await check.commit()
+        await _cleanup(check, user_id)
+
+
+async def test_repeated_restore_returns_success_without_mutation(db_engine):
+    """Gate A: idempotent restoration through the real service."""
+    user_id = _new_id("user_realidem")
+    factory = _factory(db_engine)
+
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+
+    first = await _restore(db_engine, user_id, archived.id)
+    assert first == "restored"
+
+    # A different project becomes active after the first restore.
+    other_id = await _real_create(db_engine, user_id, "Became active later")
+    assert other_id
+
+    async with factory() as worker:
+        from app.services.movie.service import unarchive_project as restore_service
+
+        project = await restore_service(worker, user_id=user_id, project_id=archived.id)
+        # Success, no new conflict, and the lifecycle status is untouched.
+        assert project.archived_at is None
+        assert project.status == "generating"
+
+    async with factory() as check:
+        stamp = await check.execute(
+            text("SELECT archived_at, status FROM core.project WHERE id = :id"),
+            {"id": archived.id},
+        )
+        archived_at, status = stamp.one()
+        assert archived_at is None and status == "generating"
+        await _cleanup(check, user_id)

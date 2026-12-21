@@ -144,14 +144,34 @@ def main(argv: list[str] | None = None) -> int:
         default=[],
         help="Spec file that must appear in the report (repeatable)",
     )
+    parser.add_argument(
+        "--pytest-inventory",
+        default="",
+        help="File of collected pytest node ids (one per line)",
+    )
+    parser.add_argument("--receipts-dir", default="", help="Run evidence directory")
+    parser.add_argument("--candidate", default="", help="Expected candidate SHA")
+    parser.add_argument("--run-id", default="", help="Expected acceptance run id")
     args = parser.parse_args(argv)
 
     try:
-        verdict = playwright_verdict(
-            load_playwright_report(args.playwright), required_specs=args.required_spec
-        )
+        report = load_playwright_report(args.playwright)
+        verdict = playwright_verdict(report, required_specs=args.required_spec)
+        if args.required_spec:
+            verify_playwright_inventory(report, required_specs=args.required_spec)
+        if args.pytest_inventory:
+            collected = Path(args.pytest_inventory).read_text(encoding="utf-8").splitlines()
+            verify_pytest_inventory(collected)
+        if args.receipts_dir:
+            if not args.candidate or not args.run_id:
+                raise VerdictError(
+                    "Receipt verification requires --candidate and --run-id"
+                )
+            require_receipts(
+                args.receipts_dir, candidate_sha=args.candidate, run_id=args.run_id
+            )
     except VerdictError as exc:
-        print(f"BROWSER VERDICT REFUSED: {exc}", file=sys.stderr)
+        print(f"ACCEPTANCE VERDICT REFUSED: {exc}", file=sys.stderr)
         return 1
     print(
         f"BROWSER VERDICT: passed={verdict.passed} unexpected={verdict.unexpected} "
@@ -162,3 +182,103 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+# --- mandatory inventory and evidence receipts -----------------------------
+#
+# A positive test count proves nothing about *which* tests ran. These functions
+# bind the frozen mandatory inventory to the exact candidate and refuse a verdict
+# when a required identifier is absent, a report is malformed, or a required
+# receipt is missing, unreadable or belongs to another run/candidate.
+
+#: Trees/specs that must contribute executed tests to a complete verdict.
+MANDATORY_PYTEST_ID_PREFIXES: tuple[str, ...] = (
+    "tests/",
+    "tests/integration/",
+    "tests/integration_recovered/",
+)
+
+#: Required non-pytest receipts, relative to the run evidence directory.
+MANDATORY_RECEIPTS: tuple[str, ...] = (
+    "runner.log",
+    "summary.json",
+    "playwright-report.json",
+    "pytest-collected.txt",
+)
+
+
+def verify_pytest_inventory(
+    collected_ids: Iterable[str], *, required_prefixes: Iterable[str] = MANDATORY_PYTEST_ID_PREFIXES
+) -> int:
+    """Refuse a run that omitted a mandatory test tree (even if it all passed)."""
+    ids = [line.strip() for line in collected_ids if line and line.strip()]
+    if not ids:
+        raise VerdictError("No collected pytest identifiers; the inventory is unproven")
+    missing = [
+        prefix
+        for prefix in required_prefixes
+        if not any(item.startswith(prefix) for item in ids)
+    ]
+    if missing:
+        raise VerdictError(
+            "Mandatory pytest inventory is missing: " + ", ".join(sorted(missing))
+        )
+    return len(ids)
+
+
+def verify_playwright_inventory(
+    report: dict, *, required_specs: Iterable[str], required_projects: Iterable[str] = ("chromium",)
+) -> int:
+    """Refuse a browser run that skipped a mandatory spec or project."""
+    serialized = json.dumps(report)
+    missing_specs = [spec for spec in required_specs if spec not in serialized]
+    if missing_specs:
+        raise VerdictError(
+            "Mandatory browser spec(s) not executed: " + ", ".join(sorted(missing_specs))
+        )
+    missing_projects = [
+        name for name in required_projects if f'"{name}"' not in serialized
+    ]
+    if missing_projects:
+        raise VerdictError(
+            "Mandatory browser project(s) not executed: " + ", ".join(sorted(missing_projects))
+        )
+    return len(list(required_specs))
+
+
+def require_receipts(
+    directory: str | Path,
+    *,
+    candidate_sha: str,
+    run_id: str,
+    required: Iterable[str] = MANDATORY_RECEIPTS,
+) -> list[str]:
+    """Every stage must leave evidence that belongs to this run and candidate."""
+    base = Path(directory)
+    if not base.is_dir():
+        raise VerdictError(f"Evidence directory is missing: {base}")
+    missing = [name for name in required if not (base / name).is_file()]
+    if missing:
+        raise VerdictError("Missing mandatory evidence receipt(s): " + ", ".join(sorted(missing)))
+    summary = base / "summary.json"
+    raw = summary.read_text(encoding="utf-8")
+    if not raw.strip():
+        raise VerdictError("summary.json is empty")
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise VerdictError("summary.json is not valid JSON") from exc
+    candidate = (payload.get("candidate") or {}).get("head_sha")
+    if candidate != candidate_sha:
+        raise VerdictError(
+            f"Evidence belongs to candidate {candidate!r}, not {candidate_sha!r}"
+        )
+    recorded_run = payload.get("run_id")
+    if recorded_run != run_id:
+        raise VerdictError(
+            f"Evidence belongs to run {recorded_run!r}, not {run_id!r}"
+        )
+    verdict = payload.get("verdict")
+    if verdict != "complete":
+        raise VerdictError(f"Evidence verdict is {verdict!r}, not 'complete'")
+    return sorted(required)

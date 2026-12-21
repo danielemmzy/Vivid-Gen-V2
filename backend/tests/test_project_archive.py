@@ -190,3 +190,27 @@ async def test_restore_of_a_non_archived_project_is_a_no_op(api):
 
     assert response.status_code == 200, response.text
     assert project.archived_at is None
+
+
+@pytest.mark.asyncio
+async def test_repeated_restore_is_a_successful_no_op(api):
+    """A second restore returns success, does not mutate, and does not conflict.
+
+    Regression: the no-op branch rolled back and then returned the ORM instance,
+    so the endpoint serialized expired attributes and failed instead of returning
+    the project. A conflict also must not appear merely because another project
+    became active after the first restore.
+    """
+    restored = _project(archived_at=None, status="generating")
+    FakeProjectRepository.project = restored
+    # A project that became active after the first restore must not matter here.
+    FakeProjectRepository.blocker = _project(id="proj_now_active", status="planning")
+
+    response = await api.post("/api/v1/projects/proj_1/unarchive")
+
+    assert response.status_code == 200, response.text
+    assert restored.archived_at is None
+    assert restored.status == "generating"
+    # The authority check is only consulted for an archived project.
+    assert not [c for c in FakeProjectRepository.calls if c.get("check") == "active_blocker"]
+    assert FakeProjectRepository.locks, "the owner slot lock must still be taken"

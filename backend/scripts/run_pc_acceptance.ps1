@@ -314,7 +314,8 @@ function Read-PlaywrightVerdict {
     # (backend/app/testing/acceptance_verdict.py). Running it here means the
     # launcher cannot drift from the tested policy.
     $verdictArgs = @("-m", "app.testing.acceptance_verdict", "--playwright", $JsonPath,
-        "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts")
+        "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
+        "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"))
     Push-Location (Join-Path $repoRoot "backend")
     try {
         Invoke-Checked "acceptance verdict policy" $pythonExe $verdictArgs
@@ -522,6 +523,9 @@ try {
     }
 
     $instanceId = [guid]::NewGuid().ToString("d")
+    # One acceptance run identity, written into every receipt so evidence from a
+    # different run can never be reconciled into this verdict.
+    $script:RunId = $instanceId
     $passwords = @{
         postgres = New-HexSecret 32
         app = New-HexSecret 32
@@ -677,6 +681,18 @@ try {
     Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
     [void](Assert-PytestSummary "isolated backend unit tests")
 
+    # Exact-inventory proof: a positive pass count does not show *which* tests
+    # ran, and a complete verdict must not be possible after omitting a tree.
+    $collectArgs = @(
+        "run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
+        "test-runner", "python", "-m", "pytest", "--collect-only", "-q",
+        "tests"
+    )
+    Invoke-Checked "collect mandatory pytest inventory" $script:DockerExe ($composeBase + $collectArgs)
+    $collectedPath = Join-Path $evidenceDir "pytest-collected.txt"
+    [System.IO.File]::WriteAllLines($collectedPath, @($script:LastOutput), (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "Mandatory pytest inventory recorded: $collectedPath"
+
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
         $fixtureSeedAttempted = $true
@@ -760,6 +776,7 @@ finally {
         $summary = [ordered]@{
             generated_at_utc = (Get-Date).ToUniversalTime().ToString("o")
             status = $script:FinalStatus
+            run_id = $script:RunId
             error = $script:FinalError
             evidence_directory = $evidenceDir
             candidate = [ordered]@{
@@ -788,6 +805,24 @@ finally {
             (New-Object System.Text.UTF8Encoding($false))
         )
         Write-Log "Evidence summary written: $summaryPath"
+
+        if (-not $SkipBrowser -and $script:FinalStatus -eq "passed") {
+            # Last gate: every mandatory receipt must exist, be readable and
+            # belong to this run and candidate, or the run is not a verdict.
+            $receiptArgs = @("-m", "app.testing.acceptance_verdict",
+                "--playwright", (Join-Path $evidenceDir "playwright-report.json"),
+                "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
+                "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"),
+                "--receipts-dir", $evidenceDir,
+                "--candidate", $headSha, "--run-id", $script:RunId)
+            Push-Location (Join-Path $repoRoot "backend")
+            try {
+                Invoke-Checked "final evidence receipt reconciliation" $pythonExe $receiptArgs
+            }
+            finally {
+                Pop-Location
+            }
+        }
     }
     catch {
         Write-Host ("Failed to write evidence summary: " + $_.Exception.Message)

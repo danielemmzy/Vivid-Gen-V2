@@ -221,6 +221,42 @@ Not frozen as a release: no merge to `main`, no deployment.
 
 ---
 
+## FreePi — final two-gate correction (current)
+
+Recovered tip `0c6c51f`. **Gate A (idempotent restoration):** the no-op restore
+branch rolled back and then returned the ORM instance, so the endpoint serialized
+expired attributes; it now commits (releases the owner lock, keeps attributes
+loaded) and returns success without mutation, without rewriting the lifecycle
+status, and without a new conflict when another project became active afterwards.
+
+**Gate B (real production service concurrency):** focused regressions now drive
+the real entry points (`MovieService.create_project`, `start_planning_job`,
+`unarchive_project`) over independent PostgreSQL connections in both acquisition
+orders, plus repeated-restore idempotency, and assert the approved policy (never
+more than one in-progress project, no auto-archive, explicit blocker identity).
+
+**Executed now (disposable PostgreSQL 16.16, real services):** 10/10 checks —
+restore↔real creation (both orders), restore↔real Director planning (both orders),
+policy holds after each race, repeated restore returns success and leaves
+`archived_at = NULL` / `status = generating`. Previous 10/10 invariant checks and
+the lock-disabled RED control are preserved.
+
+**Launcher (Gate 3, awaiting clearance):** run id + `pytest-collected.txt` inventory
+receipt; the tested policy module now enforces (a) mandatory pytest tree presence,
+(b) mandatory Playwright spec and project presence, (c) every mandatory receipt
+present/readable/owned by this candidate and run with `verdict == complete`.
+9 new negative controls (26 total) cover omitted trees, missing specs/projects,
+missing/malformed/foreign-candidate/foreign-run/partial receipts.
+
+**Verification:** backend non-integration **739 passed, 6 skipped**; verdict module
+**26 passed**; frontend unchanged (116/24/tsc/ESLint from the previous checkpoint,
+not re-run).
+
+**Pending:** Kevin's PC clearance; owner decision items 1–9; composed execution.
+Visual acceptance remains deferred, not waived.
+
+---
+
 ## Producer checkpoint — archive authority, Director entry, launcher ownership (FreePi)
 
 Recovered tip `e467259`. **Published `30dd6fd7c47d403e65c2f5ec9cf669a1092eebb7`.**

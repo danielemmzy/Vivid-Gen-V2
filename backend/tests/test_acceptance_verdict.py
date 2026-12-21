@@ -25,6 +25,7 @@ def _report(**stats) -> dict:
     return {
         "stats": base,
         "suites": [{"title": "editor.spec.ts"}, {"title": "library.spec.ts"}],
+        "config": {"projects": [{"name": "chromium"}]},
     }
 
 
@@ -133,3 +134,98 @@ def test_the_cli_accepts_a_complete_report(tmp_path):
         )
         == 0
     )
+
+
+# --- mandatory inventory + receipt refusals ---------------------------------
+
+from app.testing.acceptance_verdict import (  # noqa: E402
+    require_receipts,
+    verify_playwright_inventory,
+    verify_pytest_inventory,
+)
+
+
+def test_a_run_that_omitted_a_mandatory_pytest_tree_is_refused():
+    executed = ["tests/test_a.py::test_one", "tests/test_b.py::test_two"]
+    assert verify_pytest_inventory(executed, required_prefixes=("tests/",)) == 2
+    with pytest.raises(VerdictError) as raised:
+        verify_pytest_inventory(
+            executed,
+            required_prefixes=("tests/test_a.py", "tests/integration/"),
+        )
+    assert "tests/integration/" in str(raised.value)
+
+
+def test_an_empty_pytest_inventory_is_refused():
+    with pytest.raises(VerdictError):
+        verify_pytest_inventory([])
+
+
+def test_a_browser_run_without_a_required_project_is_refused():
+    report = _report()
+    report["config"] = {"projects": [{"name": "chromium"}]}
+    assert verify_playwright_inventory(
+        report, required_specs=SPECS, required_projects=("chromium",)
+    ) == 2
+    with pytest.raises(VerdictError):
+        verify_playwright_inventory(
+            report, required_specs=SPECS, required_projects=("chromium", "mobile-safari")
+        )
+
+
+def _write_receipts(tmp_path, *, sha="a" * 40, run_id="run-1", verdict="complete"):
+    for name in ("runner.log", "playwright-report.json", "pytest-collected.txt"):
+        (tmp_path / name).write_text("evidence", encoding="utf-8")
+    (tmp_path / "summary.json").write_text(
+        json.dumps(
+            {
+                "run_id": run_id,
+                "candidate": {"head_sha": sha},
+                "verdict": verdict,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def test_complete_receipts_for_this_candidate_and_run_are_accepted(tmp_path):
+    _write_receipts(tmp_path)
+    assert require_receipts(
+        tmp_path, candidate_sha="a" * 40, run_id="run-1"
+    ) == ["playwright-report.json", "pytest-collected.txt", "runner.log", "summary.json"]
+
+
+def test_a_missing_receipt_is_refused(tmp_path):
+    _write_receipts(tmp_path)
+    (tmp_path / "runner.log").unlink()
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
+    assert "runner.log" in str(raised.value)
+
+
+def test_a_receipt_from_another_candidate_is_refused(tmp_path):
+    _write_receipts(tmp_path, sha="b" * 40)
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
+    assert "candidate" in str(raised.value)
+
+
+def test_a_receipt_from_another_run_is_refused(tmp_path):
+    _write_receipts(tmp_path, run_id="run-2")
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
+    assert "run" in str(raised.value)
+
+
+def test_a_malformed_summary_receipt_is_refused(tmp_path):
+    _write_receipts(tmp_path)
+    (tmp_path / "summary.json").write_text("{broken", encoding="utf-8")
+    with pytest.raises(VerdictError):
+        require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
+
+
+def test_a_partial_verdict_receipt_is_refused(tmp_path):
+    _write_receipts(tmp_path, verdict="partial")
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha="a" * 40, run_id="run-1")
+    assert "partial" in str(raised.value)

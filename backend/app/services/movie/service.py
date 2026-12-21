@@ -606,7 +606,12 @@ async def unarchive_project(session, *, user_id: str, project_id: str):
         await session.rollback()
         raise ProjectNotFoundError("Project not found", details={"project_id": project_id})
     if project.archived_at is None:
-        await session.rollback()
+        # Idempotent restoration: an already-restored project is a success and
+        # must not be re-mutated, must not rewrite lifecycle status, and must not
+        # start reporting a conflict just because another project became active
+        # afterwards. Commit (instead of rolling back) so the returned instance
+        # keeps its loaded attributes and the advisory lock is released.
+        await session.commit()
         return project
 
     blocker = await repo.find_active_blocker(
