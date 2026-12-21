@@ -175,3 +175,71 @@ jobs:
           POSTGRES_APP_USER: vividgen
           POSTGRES_APP_PASSWORD: compose-placeholder
           REDIS_PASSWORD: compose-placeholder
+
+  prisma-image-execution:
+    # Proves the verification/migration pair can actually EXECUTE inside the real
+    # frontend image — a topology test cannot show that. Uses a throwaway Postgres
+    # service, synthetic values and the image's own node_modules (no dynamic
+    # installs). This is CI evidence for image executability only; a full
+    # deployment rehearsal remains Milestone B.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16.4-alpine
+        env:
+          POSTGRES_DB: vividgen_ci
+          POSTGRES_USER: vividgen_ci
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vividgen_ci -d vividgen_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the migration stage of the real frontend image
+        run: |
+          set -euo pipefail
+          docker build -f frontend/Dockerfile.test --target migrate \
+            -t vividgen-migrate:ci frontend
+
+      - name: Prisma client resolves inside the image
+        run: |
+          set -euo pipefail
+          docker run --rm --entrypoint node vividgen-migrate:ci -e \
+            'import("@prisma/client").then(()=>console.log("CLIENT_RESOLVED")).catch(e=>{console.error(e.message);process.exit(1)})' \
+            | tee client-resolution.log
+          grep -q CLIENT_RESOLVED client-resolution.log
+
+      - name: Verifier mounted at /app/verify loads the client and refuses a wrong target
+        run: |
+          set -euo pipefail
+          out=$(docker run --rm \
+            -v "$PWD/infra/scripts/verification:/app/verify:ro" \
+            -e APP_ENV=staging -e MIGRATION_TARGET_ENV=staging \
+            -e POSTGRES_DB=vividgen_ci -e POSTGRES_APP_USER=vividgen_ci \
+            -e MIGRATION_TARGET_INSTANCE_ID=ci-run \
+            -e DATABASE_URL='postgresql://vividgen_ci:ci-only-not-a-secret@127.0.0.1:5432/vividgen_ci' \
+            --entrypoint node vividgen-migrate:ci /app/verify/verify-prisma-target.mjs 2>&1 || true)
+          echo "$out"
+          case "$out" in
+            *"PRISMA CLIENT UNAVAILABLE"*) echo "client missing"; exit 1 ;;
+            *"PRISMA TARGET REFUSED"*) echo "OK: client loaded, wrong/unreachable target refused" ;;
+            *) echo "unexpected verifier output"; exit 1 ;;
+          esac
+
+      - name: Missing client fails clearly (old /opt mount)
+        run: |
+          set -euo pipefail
+          out=$(docker run --rm \
+            -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
+            -e APP_ENV=staging -e MIGRATION_TARGET_ENV=staging \
+            -e POSTGRES_DB=vividgen_ci -e POSTGRES_APP_USER=vividgen_ci \
+            -e MIGRATION_TARGET_INSTANCE_ID=ci-run \
+            -e DATABASE_URL='postgresql://vividgen_ci:ci-only-not-a-secret@127.0.0.1:5432/vividgen_ci' \
+            --entrypoint node vividgen-migrate:ci /opt/verify/verify-prisma-target.mjs 2>&1 || true)
+          echo "$out"
+          case "$out" in
+            *"PRISMA CLIENT UNAVAILABLE"*) echo "OK: missing client reported clearly" ;;
+            *) echo "expected a clear client-unavailable failure"; exit 1 ;;
+          esac
