@@ -206,8 +206,9 @@ jobs:
       - name: Prisma client resolves inside the image
         run: |
           set -euo pipefail
+          # The app imports the client from the schema's configured output path.
           docker run --rm --entrypoint node vividgen-migrate:ci -e \
-            'import("@prisma/client").then(()=>console.log("CLIENT_RESOLVED")).catch(e=>{console.error(e.message);process.exit(1)})' \
+            'import("./generated/prisma/index.js").then(()=>console.log("CLIENT_RESOLVED")).catch(e=>{console.error(e.message);process.exit(1)})' \
             | tee client-resolution.log
           grep -q CLIENT_RESOLVED client-resolution.log
 

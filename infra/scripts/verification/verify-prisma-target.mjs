@@ -10,15 +10,24 @@
  *
  * Exit codes: 0 authorised, 1 refused.
  */
-// The client is resolved from the image's own node_modules (mounted next to it),
-// never installed at deploy time.
+// The generated client lives where prisma/schema.prisma points it
+// (`output = "../generated/prisma"`), so that is tried first; `@prisma/client` is
+// only a fallback for a default layout. Nothing is installed at deploy time.
+const clientCandidates = ["../generated/prisma/index.js", "@prisma/client"];
 let PrismaClient;
-try {
-  ({ PrismaClient } = await import("@prisma/client"));
-} catch (error) {
+const failures = [];
+for (const candidate of clientCandidates) {
+  try {
+    ({ PrismaClient } = await import(candidate));
+    break;
+  } catch (error) {
+    failures.push(`${candidate}: ${error.message.split("\n")[0]}`);
+  }
+}
+if (!PrismaClient) {
   console.error(
-    `PRISMA CLIENT UNAVAILABLE: ${error.message}. The verifier must run inside the ` +
-      "frontend image (or the migrate stage) with node_modules present.",
+    `PRISMA CLIENT UNAVAILABLE: no generated client could be loaded (${failures.join("; ")}). ` +
+      "Run the verifier inside the frontend image with the generated client present.",
   );
   process.exit(1);
 }
