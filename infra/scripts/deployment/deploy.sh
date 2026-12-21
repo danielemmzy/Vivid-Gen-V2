@@ -25,7 +25,10 @@ fi
 #   2. Prisma owns the `auth` schema (frontend/prisma/migrations) and is applied by
 #      the frontend image's own migrate command. Alembic alone does NOT create the
 #      auth tables the API reads.
-set -a; . "$RUNTIME_ENV"; set +a
+set -a
+# shellcheck source=/dev/null
+. "$RUNTIME_ENV"
+set +a
 # Release manifest: refuse to deploy a candidate that does not match the reviewed
 # manifest (commit, digests, migration inventory). A template manifest is not a
 # receipt, so this fails until Milestone B populates it from real builds.
@@ -45,8 +48,12 @@ docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
   -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
   -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
   api python /opt/verify/verify-migration-target.py \
-  | tee "$RECEIPT_DIR/migration-target.txt" \
-  || { echo "migration target refused; no migration was run" >&2; exit 1; }
+  | tee "$RECEIPT_DIR/migration-target.txt"
+target_status=${PIPESTATUS[0]}
+if [ "$target_status" -ne 0 ]; then
+  echo "migration target refused; no migration was run" >&2
+  exit 1
+fi
 
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
   python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations-alembic.log"
@@ -59,8 +66,12 @@ docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
   -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
   -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
   frontend node /opt/verify/verify-prisma-target.mjs \
-  | tee "$RECEIPT_DIR/prisma-target.txt" \
-  || { echo "Prisma target refused; no auth migration was run" >&2; exit 1; }
+  | tee "$RECEIPT_DIR/prisma-target.txt"
+prisma_status=${PIPESTATUS[0]}
+if [ "$prisma_status" -ne 0 ]; then
+  echo "Prisma target refused; no auth migration was run" >&2
+  exit 1
+fi
 
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm frontend \
   node node_modules/prisma/build/index.js migrate deploy | tee "$RECEIPT_DIR/migrations-prisma.log"

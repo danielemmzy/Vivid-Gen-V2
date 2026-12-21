@@ -16,7 +16,10 @@ TARGET_DB="${TARGET_DB:?TARGET_DB is required}"
 : "${RESTORE_AUTHORIZED_DB:?RESTORE_AUTHORIZED_DB is required (the database name authorized for this restore)}"
 [ "$TARGET_DB" = "$RESTORE_AUTHORIZED_DB" ] || { echo "refusing: TARGET_DB ($TARGET_DB) is not the authorized restore database ($RESTORE_AUTHORIZED_DB)" >&2; exit 1; }
 
-set -a; . "$RUNTIME_ENV"; set +a
+set -a
+# shellcheck source=/dev/null
+. "$RUNTIME_ENV"
+set +a
 [ "$TARGET_DB" != "$POSTGRES_DB" ] || { echo "refusing to restore over the deployed database ($POSTGRES_DB)" >&2; exit 1; }
 [ -f "$BACKUP_FILE" ] || { echo "missing backup: $BACKUP_FILE" >&2; exit 1; }
 

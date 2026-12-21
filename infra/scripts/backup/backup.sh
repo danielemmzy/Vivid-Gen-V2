@@ -12,7 +12,10 @@ mkdir -p "$BACKUP_DIR"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 target="$BACKUP_DIR/vividgen-$stamp.sql.gz.gpg"
 
-set -a; . "$RUNTIME_ENV"; set +a
+set -a
+# shellcheck source=/dev/null
+. "$RUNTIME_ENV"
+set +a
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
   pg_dump --no-owner --no-privileges -U "$POSTGRES_APP_USER" "$POSTGRES_DB" \
   | gzip -9 | gpg --batch --yes --symmetric --cipher-algo AES256 \

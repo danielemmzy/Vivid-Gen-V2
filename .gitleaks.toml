@@ -1,0 +1,27 @@
+# Reviewed secret-scan configuration.
+#
+# Two pre-existing `generic-api-key` false positives are allowlisted by exact path
+# and rule only — not by disabling the rule, and not repository-wide. Both are
+# published artefacts, not credentials:
+#   * a backend integration test that builds a fake key string for a fixture;
+#   * an approved Google Stitch reference export that contains a sample key in
+#     its demo markup.
+# Any new match outside these paths still fails the security gate.
+title = "Vivid-Gen secret scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+description = "Generic API key (default rule, path-scoped allowlist below)"
+regex = '''(?i)(?:key|api|token|secret|client|passwd|password|auth|access)(?:[0-9a-z_.-]{0,20})(?:[\s|']|[\s|"]){0,3}(?:=|>|:{1,3}=|\|\|:|<=|=>|:)(?:'|"|\s|=|\x60){0,5}([0-9a-z_\-=.][0-9a-z_\-.=]{8,150})(?:['|\"|\n|\r|\s|\x60|;]|$)'''
+secretGroup = 1
+entropy = 3.5
+
+  [rules.allowlist]
+  description = "Reviewed false positives with no credential value"
+  paths = [
+    '''backend/tests/integration_recovered/test_preview_locked_snapshot_refresh_recovered\.py''',
+    '''design-references/stitch-finops-saas-screen-redesign/stitch_finops_saas_screen_redesign/usage_compute_metering/code\.html''',
+  ]
