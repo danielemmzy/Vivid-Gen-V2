@@ -24,8 +24,9 @@ class FakeProjectRepository:
     async def list_for_user(
         self, user_id: str, *, limit: int, offset: int,
         query: str | None = None, status: str | None = None,
-        cursor=None,
+        cursor=None, archived: bool = False,
     ):
+        assert archived is False
         FakeProjectRepository.calls.append((user_id, limit, offset, query, status))
         FakeProjectRepository.cursors.append(cursor)
         return FakeProjectRepository.rows
@@ -75,6 +76,7 @@ async def test_default_page_requests_one_extra_row(api):
         "offset": 0,
         "has_more": False,
         "next_cursor": None,
+        "archived": False,
     }
     assert FakeProjectRepository.calls == [("user_project_list_test", 51, 0, None, None)]
 

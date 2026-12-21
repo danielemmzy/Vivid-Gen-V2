@@ -30,6 +30,7 @@ def _project() -> SimpleNamespace:
         current_production_id=None,
         rendered_revision=0,
         rendered_render_job_id=None,
+        archived_at=None,
     )
 
 

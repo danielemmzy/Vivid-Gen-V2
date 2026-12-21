@@ -201,6 +201,32 @@ Source corrections are pinned in `cf8e2d352a724cd49c3cb2459eb01d126b1e6b00` (bac
 
 ---
 
+## Producer checkpoint — functional closure: project archive contract (FreePi)
+
+Recovered tip `f4db87134577537e910555ea89cfa318b7e471dc`. **PD-77/PD-78 archive
+was entirely absent** (no column, no endpoints, no UI): the frame's `Archived`
+tab had no contract and the wiring instruction was "hide the state". It is now a
+real contract:
+
+| Layer | Change |
+| --- | --- |
+| Schema | `0028_project_archive`: `core.project.archived_at` (nullable timestamptz) + `ix_project_user_id_archived_at`. Archive is separate from `status`. |
+| API | `GET /projects?archived=true\|false` (explicit scope, scope-bound cursor `project:<uid>:archived\|active`); `POST /projects/{id}/archive` (idempotent, status-preserving); `POST /projects/{id}/unarchive` (409 `PROJECT_ARCHIVE_CONFLICT` while another project is active, returning the blocking project). |
+| UI | Library archive view replaces the previously unimplemented fourth tab; archived rows are excluded from active pages; workspace Archive/Restore with confirmation against the real rule. |
+
+**Executed evidence:** migration upgrade→downgrade→upgrade round-trip on a
+throwaway PostgreSQL 16.16 cluster (column + index + `core.alembic_version`);
+backend non-integration suite **712 passed, 6 skipped** (FFmpeg absent; the skips
+are the existing media tests); 7 new archive API tests; frontend `test:unit`
+**114 passed**, `test:email` **24 passed**, typecheck 0, ESLint 0 errors.
+
+**Still gated by owner input (unchanged):** paid production/export pricing,
+credit-pack products/currency, storage quota number, premium asset licences,
+operational notification/retention policy, invoicing position, and the free-trial
+credit amount. None of these block the archive work.
+
+---
+
 ## Producer checkpoint — frame fidelity and defect closure, FreePi closure session
 
 **Recovered state.** Branch `codex/performance-integration-clean`; recovered tip

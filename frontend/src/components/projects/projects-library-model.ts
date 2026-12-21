@@ -59,6 +59,7 @@ export function buildProjectListSearch(
   query = "",
   status = "",
   cursor: string | null = null,
+  archived = false,
 ) {
   const search = new URLSearchParams({
     limit: String(limit),
@@ -67,6 +68,9 @@ export function buildProjectListSearch(
   else search.set("offset", String(offset));
   if (query.trim()) search.set("q", query.trim());
   if (status) search.set("status", status);
+  // Active and archived pages are separate scopes with separate cursors, so
+  // the flag is explicit on every request rather than implied by omission.
+  if (archived) search.set("archived", "true");
   return search.toString();
 }
 

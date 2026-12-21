@@ -8,7 +8,9 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   addShot,
+  archiveProject,
   cancelProject,
+  unarchiveProject,
   createCharacter,
   listShotVersions,
   selectShotVersion,
@@ -273,6 +275,10 @@ export function ProjectDetail({
             Storyboard
           </Link>
           <ProjectStatusBadge status={project.status} />
+          <ArchiveProjectButton
+            projectId={project.id}
+            archived={Boolean(project.archived_at)}
+          />
           {CANCELLABLE_PROJECT_STATUSES.has(project.status) && (
             <CancelProjectButton projectId={project.id} />
           )}
@@ -620,6 +626,74 @@ function CancelProjectButton({ projectId }: { projectId: string }) {
   return (
     <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
       Cancel
+    </Button>
+  );
+}
+
+function ArchiveProjectButton({
+  projectId,
+  archived,
+}: {
+  projectId: string;
+  archived: boolean;
+}) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  async function run() {
+    setBusy(true);
+    try {
+      if (archived) {
+        await unarchiveProject(projectId);
+        toast.success("Project restored to the active library.");
+      } else {
+        await archiveProject(projectId);
+        toast.success("Project archived. It is kept in the archive with its renders.");
+      }
+      setConfirming(false);
+      router.refresh();
+    } catch (err) {
+      // A restore conflict is an expected rule outcome (PD-77), not a crash.
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : archived
+            ? "Couldn't restore this project."
+            : "Couldn't archive this project.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (confirming) {
+    return (
+      <div className="flex items-center gap-1">
+        <Button size="sm" variant="outline" onClick={() => void run()} disabled={busy}>
+          {busy
+            ? archived
+              ? "Restoring…"
+              : "Archiving…"
+            : archived
+              ? "Confirm restore"
+              : "Confirm archive"}
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setConfirming(false)}
+          disabled={busy}
+        >
+          Never mind
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <Button size="sm" variant="ghost" onClick={() => setConfirming(true)}>
+      {archived ? "Restore" : "Archive"}
     </Button>
   );
 }

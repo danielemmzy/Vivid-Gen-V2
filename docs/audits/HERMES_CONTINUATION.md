@@ -1,5 +1,55 @@
 # Hermes final closure continuation
 
+## FreePi functional closure — project archive contract (current)
+
+Agent: FreePi (sole engineer, no subagents). Branch `codex/performance-integration-clean`.
+Recovered tip `f4db87134577537e910555ea89cfa318b7e471dc` (clean, local == origin).
+
+### Implemented this slice (PD-77 / PD-78 project archive)
+
+- `0028_project_archive` adds nullable `core.project.archived_at` plus
+  `ix_project_user_id_archived_at`. Archive is stored separately from `status`, so
+  restoring a project never rewrites its lifecycle state.
+- `GET /projects?archived=true|false` is an explicit, owner-scoped page scope; the
+  opaque cursor now carries the archive scope (`project:<uid>:archived|active`), so
+  an active-page cursor can never continue an archive page (and vice versa).
+- `POST /projects/{id}/archive` is idempotent and never changes `status`.
+- `POST /projects/{id}/unarchive` is refused with `409 PROJECT_ARCHIVE_CONFLICT`
+  while another non-archived project is in `draft|planning|awaiting_approval|
+  generating|assembling`, and returns the blocking project id/title. No automatic
+  archive of the other project (PD-77).
+- Frontend: the approved frame's fourth tab is now the real archive view
+  (`Archived` ⇄ `Back to library`), committed atomically with its own rows and
+  cursor; archived rows never appear in active pages. The project workspace gains
+  Archive/Restore with confirmation and surfaces the 409 rule verbatim.
+
+### Verification (executed)
+
+- Migration applied on a throwaway local PostgreSQL 16.16 cluster: `upgrade head`
+  from an empty database reached `0028_project_archive`, `archived_at` exists
+  (`timestamp with time zone`, nullable), index present; `downgrade -1` removed the
+  column and `upgrade head` restored it. Cluster stopped and removed; no shared
+  service touched.
+- Backend non-integration suite: **712 passed, 6 skipped** (the 6 skips are the
+  existing FFmpeg-dependent media tests; FFmpeg is absent on this host).
+- New `tests/test_project_archive.py`: 7 passed. Existing project list/update
+  fakes updated for the new column and list signature.
+- Frontend: `test:unit` **114 passed**, `test:email` **24 passed**, `tsc --noEmit`
+  exit 0, changed-file ESLint clean, `git diff --check` clean.
+
+### Not executed
+
+Both PostgreSQL integration trees, Docker/Compose stack, registered worker+Redis,
+Playwright journeys, production Next.js build, all live provider/payment/email/S3
+effects, and every current-candidate visual capture.
+
+### Exact next actions
+
+1. Kevin: review the archive contract + launcher accounting changes.
+2. PC lane after clearance: `run_pc_acceptance.ps1` on the published SHA (this
+   applies `0028` through the migrate role and re-reads owner/privilege/head).
+3. Owner: decision sheet items 1-6 (release) and 7-9 (deploy).
+
 ## FreePi frame-fidelity + defect checkpoint — V2 closure session (current)
 
 Agent: FreePi (sole engineer, no subagents). Repo `/home/developer/Vivid-Gen-V2`, branch

@@ -154,6 +154,9 @@ def _project_dict(project) -> dict:
         "editor_timeline": (project.metadata_json or {}).get("editor_timeline"),
         "preview_started": bool((project.metadata_json or {}).get("preview_started", False)),
         "current_production_id": project.current_production_id,
+        # 0028: archived projects are hidden from the active library and are
+        # reachable through the archive view only.
+        "archived_at": project.archived_at.isoformat() if project.archived_at else None,
         # 0017: which editor revision this project's current master rendered.
         "rendered_revision": project.rendered_revision,
         "rendered_render_job_id": project.rendered_render_job_id,
@@ -1091,6 +1094,7 @@ async def list_projects(
     offset: int = Query(0, ge=0),
     q: str | None = Query(default=None, min_length=1, max_length=200),
     status: ProjectStatus | None = Query(default=None),
+    archived: bool = Query(default=False),
     user_id: str = Depends(current_user_id),
     session: AsyncSession = Depends(db_session),
     cursor: Annotated[str | None, Query(min_length=1, max_length=512)] = None,
@@ -1101,6 +1105,7 @@ async def list_projects(
         raise InvalidGenerationParamsError("Project cursor and offset cannot be combined")
     seek = decode_project_cursor(
         cursor, user_id=user_id, query=q, status=status.value if status else None,
+        archived=archived,
     ) if cursor else None
     projects = await MovieService(session).repo.list_for_user(
         user_id,
@@ -1109,6 +1114,7 @@ async def list_projects(
         query=q,
         status=status.value if status else None,
         cursor=seek,
+        archived=archived,
     )
     has_more = len(projects) > limit
     page = projects[:limit]
@@ -1116,12 +1122,39 @@ async def list_projects(
         "projects": [_project_dict(p) for p in page],
         "limit": limit,
         "offset": offset,
+        "archived": archived,
         "has_more": has_more,
         "next_cursor": encode_project_cursor(
             user_id=user_id, created_at=page[-1].created_at, project_id=page[-1].id,
-            query=q, status=status.value if status else None,
+            query=q, status=status.value if status else None, archived=archived,
         ) if has_more and page else None,
     }
+
+
+@router.post("/{project_id}/archive")
+async def archive_project(
+    project_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Hide a project from the active library without losing its state."""
+    from app.services.movie.service import archive_project as archive_project_service
+
+    project = await archive_project_service(session, user_id=user_id, project_id=project_id)
+    return _project_dict(project)
+
+
+@router.post("/{project_id}/unarchive")
+async def unarchive_project(
+    project_id: str,
+    user_id: str = Depends(current_user_id),
+    session: AsyncSession = Depends(db_session),
+):
+    """Restore an archived project; refuses a second active project (PD-77)."""
+    from app.services.movie.service import unarchive_project as unarchive_project_service
+
+    project = await unarchive_project_service(session, user_id=user_id, project_id=project_id)
+    return _project_dict(project)
 
 
 @router.post("/{project_id}/cancel")

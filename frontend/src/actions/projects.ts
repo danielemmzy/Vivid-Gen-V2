@@ -41,6 +41,8 @@ export interface Project {
   // budget/attempts surface. Not the source of truth for history (a
   // project can have multiple productions) but is what the UI polls.
   current_production_id: string | null;
+  /** 0028: non-null while the project is archived (PD-77/PD-78). */
+  archived_at?: string | null;
   editor_timeline?: EditorTimeline | EditorTimelineV2 | null;
   // Server-owned editor read model (plan section 4.2). `latest_render` is the
   // most recent *master* RenderJob, so the editor can show real status and
@@ -576,22 +578,50 @@ export async function listProjects(
   query = "",
   status = "",
   cursor: string | null = null,
+  archived = false,
 ) {
   const uid = await userId();
   return backendFetch<{
     projects: Project[];
     limit: number;
     offset: number;
+    archived: boolean;
     /** True when at least one older project exists beyond this page. */
     has_more: boolean;
     next_cursor: string | null;
   }>(
     uid,
-    `/projects?${buildProjectListSearch(limit, offset, query, status, cursor)}`,
+    `/projects?${buildProjectListSearch(limit, offset, query, status, cursor, archived)}`,
     {
       method: "GET",
     },
   );
+}
+
+/** POST /projects/{id}/archive — hides the project from the active library. */
+export async function archiveProject(projectId: string) {
+  const uid = await userId();
+  const result = await backendFetch<Project>(
+    uid,
+    `/projects/${projectId}/archive`,
+    { method: "POST" },
+  );
+  revalidatePath("/projects");
+  revalidatePath(`/projects/${projectId}`);
+  return result;
+}
+
+/** POST /projects/{id}/unarchive — restores it (PD-77: one active project). */
+export async function unarchiveProject(projectId: string) {
+  const uid = await userId();
+  const result = await backendFetch<Project>(
+    uid,
+    `/projects/${projectId}/unarchive`,
+    { method: "POST" },
+  );
+  revalidatePath("/projects");
+  revalidatePath(`/projects/${projectId}`);
+  return result;
 }
 
 export async function getProject(id: string) {

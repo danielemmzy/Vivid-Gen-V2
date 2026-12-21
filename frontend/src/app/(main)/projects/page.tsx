@@ -47,13 +47,14 @@ export default async function ProjectsPage({
   const status = (STATUS_VALUES as readonly string[]).includes(requestedStatus)
     ? requestedStatus
     : "";
+  const archived = firstValue(params.archived) === "true";
 
   // GET /projects is gated by require_verified_email on the backend. Show the
   // verification path instead of letting the 403 crash the page.
   let page: Awaited<ReturnType<typeof listProjects>> | null = null;
   if (session.user.emailVerified) {
     try {
-      page = await listProjects(PAGE_SIZE, 0, query, status);
+      page = await listProjects(PAGE_SIZE, 0, query, status, null, archived);
     } catch {
       page = null;
     }
@@ -67,7 +68,7 @@ export default async function ProjectsPage({
             Studio workspace <span aria-hidden="true">/</span> Productions
           </p>
           <h1 className="studio-page-title">
-            Projects library
+            {archived ? "Archived projects" : "Projects library"}
             {page ? (
               <span className="studio-page-count">
                 {page.has_more ? `${page.projects.length}+` : page.projects.length}{" "}
@@ -76,8 +77,9 @@ export default async function ProjectsPage({
             ) : null}
           </h1>
           <p className="studio-page-sub">
-            Organize scenes, storyboards, and multi-shot cinematic productions,
-            then open a project to review its plan and edit.
+            {archived
+              ? "Archived productions keep their clips, renders and history. Restoring one is refused while another project is still active."
+              : "Organize scenes, storyboards, and multi-shot cinematic productions, then open a project to review its plan and edit."}
           </p>
         </div>
         {session.user.emailVerified ? (
@@ -97,6 +99,7 @@ export default async function ProjectsPage({
           initialNextCursor={page.next_cursor}
           initialQuery={query}
           initialStatus={status || "all"}
+          initialArchived={archived}
         />
       )}
     </div>

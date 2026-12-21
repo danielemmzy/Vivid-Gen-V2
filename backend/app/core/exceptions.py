@@ -195,6 +195,17 @@ class ProjectNotCancellableError(VividGenError):
     code = "PROJECT_NOT_CANCELLABLE"
 
 
+class ProjectArchiveConflictError(VividGenError):
+    """Raised when restoring a project would create a second active project.
+
+    PD-77/PD-78: one active project at a time, no automatic archive. The user
+    must archive or delete another project first.
+    """
+
+    http_status = 409
+    code = "PROJECT_ARCHIVE_CONFLICT"
+
+
 # --- gap-closure (0007): Production domain ---
 
 class ProductionNotFoundError(VividGenError):

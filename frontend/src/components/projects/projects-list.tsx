@@ -50,12 +50,15 @@ export function ProjectsList({
   initialNextCursor = null,
   initialQuery = "",
   initialStatus = "all",
+  initialArchived = false,
 }: {
   projects: Project[];
   initialHasMore?: boolean;
   initialNextCursor?: string | null;
   initialQuery?: string;
   initialStatus?: string;
+  /** Archive view: a separate page scope bound to its own cursor (0028). */
+  initialArchived?: boolean;
 }) {
   const [items, setItems] = useState(projects);
   const [hasMore, setHasMore] = useState(initialHasMore);
@@ -84,6 +87,7 @@ export function ProjectsList({
   // tab while its request is in flight, so a failure restores the applied tab.
   const [status, setStatus] = useState<StatusFilter>(normaliseStatus(initialStatus));
   const [pendingStatus, setPendingStatus] = useState<StatusFilter | null>(null);
+  const [archived, setArchived] = useState(initialArchived);
   const [appliedQuery, setAppliedQuery] = useState(initialQuery);
   const [appliedStatus, setAppliedStatus] = useState(
     initialStatus === "all" ? "" : initialStatus,
@@ -108,11 +112,13 @@ export function ProjectsList({
     nextStatus,
     failureMessage,
     pendingTab,
+    nextArchived = archived,
   }: {
     nextQuery: string;
     nextStatus: StatusFilter;
     failureMessage: string;
     pendingTab?: StatusFilter;
+    nextArchived?: boolean;
   }) {
     const seq = (requestSeq.current += 1);
     const backendStatus = nextStatus === "all" ? "" : nextStatus;
@@ -121,7 +127,16 @@ export function ProjectsList({
     setLoadError(null);
     setRetryFilter(null);
     try {
-      const result = await listProjects(PAGE_SIZE, 0, nextQuery, backendStatus);
+      // The archive scope is committed together with the rows and cursor, so a
+      // failed archive switch can never leave the wrong list on screen.
+      const result = await listProjects(
+        PAGE_SIZE,
+        0,
+        nextQuery,
+        backendStatus,
+        null,
+        nextArchived,
+      );
       if (seq !== requestSeq.current) return;
       setItems(result.projects);
       setHasMore(result.has_more);
@@ -129,6 +144,7 @@ export function ProjectsList({
       setAppliedQuery(nextQuery);
       setAppliedStatus(backendStatus);
       setStatus(nextStatus);
+      setArchived(nextArchived);
     } catch (err) {
       if (seq !== requestSeq.current) return;
       // Applied filter, rows and cursor stay exactly as they were; the failed
@@ -194,6 +210,7 @@ export function ProjectsList({
         appliedQuery,
         appliedStatus,
         nextCursor,
+        archived,
       );
       if (seq !== requestSeq.current) return;
       setItems((current) => {
@@ -230,7 +247,7 @@ export function ProjectsList({
           aria-label="Filter projects by status group"
         >
           {STATUS_TABS.map((tab) => {
-            const active = activeTab === tab.value;
+            const active = !archived && activeTab === tab.value;
             const failedHere = !searching && retryFilter === tab.value;
             return (
               <button
@@ -251,6 +268,29 @@ export function ProjectsList({
               </button>
             );
           })}
+          {/* The approved frame's fourth tab. It is backed by the real
+              archive scope (0028) rather than invented, and archived rows stay
+              out of every active page. */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={archived}
+            aria-controls="project-grid"
+            onClick={() =>
+              void applyFilter({
+                nextQuery: "",
+                nextStatus: "all",
+                failureMessage: "Couldn’t open the archive. Try again.",
+                pendingTab: "all",
+                nextArchived: !archived,
+              })
+            }
+            className={`studio-tab${archived ? " is-active" : ""}${
+              archived && searching ? " is-pending" : ""
+            }`}
+          >
+            {archived ? "Back to library" : "Archived"}
+          </button>
         </div>
         <form
           onSubmit={(event) => void searchProjects(event)}
@@ -306,11 +346,12 @@ export function ProjectsList({
             <Clapperboard className="size-6" />
           </span>
           <p className="text-foreground mt-4 text-base font-medium">
-            No production projects yet
+            {archived ? "Nothing archived yet" : "No production projects yet"}
           </p>
           <p className="text-muted-foreground mx-auto mt-2 max-w-md text-[13px] leading-relaxed">
-            Create your first cinematic production workbench, or start from a
-            brief with the AI Director to draft a shot breakdown first.
+            {archived
+              ? "Archived productions keep their clips, renders and history. Archive a project from its workspace to move it here."
+              : "Create your first cinematic production workbench, or start from a brief with the AI Director to draft a shot breakdown first."}
           </p>
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             <NewProjectDialog />
@@ -329,7 +370,9 @@ export function ProjectsList({
             aria-hidden="true"
           />
           <p className="text-foreground mt-4 text-base font-medium">
-            No projects match those filters.
+            {archived
+              ? "No archived projects match those filters."
+              : "No projects match those filters."}
           </p>
           <p className="text-muted-foreground mx-auto mt-2 max-w-md">
             Try a different title, description, or project status.

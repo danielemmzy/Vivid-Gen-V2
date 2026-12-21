@@ -540,3 +540,74 @@ class MovieService:
         await self.session.commit()
         logger.info("project_cancelled", project_id=project_id, user_id=user_id)
         return project
+
+
+# --- 0028: project archive (PD-77 / PD-78) ---------------------------------
+
+#: Project statuses that still occupy the single active production slot.
+#: Finished work (ready/failed/cancelled) does not block restoring an archive.
+ACTIVE_PROJECT_STATUSES: tuple[str, ...] = (
+    ProjectStatus.DRAFT.value,
+    ProjectStatus.PLANNING.value,
+    ProjectStatus.AWAITING_APPROVAL.value,
+    ProjectStatus.GENERATING.value,
+    ProjectStatus.ASSEMBLING.value,
+)
+
+
+async def archive_project(session, *, user_id: str, project_id: str):
+    """Hide a project from the active library without destroying its state.
+
+    Idempotent: archiving an already-archived project keeps the original
+    timestamp. `status` is never rewritten, so restoring returns the project to
+    exactly the lifecycle state it had (PD-77).
+    """
+    from datetime import datetime, timezone
+
+    from app.core.exceptions import ProjectNotFoundError
+
+    repo = ProjectRepository(session)
+    project = await repo.get_owned(project_id, user_id)
+    if not project:
+        raise ProjectNotFoundError("Project not found", details={"project_id": project_id})
+    if project.archived_at is None:
+        project.archived_at = datetime.now(timezone.utc)
+        await session.commit()
+        logger.info("project_archived", project_id=project_id, user_id=user_id)
+    return project
+
+
+async def unarchive_project(session, *, user_id: str, project_id: str):
+    """Restore an archived project, refusing to create a second active project.
+
+    PD-77/PD-78: never auto-archive another project to make room. The caller gets
+    an explicit conflict it can show verbatim, listing the blocking project.
+    """
+    from app.core.exceptions import ProjectArchiveConflictError, ProjectNotFoundError
+
+    repo = ProjectRepository(session)
+    project = await repo.get_owned(project_id, user_id)
+    if not project:
+        raise ProjectNotFoundError("Project not found", details={"project_id": project_id})
+    if project.archived_at is None:
+        return project
+
+    others = await repo.list_for_user(user_id, limit=100, offset=0, archived=False)
+    blockers = [
+        other
+        for other in others
+        if other.id != project.id and other.status in ACTIVE_PROJECT_STATUSES
+    ]
+    if blockers:
+        raise ProjectArchiveConflictError(
+            "Archive or finish another active project before restoring this one",
+            details={
+                "project_id": project_id,
+                "blocking_project_id": blockers[0].id,
+                "blocking_project_title": blockers[0].title,
+            },
+        )
+    project.archived_at = None
+    await session.commit()
+    logger.info("project_unarchived", project_id=project_id, user_id=user_id)
+    return project

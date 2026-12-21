@@ -41,6 +41,7 @@ export default async function Page() {
               projects: [],
               limit: 0,
               offset: 0,
+              archived: false,
               has_more: false,
               next_cursor: null,
             }),

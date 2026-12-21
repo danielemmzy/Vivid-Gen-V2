@@ -84,3 +84,20 @@ void test("a filtered empty result is never presented as an empty account", asyn
   assert.equal(getProjectLibraryState([], "", "generating"), "no-results");
   assert.equal(getProjectLibraryState([], "  ", ""), "empty");
 });
+
+void test("archive is a separate page scope, never implied by omission", async () => {
+  const { buildProjectListSearch } = await import(
+    "./projects-library-model.ts"
+  );
+  assert.equal(
+    buildProjectListSearch(50, 0, "", "", null, true),
+    "limit=50&offset=0&archived=true",
+  );
+  assert.equal(buildProjectListSearch(50, 0, "", "", null, false), "limit=50&offset=0");
+  // A continuation must carry the same archive scope as its first page.
+  const params = new URLSearchParams(
+    buildProjectListSearch(50, 0, "", "", "opaque-cursor", true),
+  );
+  assert.equal(params.get("archived"), "true");
+  assert.equal(params.get("cursor"), "opaque-cursor");
+});

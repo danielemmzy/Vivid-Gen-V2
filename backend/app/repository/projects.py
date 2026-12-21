@@ -27,6 +27,7 @@ class ProjectRepository:
         query: str | None = None,
         status: str | None = None,
         cursor: tuple[datetime, str] | None = None,
+        archived: bool = False,
     ) -> list[Project]:
         stmt = (
             select(Project).options(
@@ -44,9 +45,17 @@ class ProjectRepository:
                     Project.rendered_revision,
                     Project.rendered_render_job_id,
                     Project.created_at,
+                    Project.archived_at,
                 )
             )
             .where(Project.user_id == user_id)
+            # The library never mixes archived work into the active list: the
+            # archive is a separate view bound to the same continuation rules.
+            .where(
+                Project.archived_at.is_not(None)
+                if archived
+                else Project.archived_at.is_(None)
+            )
             .order_by(Project.created_at.desc(), Project.id.desc())
             .limit(limit)
             .offset(offset)
@@ -72,6 +81,20 @@ class ProjectRepository:
 
     async def count_for_user(self, user_id: str) -> int:
         stmt = select(func.count(Project.id)).where(Project.user_id == user_id)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def count_active_for_user(
+        self, user_id: str, *, active_statuses: tuple[str, ...]
+    ) -> int:
+        """Projects that count as occupying the single active slot (PD-77)."""
+        stmt = (
+            select(func.count(Project.id))
+            .where(
+                Project.user_id == user_id,
+                Project.archived_at.is_(None),
+                Project.status.in_(active_statuses),
+            )
+        )
         return int((await self.session.execute(stmt)).scalar_one())
 
     def add(self, project: Project) -> None:

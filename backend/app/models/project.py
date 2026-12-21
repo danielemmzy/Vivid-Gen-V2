@@ -66,6 +66,10 @@ class Project(Base, TimestampMixin):
     # preview, or older render can never replace the last good master.
     rendered_render_job_id: Mapped[str | None] = mapped_column(String(128))
     rendered_revision: Mapped[int | None] = mapped_column(Integer)
+    # --- 0028: archive (PD-77/PD-78) ---
+    # A nullable timestamp keeps archive visibility separate from the lifecycle
+    # `status` column, so restoring a project never loses its real state.
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Shot(Base, TimestampMixin):
