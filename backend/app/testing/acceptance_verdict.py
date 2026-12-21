@@ -188,10 +188,6 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 # --- mandatory inventory and evidence receipts -----------------------------
 #
 # A positive test count proves nothing about *which* tests ran. These functions
@@ -311,3 +307,7 @@ def require_receipts(
     if verdict != "complete":
         raise VerdictError(f"Evidence verdict is {verdict!r}, not 'complete'")
     return sorted(required)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

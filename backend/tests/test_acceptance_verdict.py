@@ -241,3 +241,71 @@ def test_an_individual_omitted_pytest_id_is_refused():
     assert "test_2" in str(raised.value)
     with pytest.raises(VerdictError):
         reconcile_pytest_ids([], [])
+
+
+def test_the_module_entry_point_runs_inventory_and_receipt_checks(tmp_path):
+    """`python -m app.testing.acceptance_verdict` must reach every check.
+
+    The launcher calls the module this way. Moving the `__main__` guard ahead
+    of the inventory/receipt definitions made every launcher invocation fail
+    with a NameError even though importing the module passed all unit tests.
+    """
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    (tmp_path / "playwright-report.json").write_text(
+        json.dumps(_report()), encoding="utf-8"
+    )
+    collected = [
+        "tests/test_a.py::test_1",
+        "tests/test_a.py::test_2",
+        "tests/integration/test_x.py::test_3",
+        "tests/integration_recovered/test_y.py::test_4",
+    ]
+    (tmp_path / "pytest-collected.txt").write_text(
+        "\n".join(collected) + "\n", encoding="utf-8"
+    )
+    executed = tmp_path / "pytest-executed.txt"
+    executed.write_text("\n".join(collected) + "\n", encoding="utf-8")
+    (tmp_path / "runner.log").write_text("evidence", encoding="utf-8")
+    (tmp_path / "summary.json").write_text(
+        json.dumps(
+            {
+                "run_id": "run-1",
+                "candidate": {"head_sha": "a" * 40},
+                "verdict": "complete",
+            }
+        ),
+        encoding="utf-8",
+    )
+    args = [
+        sys.executable,
+        "-m",
+        "app.testing.acceptance_verdict",
+        "--playwright",
+        str(tmp_path / "playwright-report.json"),
+        "--required-spec",
+        "editor.spec.ts",
+        "--required-spec",
+        "library.spec.ts",
+        "--pytest-inventory",
+        str(tmp_path / "pytest-collected.txt"),
+        "--pytest-executed",
+        str(executed),
+        "--receipts-dir",
+        str(tmp_path),
+        "--candidate",
+        "a" * 40,
+        "--run-id",
+        "run-1",
+    ]
+    completed = subprocess.run(args, cwd=backend_dir, capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr
+    assert "BROWSER VERDICT" in completed.stdout
+
+    executed.write_text("tests/test_a.py::test_1\n", encoding="utf-8")
+    refused = subprocess.run(args, cwd=backend_dir, capture_output=True, text=True)
+    assert refused.returncode == 1
+    assert "not executed" in refused.stderr

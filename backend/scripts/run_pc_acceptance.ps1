@@ -44,6 +44,10 @@ $script:LastOutput = @()
 $script:ProcessEnvBackup = @{}
 $script:FinalStatus = "failed"
 $script:FinalError = $null
+# Initialized before the try block so a failure at any preflight step can still
+# write a well-formed summary.json under Set-StrictMode.
+$script:RunId = $null
+$script:RunStartedAt = $null
 
 function Write-Log {
     param([string]$Message)
@@ -335,6 +339,119 @@ function Read-PlaywrightVerdict {
     return $verdict
 }
 
+function Write-EvidenceSummary {
+    <#
+      Build and persist summary.json from the current run state. Called before
+      receipt reconciliation (which reads the summary) and again afterwards so
+      the on-disk verdict can never claim "complete" for a failing run.
+    #>
+    $verdictValue = if ($script:FinalStatus -eq "passed") { "complete" }
+                    elseif ($script:FinalStatus -eq "partial") { "partial" }
+                    else { "incomplete" }
+    $summary = [ordered]@{
+        generated_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+        status = $script:FinalStatus
+        run_id = $script:RunId
+        error = $script:FinalError
+        evidence_directory = $evidenceDir
+        candidate = [ordered]@{
+            branch = $branch
+            head_sha = $headSha
+            remote_sha = $remoteSha
+            clean_worktree = $true
+        }
+        tools = $tools
+        phases = @($script:PhaseResults)
+        cleanup_notes = @($script:CleanupNotes)
+        # `verdict` is only ever "complete" when every mandatory cohort ran
+        # with asserted accounting and reconciliation; anything else is not.
+        verdict = $verdictValue
+        mandatory_complete = ($script:FinalStatus -eq "passed")
+        test_accounting = @($script:TestTotals)
+        browser_verdict = $script:BrowserVerdict
+        browser_phase = (-not $SkipBrowser)
+        kept_runtime = [bool]$KeepRuntime
+        generated_env_file = $(if ($KeepRuntime -and $envFileCreated) { $envFile } else { $null })
+    }
+    $summaryPath = Join-Path $evidenceDir "summary.json"
+    [System.IO.File]::WriteAllText(
+        $summaryPath,
+        ($summary | ConvertTo-Json -Depth 8),
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    return $summaryPath
+}
+
+function Get-PytestCollectedIds {
+    <# Extract collected node ids from `pytest --collect-only -q` output. #>
+    param([string[]]$Lines)
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($line in @($Lines)) {
+        $text = ([string]$line).Trim()
+        if ($text -match '^tests/[^\s:]+\.py::\S') { $ids.Add($text) }
+    }
+    return @($ids | Sort-Object -Unique)
+}
+
+function Get-PytestExecutedIds {
+    <# Extract executed node ids from `pytest -v --color=no` result lines. #>
+    param([string[]]$Lines)
+    $ids = New-Object System.Collections.Generic.List[string]
+    foreach ($line in @($Lines)) {
+        $text = ([string]$line).Trim()
+        $match = [regex]::Match($text, '^(tests/\S+\.py::.+?)\s+(?:PASSED|FAILED|SKIPPED|ERROR|XFAIL|XPASS)\s+\[\s*\d+%\]\s*$')
+        if ($match.Success) { $ids.Add($match.Groups[1].Value) }
+    }
+    return @($ids)
+}
+
+function Register-OwnedContainers {
+    <#
+      Record containers proven to belong to THIS run (project label, this run's
+      instance id in the environment, created after this run started). Called
+      after each startup and again before cleanup so an early failure can still
+      remove exactly what this run created; foreign containers are never added.
+    #>
+    param([string]$Stage)
+    if (-not $instanceId -or -not $script:RunStartedAt) { return }
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $ids = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Could not enumerate run containers during [$Stage]" }
+    $added = 0
+    foreach ($raw in @($ids)) {
+        $id = ([string]$raw).Trim()
+        if (-not $id -or ($script:OwnedContainerIds -contains $id)) { continue }
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $id 2>&1)
+            $created = (& $script:DockerExe inspect --format "{{.Created}}" $id 2>&1 | Select-Object -First 1)
+            $code = $LASTEXITCODE
+        }
+        finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($code -ne 0) { throw "Could not inspect container $id during [$Stage]" }
+        $hasRunId = @($envDump | Where-Object { ([string]$_).Trim() -eq "VIVIDGEN_TEST_INSTANCE_ID=$instanceId" })
+        if ($hasRunId.Count -ne 1) { continue }
+        $createdAt = [datetime]::MinValue
+        if (-not [datetime]::TryParse([string]$created, [ref]$createdAt)) { continue }
+        if ($createdAt.ToUniversalTime() -lt $script:RunStartedAt.AddSeconds(-5)) { continue }
+        $script:OwnedContainerIds += $id
+        $added++
+    }
+    if ($added -gt 0) {
+        Write-Log "Recorded $added run-owned container(s) [$Stage]; total $($script:OwnedContainerIds.Count)"
+    }
+}
+
 function Assert-RunResourceOwnership {
     <#
       Prove every container wearing this Compose project label was created by
@@ -391,10 +508,6 @@ function Assert-CleanupOwnership {
       another run (or a manually started stack) is using the same project name,
       so removal would delete foreign resources.
     #>
-    if ($script:OwnedContainerIds.Count -eq 0) {
-        Write-Log "CLEANUP: this run created no containers; nothing to remove"
-        return $false
-    }
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
@@ -408,6 +521,44 @@ function Assert-CleanupOwnership {
         throw "Could not verify cleanup ownership for project $($script:ProjectName)"
     }
     $currentIds = @($current | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($script:OwnedContainerIds.Count -eq 0) {
+        # Nothing was recorded as owned. Any project-labelled container is
+        # therefore foreign and must not be removed; if none exist, only the
+        # dedicated resources that preflight verified absent may have been
+        # created by this run's Compose invocation and may be removed.
+        if ($currentIds.Count -gt 0) {
+            throw "Refusing cleanup: $($currentIds.Count) container(s) with project label $($script:ProjectName) are not recorded as owned by this run ($($currentIds -join ', '))"
+        }
+        $leftovers = @()
+        foreach ($volumeName in @("vividgen_p0_test_pgdata", "vividgen_p0_test_redisdata")) {
+            $previousPreference = $ErrorActionPreference
+            $ErrorActionPreference = "Continue"
+            try {
+                & $script:DockerExe volume inspect $volumeName *> $null
+                $volumeExists = ($LASTEXITCODE -eq 0)
+            }
+            finally {
+                $ErrorActionPreference = $previousPreference
+            }
+            if ($volumeExists) { $leftovers += "volume:$volumeName" }
+        }
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & $script:DockerExe network inspect "vividgen-p0-test-isolated" *> $null
+            $networkExists = ($LASTEXITCODE -eq 0)
+        }
+        finally {
+            $ErrorActionPreference = $previousPreference
+        }
+        if ($networkExists) { $leftovers += "network:vividgen-p0-test-isolated" }
+        if ($leftovers.Count -eq 0) {
+            Write-Log "CLEANUP: this run created no containers or project resources; nothing to remove"
+            return $false
+        }
+        Write-Log "CLEANUP: removing project resource(s) verified absent at preflight: $($leftovers -join ', ')"
+        return $true
+    }
     $foreign = @($currentIds | Where-Object { $script:OwnedContainerIds -notcontains $_ })
     if ($foreign.Count -gt 0) {
         throw "Refusing cleanup: $($foreign.Count) container(s) with project label $($script:ProjectName) were not created by this run ($($foreign -join ', '))"
@@ -466,6 +617,7 @@ $headSha = $null
 $remoteSha = $null
 $tools = [ordered]@{}
 $instanceId = $null
+$executedTestIds = @()
 
 try {
     Write-Log "PHASE preflight"
@@ -622,6 +774,9 @@ try {
 
     Write-Log "PHASE start isolated infrastructure"
     Invoke-Checked "start supervised postgres/redis" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "test-postgres", "test-redis"))
+    # Record what exists immediately after startup so a health-check or
+    # migration failure still cleans up only the containers this run created.
+    Register-OwnedContainers "after infrastructure start"
     Wait-ServiceHealthy "test-postgres" 180
     Wait-ServiceHealthy "test-redis" 120
     Invoke-Checked "verify infrastructure isolation" $pythonExe @($verifierPath, "--infrastructure-only")
@@ -681,11 +836,8 @@ try {
     Write-Log "PHASE start production-mode app runtime"
     Invoke-Checked "start api/worker/frontend" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "--no-deps", "test-api", "test-worker", "test-frontend"))
     # Record exactly what this run created so cleanup can refuse anything else.
-    $createdOutput = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
-    if ($LASTEXITCODE -ne 0) { throw "Could not record the containers created by this run" }
-    $script:OwnedContainerIds = @($createdOutput | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-    if ($script:OwnedContainerIds.Count -eq 0) { throw "No isolated containers were recorded after startup" }
-    Write-Log "Recorded $($script:OwnedContainerIds.Count) run-owned container(s) for cleanup"
+    Register-OwnedContainers "after application start"
+    if (@($script:OwnedContainerIds).Count -eq 0) { throw "No isolated containers were recorded after startup" }
     Wait-ServiceHealthy "test-api" 180
     Wait-ServiceHealthy "test-frontend" 240
     Wait-ServiceRunning "test-worker" 60
@@ -726,18 +878,27 @@ try {
         "tests/test_dubbing_admission_refusal.py",
         "tests/test_isolated_test_environment.py"
     )
-    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-q", "-v") + $runnerTestArgs
+    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-v", "--color=no") + $runnerTestArgs
     Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
     [void](Assert-PytestSummary "isolated backend recovered tests")
+    $executedTestIds = @(Get-PytestExecutedIds -Lines $script:LastOutput)
+    if ($executedTestIds.Count -eq 0) {
+        throw "Recovered backend test run emitted no parseable executed test identifiers"
+    }
 
     Write-Log "PHASE backend unit tests"
     $unitTestArgs = @(
         "run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
-        "test-runner", "python", "-m", "pytest", "-q", "-v",
+        "test-runner", "python", "-m", "pytest", "-v", "--color=no",
         "tests", "--ignore=tests/integration", "--ignore=tests/integration_recovered"
     )
     Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
     [void](Assert-PytestSummary "isolated backend unit tests")
+    $executedTestIds += @(Get-PytestExecutedIds -Lines $script:LastOutput)
+    $executedTestIds = @($executedTestIds | Sort-Object -Unique)
+    if ($executedTestIds.Count -eq 0) {
+        throw "Backend unit test run emitted no parseable executed test identifiers"
+    }
 
     # Exact-inventory proof: a positive pass count does not show *which* tests
     # ran, and a complete verdict must not be possible after omitting a tree.
@@ -747,10 +908,18 @@ try {
         "tests"
     )
     Invoke-Checked "collect mandatory pytest inventory" $script:DockerExe ($composeBase + $collectArgs)
+    $collectedTestIds = @(Get-PytestCollectedIds -Lines $script:LastOutput)
+    if ($collectedTestIds.Count -eq 0) { throw "Mandatory pytest inventory contains no test identifiers" }
     $collectedPath = Join-Path $evidenceDir "pytest-collected.txt"
-    [System.IO.File]::WriteAllLines($collectedPath, @($script:LastOutput), (New-Object System.Text.UTF8Encoding($false)))
-    Write-Log "Mandatory pytest inventory recorded: $collectedPath"
+    [System.IO.File]::WriteAllLines($collectedPath, $collectedTestIds, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "Mandatory pytest inventory recorded ($($collectedTestIds.Count) identifier(s)): $collectedPath"
     if (-not (Test-Path -LiteralPath $collectedPath)) { throw "Mandatory pytest inventory receipt was not saved" }
+    # Executed identifiers from the actual verbose run output, reconciled
+    # against the collected inventory by the verdict policy.
+    $executedPath = Join-Path $evidenceDir "pytest-executed.txt"
+    [System.IO.File]::WriteAllLines($executedPath, $executedTestIds, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "Executed pytest identifiers recorded ($($executedTestIds.Count) identifier(s)): $executedPath"
+    if (-not (Test-Path -LiteralPath $executedPath)) { throw "Executed pytest identifier receipt was not saved" }
 
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
@@ -808,6 +977,7 @@ finally {
         try {
             # Ownership is proven before anything is removed; a refusal here
             # leaves the runtime intact and is reported, never silently skipped.
+            Register-OwnedContainers "before cleanup ownership check"
             if (Assert-CleanupOwnership) {
                 Invoke-Checked "remove owned isolated runtime" $script:DockerExe ($composeBase + @("down", "--volumes", "--remove-orphans"))
                 $script:CleanupNotes += "run-owned runtime removed"
@@ -832,37 +1002,11 @@ finally {
     }
 
     try {
-        $summary = [ordered]@{
-            generated_at_utc = (Get-Date).ToUniversalTime().ToString("o")
-            status = $script:FinalStatus
-            run_id = $script:RunId
-            error = $script:FinalError
-            evidence_directory = $evidenceDir
-            candidate = [ordered]@{
-                branch = $branch
-                head_sha = $headSha
-                remote_sha = $remoteSha
-                clean_worktree = $true
-            }
-            tools = $tools
-            phases = $script:PhaseResults
-            cleanup_notes = $script:CleanupNotes
-            # `verdict` is only ever "complete" when every mandatory cohort ran
-            # with asserted accounting; a diagnostic run stays "partial".
-            verdict = $(if ($script:FinalStatus -eq "passed") { "complete" } else { "partial" })
-            mandatory_complete = ($script:FinalStatus -eq "passed")
-            test_accounting = @($script:TestTotals)
-            browser_verdict = $script:BrowserVerdict
-            browser_phase = (-not $SkipBrowser)
-            kept_runtime = [bool]$KeepRuntime
-            generated_env_file = $(if ($KeepRuntime -and $envFileCreated) { $envFile } else { $null })
-        }
-        $summaryPath = Join-Path $evidenceDir "summary.json"
-        [System.IO.File]::WriteAllText(
-            $summaryPath,
-            ($summary | ConvertTo-Json -Depth 8),
-            (New-Object System.Text.UTF8Encoding($false))
-        )
+        # Write the summary before reconciliation because require_receipts reads
+        # it; rewrite it afterwards so the final on-disk verdict always matches
+        # the real outcome (a failed reconciliation must never leave
+        # status=passed / verdict=complete on disk).
+        $summaryPath = Write-EvidenceSummary
         Write-Log "Evidence summary written: $summaryPath"
 
         if (-not $SkipBrowser -and $script:FinalStatus -eq "passed") {
@@ -891,6 +1035,16 @@ finally {
         $script:FinalStatus = "failed"
         $script:FinalError = "evidence failure: " + $_.Exception.Message
         Write-Host ("Failed to write/validate mandatory evidence: " + $_.Exception.Message)
+        Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
+    }
+    try {
+        $summaryPath = Write-EvidenceSummary
+        Write-Log "Final evidence summary written: $summaryPath"
+    }
+    catch {
+        $script:FinalStatus = "failed"
+        $script:FinalError = "evidence failure: " + $_.Exception.Message
+        Write-Host ("Failed to persist final evidence summary: " + $_.Exception.Message)
         Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
     }
 }
