@@ -12,7 +12,11 @@ command -v "$PGBIN/initdb" >/dev/null 2>&1 || { echo "SKIP: PostgreSQL binaries 
 
 TMP="$(mktemp -d)"; CLUSTERS=()
 cleanup() {
-  for c in "${CLUSTERS[@]:-}"; do [ -n "$c" ] && "$PGBIN/pg_ctl" -D "$c/data" stop -m immediate >/dev/null 2>&1 || true; done
+  for c in "${CLUSTERS[@]:-}"; do
+    if [ -n "$c" ]; then
+      "$PGBIN/pg_ctl" -D "$c/data" stop -m immediate >/dev/null 2>&1 || true
+    fi
+  done
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -49,7 +53,9 @@ check() { # $1=description $2=expected-exit $3=command…
   local desc="$1" expected="$2"; shift 2
   set +e; out="$("$@" 2>&1)"; code=$?; set -e
   if [ "$code" -eq "$expected" ]; then echo "PASS  $desc"; pass=$((pass+1));
-  else echo "FAIL  $desc (exit $code, expected $expected)"; echo "$out" | sed 's/^/      /'; fail=$((fail+1)); fi
+  else echo "FAIL  $desc (exit $code, expected $expected)"; printf '      %s\n' "${out//$'
+'/$'
+'      }"; fail=$((fail+1)); fi
 }
 
 check "authorized instance is accepted" 0 run_check 55441
