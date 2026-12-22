@@ -20,8 +20,10 @@ tested rule cannot drift.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Mapping
@@ -198,6 +200,30 @@ def load_pytest_results(path: str | Path) -> dict[str, str]:
     return results
 
 
+def verify_pytest_result_identity(
+    paths: Iterable[str | Path], *, candidate_sha: str, run_id: str
+) -> None:
+    """Refuse structured pytest results from another candidate or run."""
+    for path in paths:
+        result_path = Path(path)
+        try:
+            payload = json.loads(result_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise VerdictError(f"Structured pytest results at {result_path.name} are unreadable") from exc
+        if not isinstance(payload, dict):
+            raise VerdictError(f"Structured pytest results at {result_path.name} are not an object")
+        if payload.get("candidate_sha") != candidate_sha:
+            raise VerdictError(
+                f"Structured pytest results at {result_path.name} belong to candidate "
+                f"{payload.get('candidate_sha')!r}, not {candidate_sha!r}"
+            )
+        if payload.get("run_id") != run_id:
+            raise VerdictError(
+                f"Structured pytest results at {result_path.name} belong to run "
+                f"{payload.get('run_id')!r}, not {run_id!r}"
+            )
+
+
 def merge_pytest_results(paths: Iterable[str | Path]) -> dict[str, str]:
     """Merge several structured result files; any non-pass outcome survives."""
     merged: dict[str, str] = {}
@@ -301,12 +327,41 @@ MANDATORY_STAGE_RECEIPTS: tuple[str, ...] = (
     "cleanup",
 )
 
+#: Stage receipts must bind these evidence files by SHA-256 hash.
+STAGE_ARTIFACT_BINDINGS: dict[str, tuple[str, ...]] = {
+    "backend-tests": (
+        "pytest-collected.txt",
+        "pytest-results-recovered.json",
+        "pytest-results-unit.json",
+    ),
+    "browser": ("playwright-report.json",),
+}
+
+ARTIFACT_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
 #: Required non-pytest receipts, relative to the run evidence directory.
 MANDATORY_RECEIPTS: tuple[str, ...] = (
+    "run-identity.json",
     "runner.log",
     "playwright-report.json",
     "pytest-collected.txt",
 ) + MANDATORY_PYTEST_RESULT_RECEIPTS
+
+
+def file_sha256(path: str | Path) -> str:
+    """Return the lowercase SHA-256 digest of an evidence file."""
+    source = Path(path)
+    if not source.is_file():
+        raise VerdictError(f"Evidence file is missing: {source.name}")
+    digest = hashlib.sha256()
+    try:
+        with source.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exc:
+        raise VerdictError(f"Evidence file is unreadable: {source.name}") from exc
+    return digest.hexdigest()
 
 
 def reconcile_pytest_ids(
@@ -521,6 +576,35 @@ def require_stage_receipts(
             raise VerdictError(
                 f"Stage receipt {path.name} status is {payload.get('status')!r}, not 'passed'"
             )
+        artifacts = payload.get("artifacts")
+        if not isinstance(artifacts, dict):
+            raise VerdictError(f"Stage receipt {path.name} has no artifact hash binding")
+        for artifact_name, expected_digest in artifacts.items():
+            if (
+                not isinstance(artifact_name, str)
+                or not artifact_name
+                or artifact_name in {".", ".."}
+                or Path(artifact_name).name != artifact_name
+            ):
+                raise VerdictError(f"Stage receipt {path.name} contains an invalid artifact name")
+            if not isinstance(expected_digest, str) or not ARTIFACT_SHA256_RE.fullmatch(expected_digest):
+                raise VerdictError(
+                    f"Stage receipt {path.name} has an invalid hash for {artifact_name}"
+                )
+            artifact_path = base / artifact_name
+            if not artifact_path.is_file():
+                raise VerdictError(
+                    f"Stage receipt {path.name} binds missing artifact {artifact_name}"
+                )
+            if file_sha256(artifact_path) != expected_digest:
+                raise VerdictError(
+                    f"Stage receipt {path.name} artifact hash mismatch for {artifact_name}; report is stale or substituted"
+                )
+        for artifact_name in STAGE_ARTIFACT_BINDINGS.get(stage, ()):
+            if artifact_name not in artifacts:
+                raise VerdictError(
+                    f"Stage receipt {path.name} does not bind required artifact {artifact_name}"
+                )
     return sorted(f"stage-{stage}.json" for stage in required)
 
 
@@ -539,6 +623,21 @@ def require_receipts(
     missing = [name for name in required if not (base / name).is_file()]
     if missing:
         raise VerdictError("Missing mandatory evidence receipt(s): " + ", ".join(sorted(missing)))
+    identity_path = base / "run-identity.json"
+    try:
+        identity = json.loads(identity_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise VerdictError("Run identity receipt run-identity.json is unreadable or malformed") from exc
+    if not isinstance(identity, dict) or identity.get("schema_version") != 1:
+        raise VerdictError("Run identity receipt run-identity.json has an unknown schema")
+    if identity.get("run_id") != run_id:
+        raise VerdictError(
+            f"Run identity receipt belongs to run {identity.get('run_id')!r}, not {run_id!r}"
+        )
+    if identity.get("candidate_sha") != candidate_sha:
+        raise VerdictError(
+            f"Run identity receipt belongs to candidate {identity.get('candidate_sha')!r}, not {candidate_sha!r}"
+        )
     summary = base / summary_name
     if not summary.is_file():
         raise VerdictError(f"Missing receipt summary at {summary_name}")
@@ -712,6 +811,12 @@ def main(argv: list[str] | None = None) -> int:
             if not args.candidate or not args.run_id:
                 raise VerdictError(
                     "Receipt verification requires --candidate and --run-id"
+                )
+            if args.pytest_results:
+                verify_pytest_result_identity(
+                    args.pytest_results,
+                    candidate_sha=args.candidate,
+                    run_id=args.run_id,
                 )
             summary_name = "summary.staging.json" if args.publish_complete else "summary.json"
             require_receipts(

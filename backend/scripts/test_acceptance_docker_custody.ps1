@@ -1,0 +1,150 @@
+#requires -Version 5.1
+<#
+  Focused regression checks for fail-closed Docker inventory and cleanup
+  authority. Uses a fake docker command so daemon/inspect failures are tested
+  without touching any real Docker resources.
+#>
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptDir "acceptance_docker_custody.ps1")
+
+$root = Join-Path ([System.IO.Path]::GetTempPath()) ("vividgen-custody-test-" + [guid]::NewGuid().ToString("n"))
+New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
+
+$script:ProjectName = "vividgen-accept-run"
+$instanceId = "run"
+$script:PgVolume = "vividgen-accept-run_pgdata"
+$script:RedisVolume = "vividgen-accept-run_redisdata"
+$script:NetworkName = "vividgen-accept-run_isolated"
+$script:RunStartedAt = (Get-Date).ToUniversalTime()
+$script:OwnedContainerIds = @()
+$script:VerifiedContainerIds = @()
+$fakeDocker = Join-Path $root "fake-docker.cmd"
+$script:DockerExe = $fakeDocker
+
+function Write-Log {
+    param([string]$Message)
+    # Intentionally quiet in the fake-docker unit test.
+}
+
+function Set-FakeDocker {
+    param([string[]]$Lines)
+    [System.IO.File]::WriteAllText($fakeDocker, (($Lines -join "`r`n") + "`r`n"), (New-Object System.Text.ASCIIEncoding))
+}
+
+function Expect-Throws {
+    param([scriptblock]$Action, [string]$Expected)
+    $threw = $false
+    try {
+        & $Action
+    }
+    catch {
+        $threw = $true
+        if ($_.Exception.Message -notlike "*$Expected*") {
+            throw "Wrong failure. Expected [$Expected], got [$($_.Exception.Message)]"
+        }
+    }
+    if (-not $threw) {
+        throw "Expected failure containing [$Expected], but the action succeeded"
+    }
+}
+
+try {
+    # 1. A volume inspect failure must throw, not report the volume absent.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="volume" if "%2"=="ls" (echo vividgen-accept-run_pgdata & exit /b 0)',
+        'if "%1"=="volume" if "%2"=="inspect" (echo simulated inspect failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Test-RunVolumeOwnershipState $script:PgVolume "test" } "volume inspect failed"
+
+    # 2. A volume inventory/daemon failure must fail closed.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="volume" if "%2"=="ls" (echo simulated daemon permission failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Test-RunVolumeOwnershipState $script:PgVolume "test" } "Docker inventory failed"
+
+    # 3. A network inspect failure must throw, not report the network absent.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="network" if "%2"=="ls" (echo vividgen-accept-run_isolated & exit /b 0)',
+        'if "%1"=="network" if "%2"=="inspect" (echo simulated inspect failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Test-RunNetworkOwnershipState "test" } "network inspect failed"
+
+    # 4. A network inventory/daemon failure must fail closed.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="network" if "%2"=="ls" (echo simulated daemon permission failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Test-RunNetworkOwnershipState "test" } "Docker inventory failed"
+
+    # 5. A container inspect failure must throw, not mark the container unowned/absent.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="inspect" (echo simulated inspect failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Get-ContainerOwnershipState "abc123" "test" } "container inspect failed"
+
+    # 6. Cleanup ownership verification fails closed on inspect failure.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="ps" (echo abc123 & exit /b 0)',
+        'if "%1"=="inspect" (echo simulated inspect failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    $script:OwnedContainerIds = @("abc123")
+    Expect-Throws { Assert-CleanupOwnership } "container inspect failed"
+
+    # 7. Post-cleanup verification fails closed when volume inspect fails even
+    #    though container and volume listings succeed.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="ps" exit /b 0',
+        'if "%1"=="volume" if "%2"=="ls" (echo vividgen-accept-run_pgdata & exit /b 0)',
+        'if "%1"=="volume" if "%2"=="inspect" (echo simulated inspect failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Assert-RunResourcesRemoved "after cleanup" } "volume inspect failed"
+
+    # 8. Post-cleanup verification fails closed when network inventory fails.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="ps" exit /b 0',
+        'if "%1"=="volume" if "%2"=="ls" exit /b 0',
+        'if "%1"=="network" if "%2"=="ls" (echo simulated daemon failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Assert-RunResourcesRemoved "after cleanup" } "Docker inventory failed"
+
+    # 9. Positive control: successful inventories explicitly confirm absence.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="ps" exit /b 0',
+        'if "%1"=="volume" if "%2"=="ls" exit /b 0',
+        'if "%1"=="network" if "%2"=="ls" exit /b 0',
+        'exit /b 1'
+    )
+    Assert-RunResourcesRemoved "after cleanup"
+
+    # 10. Preflight absence checks also fail closed on daemon/inventory failure.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="volume" if "%2"=="ls" (echo simulated daemon failure 1>&2 & exit /b 1)',
+        'exit /b 1'
+    )
+    Expect-Throws { Test-RunVolumeOwnershipState $script:PgVolume "preflight" } "Docker inventory failed"
+
+    Write-Output "DOCKER_CUSTODY_TESTS_PASS"
+}
+finally {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}

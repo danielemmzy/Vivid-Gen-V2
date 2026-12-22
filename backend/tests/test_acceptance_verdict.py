@@ -5,6 +5,7 @@ evidence is incomplete. Each one must be refused.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 import sys
@@ -27,6 +28,7 @@ from app.testing.acceptance_verdict import (
     require_pytest_complete,
     require_receipts,
     verify_playwright_inventory,
+    verify_pytest_result_identity,
     verify_pytest_inventory,
     write_staging_receipt,
 )
@@ -68,17 +70,58 @@ def _report(**stats) -> dict:
     }
 
 
-def _write_pytest_results(path: Path, outcomes: dict[str, str]) -> None:
+STAGE_BOUND_ARTIFACTS = {
+    "backend-tests": (
+        "pytest-collected.txt",
+        "pytest-results-recovered.json",
+        "pytest-results-unit.json",
+    ),
+    "browser": ("playwright-report.json",),
+}
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _write_pytest_results(
+    path: Path,
+    outcomes: dict[str, str],
+    *,
+    sha: str = SHA,
+    run_id: str = RUN_ID,
+) -> None:
     path.write_text(
         json.dumps(
             {
                 "schema_version": 1,
+                "candidate_sha": sha,
+                "run_id": run_id,
                 "exitstatus": 0,
                 "collection_errors": [],
                 "tests": [
                     {"nodeid": nodeid, "outcome": outcome}
                     for nodeid, outcome in outcomes.items()
                 ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _write_run_identity(
+    directory: Path,
+    *,
+    sha: str = SHA,
+    run_id: str = RUN_ID,
+) -> None:
+    (directory / "run-identity.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "run_id": run_id,
+                "evidence_directory": str(directory),
+                "candidate_sha": sha,
             }
         ),
         encoding="utf-8",
@@ -94,6 +137,11 @@ def _write_stage_receipts(
     stages=MANDATORY_STAGE_RECEIPTS,
 ) -> None:
     for stage in stages:
+        artifacts = {}
+        for name in STAGE_BOUND_ARTIFACTS.get(stage, ()):
+            artifact_path = directory / name
+            if artifact_path.is_file():
+                artifacts[name] = _file_sha256(artifact_path)
         (directory / f"stage-{stage}.json").write_text(
             json.dumps(
                 {
@@ -102,6 +150,7 @@ def _write_stage_receipts(
                     "candidate_sha": sha,
                     "run_id": run_id,
                     "status": status,
+                    "artifacts": artifacts,
                 }
             ),
             encoding="utf-8",
@@ -135,6 +184,7 @@ def _write_receipts(
         "pytest-results-unit.json",
     ):
         (tmp_path / name).write_text("evidence", encoding="utf-8")
+    _write_run_identity(tmp_path, sha=sha, run_id=run_id)
     (tmp_path / summary_name).write_text(
         json.dumps(_summary(sha, run_id, verdict, status)), encoding="utf-8"
     )
@@ -514,7 +564,8 @@ def _write_staging_receipt_state(tmp_path: Path) -> None:
         "pytest-results-recovered.json",
         "pytest-results-unit.json",
     ):
-        (tmp_path / name).write_text("evidence", encoding="utf-8")
+        (tmp_path / name).write_text(f"evidence-{name}", encoding="utf-8")
+    _write_run_identity(tmp_path)
     _write_stage_receipts(tmp_path)
     write_staging_receipt(tmp_path, _summary())
 
@@ -589,6 +640,8 @@ def test_result_recorder_records_non_pass_outcomes(tmp_path):
     results_path = tmp_path / "results.json"
     env = dict(os.environ)
     env["VIVIDGEN_PYTEST_RESULTS_JSON"] = str(results_path)
+    env["VIVIDGEN_PYTEST_RUN_ID"] = RUN_ID
+    env["VIVIDGEN_PYTEST_CANDIDATE_SHA"] = SHA
     completed = subprocess.run(
         [
             sys.executable,
@@ -614,6 +667,8 @@ def test_result_recorder_records_non_pass_outcomes(tmp_path):
         "test_xfail": "xfailed",
         "test_xpass": "xpassed",
     }
+    assert payload["run_id"] == RUN_ID
+    assert payload["candidate_sha"] == SHA
 
 
 def test_the_module_entry_point_runs_inventory_and_receipt_checks(tmp_path):
@@ -648,6 +703,7 @@ def test_the_module_entry_point_runs_inventory_and_receipt_checks(tmp_path):
     )
     _write_pytest_results(unit, {collected[0]: "passed"})
     (tmp_path / "runner.log").write_text("evidence", encoding="utf-8")
+    _write_run_identity(tmp_path)
     (tmp_path / "summary.json").write_text(json.dumps(_summary()), encoding="utf-8")
     _write_stage_receipts(tmp_path)
     args = [
@@ -707,6 +763,7 @@ def test_the_module_entry_point_publishes_only_after_validation(tmp_path):
     _write_pytest_results(recovered, {node: "passed" for node in collected})
     _write_pytest_results(unit, {collected[0]: "passed"})
     (tmp_path / "runner.log").write_text("evidence", encoding="utf-8")
+    _write_run_identity(tmp_path)
     _write_stage_receipts(tmp_path)
     write_staging_receipt(tmp_path, _summary())
     base_args = [
@@ -747,3 +804,122 @@ def test_the_module_entry_point_publishes_only_after_validation(tmp_path):
     assert denied.returncode == 1
     assert "stage-cleanup.json" in denied.stderr
     assert not (tmp_path / "summary.json").exists()
+
+# --- Kevin's evidence-integrity and cleanup-authority findings -----------------
+
+
+def test_swapped_pytest_result_files_are_refused_and_block_publication(tmp_path):
+    _write_staging_receipt_state(tmp_path)
+    recovered = tmp_path / "pytest-results-recovered.json"
+    unit = tmp_path / "pytest-results-unit.json"
+    recovered_bytes = recovered.read_bytes()
+    unit_bytes = unit.read_bytes()
+    recovered.write_bytes(unit_bytes)
+    unit.write_bytes(recovered_bytes)
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(
+            tmp_path,
+            candidate_sha=SHA,
+            run_id=RUN_ID,
+            summary_name="summary.staging.json",
+        )
+    assert "hash mismatch" in str(raised.value)
+    assert not (tmp_path / "summary.json").exists()
+
+
+def test_substituted_playwright_report_is_refused(tmp_path):
+    _write_receipts(tmp_path)
+    (tmp_path / "playwright-report.json").write_text(
+        json.dumps(_report(skipped=1)), encoding="utf-8"
+    )
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha=SHA, run_id=RUN_ID)
+    assert "hash mismatch" in str(raised.value)
+
+
+def test_stage_receipt_without_artifact_hashes_is_refused(tmp_path):
+    _write_staging_receipt_state(tmp_path)
+    backend = tmp_path / "stage-backend-tests.json"
+    payload = json.loads(backend.read_text(encoding="utf-8"))
+    payload.pop("artifacts")
+    backend.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(
+            tmp_path,
+            candidate_sha=SHA,
+            run_id=RUN_ID,
+            summary_name="summary.staging.json",
+        )
+    assert "artifact hash binding" in str(raised.value)
+    assert not (tmp_path / "summary.json").exists()
+
+
+def test_stage_receipt_missing_a_required_artifact_binding_is_refused(tmp_path):
+    _write_staging_receipt_state(tmp_path)
+    browser = tmp_path / "stage-browser.json"
+    payload = json.loads(browser.read_text(encoding="utf-8"))
+    payload["artifacts"] = {}
+    browser.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(
+            tmp_path,
+            candidate_sha=SHA,
+            run_id=RUN_ID,
+            summary_name="summary.staging.json",
+        )
+    assert "does not bind required artifact playwright-report.json" in str(raised.value)
+    assert not (tmp_path / "summary.json").exists()
+
+
+def test_failed_cleanup_receipt_after_docker_inspection_failure_blocks_publication(tmp_path):
+    _write_staging_receipt_state(tmp_path)
+    (tmp_path / "stage-cleanup.json").write_text(
+        json.dumps(
+            {
+                "receipt_type": "stage",
+                "stage": "cleanup",
+                "candidate_sha": SHA,
+                "run_id": RUN_ID,
+                "status": "failed",
+                "error": "Docker inventory failed; cannot interpret failure as resource absence",
+                "artifacts": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(
+            tmp_path,
+            candidate_sha=SHA,
+            run_id=RUN_ID,
+            summary_name="summary.staging.json",
+        )
+    assert "status is 'failed'" in str(raised.value)
+    assert not (tmp_path / "summary.json").exists()
+
+
+def test_run_identity_receipt_from_another_run_is_refused(tmp_path):
+    _write_receipts(tmp_path)
+    identity = json.loads((tmp_path / "run-identity.json").read_text(encoding="utf-8"))
+    identity["run_id"] = "other-run"
+    (tmp_path / "run-identity.json").write_text(json.dumps(identity), encoding="utf-8")
+    with pytest.raises(VerdictError) as raised:
+        require_receipts(tmp_path, candidate_sha=SHA, run_id=RUN_ID)
+    assert "Run identity receipt" in str(raised.value)
+    assert "other-run" in str(raised.value)
+
+
+def test_structured_pytest_results_from_another_candidate_or_run_are_refused(tmp_path):
+    other_run = tmp_path / "other-run.json"
+    _write_pytest_results(other_run, {"tests/a.py::test_1": "passed"}, run_id="run-other")
+    with pytest.raises(VerdictError) as raised:
+        verify_pytest_result_identity([other_run], candidate_sha=SHA, run_id=RUN_ID)
+    assert "belong to run" in str(raised.value)
+
+    other_candidate = tmp_path / "other-candidate.json"
+    _write_pytest_results(
+        other_candidate, {"tests/a.py::test_1": "passed"}, sha="b" * 40
+    )
+    with pytest.raises(VerdictError) as raised:
+        verify_pytest_result_identity([other_candidate], candidate_sha=SHA, run_id=RUN_ID)
+    assert "belong to candidate" in str(raised.value)

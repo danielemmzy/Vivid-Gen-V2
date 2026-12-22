@@ -73,6 +73,8 @@ def pytest_sessionfinish(session, exitstatus) -> None:
         return
     payload = {
         "schema_version": 1,
+        "candidate_sha": os.environ.get("VIVIDGEN_PYTEST_CANDIDATE_SHA") or None,
+        "run_id": os.environ.get("VIVIDGEN_PYTEST_RUN_ID") or None,
         "exitstatus": int(exitstatus),
         "collection_errors": list(_COLLECTION_ERRORS),
         "tests": [
