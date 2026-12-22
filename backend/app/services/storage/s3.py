@@ -8,7 +8,9 @@ falls back to a direct S3 presigned URL, which is what every environment
 without a CDN provisioned yet (local dev, early staging) should use."""
 from datetime import datetime, timedelta
 from functools import lru_cache
+from pathlib import Path, PurePosixPath
 import re
+import shutil
 from time import time
 from uuid import uuid4
 
@@ -32,10 +34,54 @@ from app.core.exceptions import (
     VividGenError,
 )
 
-_client = boto3.client(
-    "s3", region_name=settings.aws_region, aws_access_key_id=settings.aws_access_key_id,
-    aws_secret_access_key=settings.aws_secret_access_key, config=Config(signature_version="s3v4"),
-)
+def _new_client():
+    return boto3.client(
+        "s3", region_name=settings.aws_region, aws_access_key_id=settings.aws_access_key_id,
+        aws_secret_access_key=settings.aws_secret_access_key, config=Config(signature_version="s3v4"),
+    )
+
+
+# Synthetic staging mode must never construct or call an AWS client. The
+# client is therefore lazy and refused outright while that mode is active.
+_client = None if settings.synthetic_external_effects_active else _new_client()
+
+
+def _get_client():
+    global _client
+    if settings.synthetic_external_effects_active:
+        raise RuntimeError("AWS S3 access is disabled by synthetic external-effects mode")
+    if _client is None:
+        _client = _new_client()
+    return _client
+
+
+def _synthetic_root() -> Path:
+    root = Path(settings.synthetic_storage_dir).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _synthetic_path(key: str) -> Path:
+    if not key or key.startswith("/") or "\\" in key:
+        raise VividGenError("Object key is invalid", details={"key": key})
+    parts = PurePosixPath(key).parts
+    if not parts or any(part in {"", ".", ".."} for part in parts):
+        raise VividGenError("Object key is invalid", details={"key": key})
+    if not key.startswith(
+        (f"{settings.s3_input_prefix}/", f"{settings.s3_output_prefix}/", "previews/")
+    ):
+        raise VividGenError("Object key is outside the V2 storage prefixes", details={"key": key})
+    root = _synthetic_root()
+    candidate = root.joinpath(*parts).resolve()
+    if root != candidate and root not in candidate.parents:
+        raise VividGenError("Object key escapes the synthetic storage root", details={"key": key})
+    return candidate
+
+
+def _synthetic_url(key: str) -> str:
+    # Deliberately not fetchable: synthetic mode proves the pipeline and the
+    # persisted record, and must not imply that a public URL exists.
+    return f"vividgen-synthetic://{settings.aws_s3_bucket_name}/{key}"
 
 # S3 answers "you may not look" and "there is nothing there" with different
 # codes; conflating them is what made a dead credential surface as
@@ -147,7 +193,9 @@ def _get_cloudfront_signer() -> CloudFrontSigner:
 def presign_upload(content_type: str, extension: str, purpose: str, *, object_key: str | None = None) -> tuple[str, str]:
     safe_ext = extension.strip(".").lower()[:10]
     key = object_key or f"{settings.s3_input_prefix}/{purpose}/{uuid4().hex}.{safe_ext}"
-    url = _client.generate_presigned_url(
+    if settings.synthetic_external_effects_active:
+        return _synthetic_url(key), key
+    url = _get_client().generate_presigned_url(
         "put_object",
         Params={"Bucket": settings.aws_s3_bucket_name, "Key": key, "ContentType": content_type},
         ExpiresIn=settings.s3_presigned_ttl_seconds,
@@ -180,7 +228,9 @@ def presign_attachment_download(key: str, filename: str, expires: int = 300) -> 
     safe_filename = re.sub(r"[^A-Za-z0-9._-]", "_", filename.rsplit("/", 1)[-1])[:128]
     if not safe_filename or safe_filename in {".", ".."}:
         safe_filename = "vivid-generation-output"
-    return _client.generate_presigned_url(
+    if settings.synthetic_external_effects_active:
+        return _synthetic_url(key)
+    return _get_client().generate_presigned_url(
         "get_object",
         Params={
             "Bucket": settings.aws_s3_bucket_name,
@@ -199,6 +249,8 @@ def _presign_cached(key: str, expires: int, bucket: int) -> str:
 
 
 def _presign_uncached(key: str, expires: int) -> str:
+    if settings.synthetic_external_effects_active:
+        return _synthetic_url(key)
     if settings.cdn_base_url and settings.cloudfront_key_pair_id and settings.cloudfront_private_key_path:
         url = f"{settings.cdn_base_url.rstrip('/')}/{key}"
         expire_at = datetime.utcnow() + timedelta(seconds=expires)
@@ -207,7 +259,7 @@ def _presign_uncached(key: str, expires: int) -> str:
     # presigned URL. This is a legitimate steady state for local dev/early
     # staging, not a broken CDN; see the architecture plan's Phase 10 for
     # when to provision CloudFront in front of the (still-private) bucket.
-    return _client.generate_presigned_url(
+    return _get_client().generate_presigned_url(
         "get_object", Params={"Bucket": settings.aws_s3_bucket_name, "Key": key}, ExpiresIn=expires
     )
 
@@ -219,8 +271,10 @@ def object_exists(key: str) -> bool:
     `StorageAccessDeniedError` so callers cannot report a credential or bucket
     policy problem as a missing file.
     """
+    if settings.synthetic_external_effects_active:
+        return _synthetic_path(key).is_file()
     try:
-        _client.head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+        _get_client().head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
         return True
     except Exception as exc:  # noqa: BLE001 - boto3 raises many transport/API types
         if _error_code(exc) in _MISSING_CODES:
@@ -237,8 +291,11 @@ def object_size(key: str) -> int | None:
     failure raises rather than reporting "no size", for the same reason as
     `object_exists`.
     """
+    if settings.synthetic_external_effects_active:
+        path = _synthetic_path(key)
+        return path.stat().st_size if path.is_file() else None
     try:
-        head = _client.head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+        head = _get_client().head_object(Bucket=settings.aws_s3_bucket_name, Key=key)
     except Exception as exc:  # noqa: BLE001 - see object_exists
         if _error_code(exc) in _MISSING_CODES:
             return None
@@ -252,8 +309,14 @@ def object_prefix(key: str, *, bytes_to_read: int = 64) -> bytes | None:
     """Read a bounded prefix for format validation without downloading media."""
     if bytes_to_read < 1 or bytes_to_read > 4096:
         raise ValueError("bytes_to_read must be between 1 and 4096")
+    if settings.synthetic_external_effects_active:
+        path = _synthetic_path(key)
+        if not path.is_file():
+            return None
+        with path.open("rb") as handle:
+            return handle.read(bytes_to_read)
     try:
-        response = _client.get_object(
+        response = _get_client().get_object(
             Bucket=settings.aws_s3_bucket_name,
             Key=key,
             Range=f"bytes=0-{bytes_to_read - 1}",
@@ -273,8 +336,15 @@ def object_prefix(key: str, *, bytes_to_read: int = 64) -> bytes | None:
 
 
 def upload_bytes(key: str, data: bytes, content_type: str) -> None:
+    if settings.synthetic_external_effects_active:
+        destination = _synthetic_path(key)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(f"{destination.name}.{uuid4().hex}.tmp")
+        temporary.write_bytes(data)
+        temporary.replace(destination)
+        return
     try:
-        _client.put_object(Bucket=settings.aws_s3_bucket_name, Key=key, Body=data, ContentType=content_type)
+        _get_client().put_object(Bucket=settings.aws_s3_bucket_name, Key=key, Body=data, ContentType=content_type)
     except Exception as exc:  # noqa: BLE001 - see object_exists
         raise_for_storage_error(exc, key=key, action="write")
 
@@ -297,6 +367,22 @@ def download_to_path(key: str, local_path: str) -> None:
     the one place every workflow that processes an uploaded/referenced
     file already goes through — rather than silently processing
     something arbitrarily large."""
+    if settings.synthetic_external_effects_active:
+        source = _synthetic_path(key)
+        if not source.is_file():
+            raise AssetFileMissingError(
+                "This media file is no longer available in object storage (read).",
+                details={"reason": "missing_object", "action": "read", "key": key},
+            )
+        size = source.stat().st_size
+        if size > settings.max_upload_bytes:
+            raise DownloadTooLargeError(
+                f"This file is too large to process ({size} bytes, limit is {settings.max_upload_bytes})",
+                details={"key": key, "size": size, "limit": settings.max_upload_bytes},
+            )
+        with source.open("rb") as src, open(local_path, "xb") as dest:
+            shutil.copyfileobj(src, dest)
+        return
     head = object_size(key)
     if head is None:
         raise AssetFileMissingError(
@@ -310,14 +396,19 @@ def download_to_path(key: str, local_path: str) -> None:
             details={"key": key, "size": size, "limit": settings.max_upload_bytes},
         )
     try:
-        _client.download_file(settings.aws_s3_bucket_name, key, local_path)
+        _get_client().download_file(settings.aws_s3_bucket_name, key, local_path)
     except Exception as exc:  # noqa: BLE001 - boto3 raises many transport/API types
         raise_for_storage_error(exc, key=key, action="read")
 
 
 def upload_from_path(local_path: str, key: str, content_type: str) -> None:
+    if settings.synthetic_external_effects_active:
+        destination = _synthetic_path(key)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(local_path, destination)
+        return
     try:
-        _client.upload_file(local_path, settings.aws_s3_bucket_name, key, ExtraArgs={"ContentType": content_type})
+        _get_client().upload_file(local_path, settings.aws_s3_bucket_name, key, ExtraArgs={"ContentType": content_type})
     except Exception as exc:  # noqa: BLE001 - see object_exists
         raise_for_storage_error(exc, key=key, action="write")
 
@@ -336,7 +427,10 @@ def delete_object(key: str) -> None:
     )
     if not key.startswith(allowed_prefixes):
         raise VividGenError("Object key is outside the V2 storage prefixes", details={"key": key})
+    if settings.synthetic_external_effects_active:
+        _synthetic_path(key).unlink(missing_ok=True)
+        return
     try:
-        _client.delete_object(Bucket=settings.aws_s3_bucket_name, Key=key)
+        _get_client().delete_object(Bucket=settings.aws_s3_bucket_name, Key=key)
     except Exception as exc:  # noqa: BLE001 - see object_exists
         raise_for_storage_error(exc, key=key, action="delete")

@@ -8,7 +8,7 @@ cat > "$TMP/bin/docker" <<'SHIM'
 #!/usr/bin/env bash
 case "$*" in
   *"alembic current"*) echo "0028_project_archive (head)" ;;
-  *"_prisma_migrations"*) echo "1" ;;
+  *"_prisma_migrations"*) echo '[{"migration_name":"20260904154554_init_auth","checksum":"abc","finished_at":"2026-09-04","rolled_back_at":null,"applied_steps_count":1}]' ;;
   *" ps -q postgres"*) echo pg1 ;;
   *" ps -q redis"*) echo rd1 ;;
   *" ps -q api"*) echo api1 ;;
@@ -26,7 +26,7 @@ chmod +x "$TMP/bin/docker"
 API_D=registry/api@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 FE_D=registry/frontend@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 OTHER=registry/api@sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
-printf '{"schema":{"alembic_head":"0028_project_archive","rollback_compatible_heads":["0028_project_archive"],"prisma_migrations_applied":1},"rollback":{"api":"%s","frontend":"%s"}}' "$API_D" "$FE_D" > "$TMP/manifest.json"
+printf '{"schema":{"alembic_head":"0028_project_archive","rollback_compatible_heads":["0028_project_archive"],"prisma_migrations":[{"migration_name":"20260904154554_init_auth","checksum":"abc"}]},"rollback":{"api":"%s","frontend":"%s"}}' "$API_D" "$FE_D" > "$TMP/manifest.json"
 
 run() { PATH="$TMP/bin:$PATH" RELEASE_MANIFEST="$TMP/manifest.json" COMPOSE_FILE=/dev/null RUNTIME_ENV=/dev/null \
         TARGET_API_IMAGE="$1" TARGET_FRONTEND_IMAGE="$2" bash "$ROOT/infra/scripts/rollback/rollback.sh"; }

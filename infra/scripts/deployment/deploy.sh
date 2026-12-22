@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Controlled deploy: preflight -> migrations -> services -> readiness -> receipt.
+# Controlled deploy: preflight -> marker -> migrations -> services -> readiness -> receipt.
 set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/compose.production.yml}"
@@ -21,10 +21,10 @@ fi
 # failed migration cannot leave a half-started stack.
 #
 # Order matters and both authorities must run:
-#   1. Alembic owns the `core` schema (backend/app/...).
+#   1. Alembic owns the `core` schema and runs as the non-superuser migrate role.
 #   2. Prisma owns the `auth` schema (frontend/prisma/migrations) and is applied by
-#      the frontend image's own migrate command. Alembic alone does NOT create the
-#      auth tables the API reads.
+#      the frontend image's own migrate command as the migrate role. Alembic alone
+#      does NOT create the auth tables the API reads.
 set -a
 # shellcheck source=/dev/null
 . "$RUNTIME_ENV"
@@ -37,17 +37,26 @@ RELEASE_MANIFEST="${RELEASE_MANIFEST:-infra/release/release-manifest.json}"
 python3 infra/scripts/verification/verify-release-manifest.py \
   "$RELEASE_MANIFEST" --sha "$EXPECTED_SHA" --env "$EXPECTED_ENV" --runtime-env "$RUNTIME_ENV" \
   | tee "$RECEIPT_DIR/release-manifest.log"
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build postgres redis \
+
+# --wait blocks until postgres and redis pass their healthchecks, so the marker
+# bootstrap cannot race the database.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build --wait postgres redis \
   | tee "$RECEIPT_DIR/start-infra.log"
 
-# Verify the *effective* migration connection, in the same container and
-# environment the migrations will use. A matching database name read through a
-# separate psql connection proves nothing about Alembic's own URL.
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
+# Seed the positive migration target marker as the ADMIN role. The application
+# and migrate roles cannot write it; the migrate role can only read it.
+MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:?MIGRATION_TARGET_INSTANCE_ID is required}" \
+  EXPECTED_ENV="$EXPECTED_ENV" \
+  bash infra/scripts/deployment/bootstrap-target-marker.sh \
+  | tee "$RECEIPT_DIR/migration-target-marker.log"
+
+# Verify the *effective* migration connection in the same one-shot migration job
+# and environment Alembic will use. The verifier requires the non-superuser
+# migrate role, not the application role.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" --profile migrate run --rm \
   -e MIGRATION_TARGET_ENV="$EXPECTED_ENV" \
   -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
-  -v "$PWD/infra/scripts/verification:/opt/verify:ro" \
-  api python /opt/verify/verify-migration-target.py \
+  migrate-core python /opt/verify/verify-migration-target.py \
   | tee "$RECEIPT_DIR/migration-target.txt"
 target_status=${PIPESTATUS[0]}
 if [ "$target_status" -ne 0 ]; then
@@ -55,15 +64,15 @@ if [ "$target_status" -ne 0 ]; then
   exit 1
 fi
 
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" --profile migrate run --rm migrate-core \
   python -m alembic upgrade head | tee "$RECEIPT_DIR/migrations-alembic.log"
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" --profile migrate run --rm migrate-core \
   python -m alembic current | tee "$RECEIPT_DIR/migrations-alembic-current.log"
-# Prisma owns the auth schema and has its own connection (DATABASE_URL in the
-# frontend image). ONE authoritative invocation runs verify -> migrate inside the
-# same one-shot job with the same environment, so the identity can never differ
+# Prisma owns the auth schema and has its own connection (AUTH_MIGRATION_DATABASE_URL
+# in the frontend image). ONE authoritative invocation runs verify -> migrate inside
+# the same one-shot job with the same environment, so the identity can never differ
 # between the check and the write.
-docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm \
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" --profile migrate run --rm \
   -e MIGRATION_TARGET_ENV="$EXPECTED_ENV" \
   -e MIGRATION_TARGET_INSTANCE_ID="${MIGRATION_TARGET_INSTANCE_ID:-}" \
   migrate-auth | tee "$RECEIPT_DIR/migrations-prisma.log"
@@ -72,6 +81,12 @@ if [ "$prisma_status" -ne 0 ]; then
   echo "Prisma verification or migration failed; deployment aborted" >&2
   exit 1
 fi
+
+# The API reads/writes credits and the verification flag on auth."user"; give
+# the app role only those column privileges (admin role, idempotent, after the
+# auth table exists).
+bash infra/scripts/deployment/grant-runtime-auth-access.sh \
+  | tee "$RECEIPT_DIR/runtime-auth-access.log"
 
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" up -d --no-build \
   api worker scheduler frontend | tee "$RECEIPT_DIR/start-app.log"

@@ -46,7 +46,7 @@ PY
 [ "$TARGET_FRONTEND_IMAGE" = "$approved_frontend" ] \
   || refuse "frontend digest is not the approved rollback image for this release (mismatched pair)"
 
-deployed_head="$(docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" run --rm api \
+deployed_head="$(docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" --profile migrate run --rm migrate-core \
   python -m alembic current 2>/dev/null | grep -oE '[0-9]{4}_[a-z0-9_]+' | tail -1 || true)"
 [ -n "$deployed_head" ] || refuse "cannot read the deployed Alembic head; compatibility unproven"
 case ",$approved_heads," in

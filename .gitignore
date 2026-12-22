@@ -11,6 +11,14 @@ terraform.tfvars
 !*.tfvars.example
 backend.hcl
 
+# Deployment runtime state: secrets, receipts, evidence and backups stay
+# outside tracked files. The template remains committed; the real manifest is
+# written after an approved build.
+infra/docker/runtime.env
+infra/release/release-manifest.json
+infra/evidence/
+var/backups/
+
 # Stitch visual-fidelity evidence: commit the measured manifests and the
 # contact sheet; the raw per-artifact captures are large and regenerate with
 # `node frontend/scripts/visual/capture.mjs` (see frontend/scripts/visual/README.md).

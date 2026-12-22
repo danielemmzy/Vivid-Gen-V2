@@ -530,7 +530,10 @@ async def _download(url: str, local_path: str) -> None:
         # never an arbitrary path supplied in provider completion metadata.
         from app.services.providers.fake.client import _FIXTURES_DIR
 
-        if settings.generation_provider != "fake" or settings.app_env not in {"test", "development"}:
+        if settings.generation_provider != "fake" or not (
+            settings.app_env in {"test", "development"}
+            or settings.synthetic_external_effects_active
+        ):
             raise ValueError("Provider local media access is disabled.")
         source = Path(url[len("file://"):]).resolve()
         fixtures = {(_FIXTURES_DIR / name).resolve() for name in ("sample.png", "sample.mp4")}

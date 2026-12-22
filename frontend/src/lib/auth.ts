@@ -14,10 +14,35 @@ import { backendFetch } from "~/lib/backend";
 import { env } from "~/env";
 import {
   createEmailTransport,
+  isIsolatedTestEmailEnvironment,
+  isSyntheticEmailEnvironment,
   passwordResetEmail,
   sendWithRetry,
   verificationEmail,
 } from "~/lib/email/transport";
+
+// Sign-up must not call Polar in the isolated acceptance runtime. Both the
+// existing isolated-test identity and the staging synthetic identity suppress
+// the plugin entirely, so no customer or checkout request leaves the host.
+const syntheticEnvironment = {
+  APP_ENV: process.env.APP_ENV,
+  VIVIDGEN_EXTERNAL_EFFECTS_DISABLED:
+    process.env.VIVIDGEN_EXTERNAL_EFFECTS_DISABLED,
+  VIVIDGEN_SYNTHETIC_INSTANCE_ID: process.env.VIVIDGEN_SYNTHETIC_INSTANCE_ID,
+  VIVIDGEN_EXPECTED_SYNTHETIC_INSTANCE_ID:
+    process.env.VIVIDGEN_EXPECTED_SYNTHETIC_INSTANCE_ID,
+};
+const testEnvironment = {
+  APP_ENV: process.env.APP_ENV,
+  VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED:
+    process.env.VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED,
+  VIVIDGEN_TEST_INSTANCE_ID: process.env.VIVIDGEN_TEST_INSTANCE_ID,
+  VIVIDGEN_EXPECTED_TEST_INSTANCE_ID:
+    process.env.VIVIDGEN_EXPECTED_TEST_INSTANCE_ID,
+};
+const externalEffectsDisabled =
+  isIsolatedTestEmailEnvironment(testEnvironment) ||
+  isSyntheticEmailEnvironment(syntheticEnvironment);
 
 const polarClient = new Polar({
   accessToken: env.POLAR_ACCESS_TOKEN,
@@ -58,14 +83,8 @@ const emailTransport = createEmailTransport({
   from: env.SES_FROM_EMAIL,
   configurationSet: env.SES_CONFIGURATION_SET,
   logger: (event) => console.info(JSON.stringify(event)),
-  testEnvironment: {
-    APP_ENV: process.env.APP_ENV,
-    VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED:
-      process.env.VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED,
-    VIVIDGEN_TEST_INSTANCE_ID: process.env.VIVIDGEN_TEST_INSTANCE_ID,
-    VIVIDGEN_EXPECTED_TEST_INSTANCE_ID:
-      process.env.VIVIDGEN_EXPECTED_TEST_INSTANCE_ID,
-  },
+  testEnvironment,
+  syntheticEnvironment,
 });
 
 export const auth = betterAuth({
@@ -128,84 +147,88 @@ export const auth = betterAuth({
   },
 
   plugins: [
-    polar({
-      client: polarClient,
-      createCustomerOnSignUp: true,
+    ...(externalEffectsDisabled
+      ? []
+      : [
+          polar({
+            client: polarClient,
+            createCustomerOnSignUp: true,
 
-      use: [
-        checkout({
-          products: [
-            {
-              productId: env.NEXT_PUBLIC_SMALL_CREDIT_ID,
-              slug: "small",
-            },
-            {
-              productId: env.NEXT_PUBLIC_MEDIUM_CREDIT_ID,
-              slug: "medium",
-            },
-            {
-              productId: env.NEXT_PUBLIC_LARGE_CREDIT_ID,
-              slug: "large",
-            },
-          ],
-          successUrl: "/?purchase_success=true",
-          authenticatedUsersOnly: true,
-        }),
+            use: [
+              checkout({
+                products: [
+                  {
+                    productId: env.NEXT_PUBLIC_SMALL_CREDIT_ID,
+                    slug: "small",
+                  },
+                  {
+                    productId: env.NEXT_PUBLIC_MEDIUM_CREDIT_ID,
+                    slug: "medium",
+                  },
+                  {
+                    productId: env.NEXT_PUBLIC_LARGE_CREDIT_ID,
+                    slug: "large",
+                  },
+                ],
+                successUrl: "/?purchase_success=true",
+                authenticatedUsersOnly: true,
+              }),
 
-        portal(),
+              portal(),
 
-        webhooks({
-          secret: env.POLAR_WEBHOOK_SECRET,
+              webhooks({
+                secret: env.POLAR_WEBHOOK_SECRET,
 
-          onOrderPaid: async (order) => {
-            const externalCustomerId =
-              order.data.customer.externalId;
+                onOrderPaid: async (order) => {
+                  const externalCustomerId =
+                    order.data.customer.externalId;
 
-            if (!externalCustomerId) {
-              throw new Error(
-                "No external customer ID found",
-              );
-            }
+                  if (!externalCustomerId) {
+                    throw new Error(
+                      "No external customer ID found",
+                    );
+                  }
 
-            const productId = order.data.productId;
+                  const productId = order.data.productId;
 
-            // Ignore orders without a product ID.
-            if (!productId) {
-              return;
-            }
+                  // Ignore orders without a product ID.
+                  if (!productId) {
+                    return;
+                  }
 
-            const creditProductIds = new Set<string>([
-              env.NEXT_PUBLIC_SMALL_CREDIT_ID,
-              env.NEXT_PUBLIC_MEDIUM_CREDIT_ID,
-              env.NEXT_PUBLIC_LARGE_CREDIT_ID,
-            ]);
+                  const creditProductIds = new Set<string>([
+                    env.NEXT_PUBLIC_SMALL_CREDIT_ID,
+                    env.NEXT_PUBLIC_MEDIUM_CREDIT_ID,
+                    env.NEXT_PUBLIC_LARGE_CREDIT_ID,
+                  ]);
 
-            // Ignore products that do not represent credit top-ups.
-            if (!creditProductIds.has(productId)) {
-              return;
-            }
+                  // Ignore products that do not represent credit top-ups.
+                  if (!creditProductIds.has(productId)) {
+                    return;
+                  }
 
-            // FastAPI owns the authoritative credit balance and
-            // immutable ledger. Polar's order ID provides the
-            // idempotency key for webhook retries.
-            await backendFetch<{
-              credits_added: number;
-              balance: number;
-              duplicate_webhook: boolean;
-            }>(
-              externalCustomerId,
-              "/credits/purchase",
-              {
-                method: "POST",
-                body: JSON.stringify({
-                  order_id: order.data.id,
-                  product_id: productId,
-                }),
-              },
-            );
-          },
-        }),
-      ],
-    }),
+                  // FastAPI owns the authoritative credit balance and
+                  // immutable ledger. Polar's order ID provides the
+                  // idempotency key for webhook retries.
+                  await backendFetch<{
+                    credits_added: number;
+                    balance: number;
+                    duplicate_webhook: boolean;
+                  }>(
+                    externalCustomerId,
+                    "/credits/purchase",
+                    {
+                      method: "POST",
+                      body: JSON.stringify({
+                        order_id: order.data.id,
+                        product_id: productId,
+                      }),
+                    },
+                  );
+                },
+              }),
+            ],
+          }),
+        ]),
   ],
 });

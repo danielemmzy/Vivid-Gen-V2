@@ -1,24 +1,18 @@
 # Production-shaped runtime for one host (VPS or disposable acceptance VM).
 #
-# Service set is exactly what the application actually provides (verified against
-# app/workers/worker.py, app/scheduler/run.py and docker-compose.yml):
-#   api, worker, scheduler, frontend, postgres, redis.
+# Service set: api, worker, scheduler, frontend, postgres, redis, plus one-shot
+# migration jobs. PostgreSQL and Redis are never published on a host port, and
+# every service declares health, resource limits and a restart policy.
 #
-# There is deliberately NO separate "render worker": the ARQ worker registers one
-# job set on the single default queue (app/workers/worker.py::WorkerSettings), so a
-# second worker container would consume the same jobs rather than isolate
-# rendering. Per-render CPU bounding therefore comes from the worker's job
-# concurrency (WorkerSettings.max_jobs) and the container limits below;
-# true render/queue separation is a code change tracked as ADR-008, not a Compose
-# knob. No FFMPEG_* variable is set because nothing in the application reads one.
+# Database authority is split so no single credential can both define and read
+# the other schema:
+#   * postgres admin     — superuser; bootstrap, backup/restore, target markers
+#   * migrate role       — non-superuser owner of `core` + `auth` (DDL)
+#   * app role           — DML only in `core` (FastAPI)
+#   * auth role          — DML only in `auth` (Next.js/Prisma)
 #
-# Differences from the acceptance lane (backend/docker-compose.test.yml):
-#   * no test-only services, no seeded fixtures, no captured-email transport;
-#   * PostgreSQL and Redis are NOT published on any host port;
-#   * every service declares a healthcheck, resource limits and restart policy;
-#   * images are referenced by digest, never by a mutable tag.
-#
-# Usage (see infra/README.md): docker compose -f infra/docker/compose.production.yml up -d
+# Compose `environment` overrides `env_file`, so each service receives exactly
+# the connection its own authority uses. Images are referenced by digest.
 name: vividgen
 
 x-logging: &logging
@@ -34,12 +28,19 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB is required}
-      POSTGRES_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
-      POSTGRES_PASSWORD: ${POSTGRES_APP_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?POSTGRES_ADMIN_USER is required}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD is required}
+      POSTGRES_MIGRATE_USER: ${POSTGRES_MIGRATE_USER:?POSTGRES_MIGRATE_USER is required}
+      POSTGRES_MIGRATE_PASSWORD: ${POSTGRES_MIGRATE_PASSWORD:?POSTGRES_MIGRATE_PASSWORD is required}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD is required}
+      POSTGRES_AUTH_USER: ${POSTGRES_AUTH_USER:?POSTGRES_AUTH_USER is required}
+      POSTGRES_AUTH_PASSWORD: ${POSTGRES_AUTH_PASSWORD:?POSTGRES_AUTH_PASSWORD is required}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-vividgen-roles.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_APP_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -72,6 +73,10 @@ services:
     image: ${API_IMAGE:?API_IMAGE must be an image digest reference}
     restart: unless-stopped
     env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL:?BACKEND_DATABASE_URL is required}
+    volumes:
+      - syntheticdata:/var/lib/vividgen/synthetic-storage
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -95,6 +100,10 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.workers.worker"]
     env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL:?BACKEND_DATABASE_URL is required}
+    volumes:
+      - syntheticdata:/var/lib/vividgen/synthetic-storage
     depends_on:
       api: { condition: service_healthy }
     stop_grace_period: 60s
@@ -111,6 +120,10 @@ services:
     restart: unless-stopped
     command: ["python", "-m", "app.scheduler.run"]
     env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL:?BACKEND_DATABASE_URL is required}
+    volumes:
+      - syntheticdata:/var/lib/vividgen/synthetic-storage
     depends_on:
       api: { condition: service_healthy }
     stop_grace_period: 30s
@@ -121,19 +134,38 @@ services:
     networks: [data]
     <<: *logging
 
-  # One-shot Prisma migration job (NOT a long-running service).
-  #
-  # The frontend container is attached only to `edge` (it serves HTTP and must not
-  # reach the database), so it cannot run `prisma migrate deploy`. This job uses the
-  # same approved frontend image digest but joins the private `data` network, runs
-  # the target verifier first, and only then applies auth migrations. It is started
-  # explicitly by deploy.sh (`docker compose run --rm migrate-auth`) under the
-  # `migrate` profile, so `up` never launches it.
+  # One-shot Alembic job. Runs as the non-superuser migration owner, not as the
+  # application role, so DDL authority never reaches the long-running API.
+  migrate-core:
+    image: ${API_IMAGE:?API_IMAGE must be an image digest reference}
+    profiles: ["migrate"]
+    restart: "no"
+    env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${BACKEND_MIGRATION_DATABASE_URL:?BACKEND_MIGRATION_DATABASE_URL is required}
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["python", "-m", "alembic", "current"]
+    volumes:
+      - ./../scripts/verification:/opt/verify:ro
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    networks: [data]
+    <<: *logging
+
+  # One-shot Prisma job. The frontend serves HTTP and also needs the auth
+  # database (Better Auth writes sessions on sign-in), so it joins the private
+  # data network with the auth-only role. The migration job uses the migrate
+  # owner and the same approved frontend image.
   migrate-auth:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be an image digest reference}
     profiles: ["migrate"]
     restart: "no"
     env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${AUTH_MIGRATION_DATABASE_URL:?AUTH_MIGRATION_DATABASE_URL is required}
     depends_on:
       postgres: { condition: service_healthy }
     entrypoint: ["/bin/sh", "-c"]
@@ -143,9 +175,6 @@ services:
         node /app/verify/verify-prisma-target.mjs
         exec node node_modules/prisma/build/index.js migrate deploy
     volumes:
-      # Mounted INSIDE the app root on purpose: Node resolves `@prisma/client`
-      # by walking up from the script's directory, so /opt/verify could not see
-      # /app/node_modules and the verifier would fail to load the client.
       - ./../scripts/verification:/app/verify:ro
     deploy:
       resources:
@@ -158,8 +187,11 @@ services:
     image: ${FRONTEND_IMAGE:?FRONTEND_IMAGE must be an image digest reference}
     restart: unless-stopped
     env_file: [./runtime.env]
+    environment:
+      DATABASE_URL: ${AUTH_DATABASE_URL:?AUTH_DATABASE_URL is required}
     depends_on:
       api: { condition: service_healthy }
+      postgres: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -168,23 +200,22 @@ services:
       start_period: 30s
     stop_grace_period: 30s
     ports:
-      # Only the TLS terminator's upstream is published, on loopback, and the
-      # reverse proxy owns 443. No database or Redis port is published anywhere.
       - "127.0.0.1:3000:3000"
     deploy:
       resources:
         limits:
           memory: 768m
-    networks: [edge]
+    networks: [edge, data]
     <<: *logging
 
 volumes:
   pgdata: {}
   redisdata: {}
+  syntheticdata: {}
 
 networks:
   edge:
     driver: bridge
   data:
     driver: bridge
-    internal: true # no outbound route needed for the data plane; providers are called from api/worker
+    internal: true

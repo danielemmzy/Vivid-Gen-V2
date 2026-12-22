@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Encrypted, verified PostgreSQL backup into a run-scoped directory.
+#
+# pg_dump runs as the PostgreSQL ADMIN role so the archive covers both schemas
+# (core and auth) without granting any runtime role read access to the other.
 set -euo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-infra/docker/compose.production.yml}"
@@ -16,8 +19,12 @@ set -a
 # shellcheck source=/dev/null
 . "$RUNTIME_ENV"
 set +a
+
+: "${POSTGRES_ADMIN_USER:?POSTGRES_ADMIN_USER is required}"
+: "${POSTGRES_DB:?POSTGRES_DB is required}"
+
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-  pg_dump --no-owner --no-privileges -U "$POSTGRES_APP_USER" "$POSTGRES_DB" \
+  pg_dump --no-owner --no-privileges -U "$POSTGRES_ADMIN_USER" "$POSTGRES_DB" \
   | gzip -9 | gpg --batch --yes --symmetric --cipher-algo AES256 \
       --passphrase "$BACKUP_PASSPHRASE" --output "$target"
 

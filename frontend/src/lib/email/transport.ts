@@ -62,6 +62,13 @@ export type TestIsolationEnvironment = {
   VIVIDGEN_EXPECTED_TEST_INSTANCE_ID?: string;
 };
 
+export type SyntheticIsolationEnvironment = {
+  APP_ENV?: string;
+  VIVIDGEN_EXTERNAL_EFFECTS_DISABLED?: string;
+  VIVIDGEN_SYNTHETIC_INSTANCE_ID?: string;
+  VIVIDGEN_EXPECTED_SYNTHETIC_INSTANCE_ID?: string;
+};
+
 const CANONICAL_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -79,6 +86,25 @@ export function isIsolatedTestEmailEnvironment(
     typeof instanceId === "string" &&
     CANONICAL_UUID.test(instanceId) &&
     values.VIVIDGEN_EXPECTED_TEST_INSTANCE_ID === instanceId
+  );
+}
+
+/**
+ * The staging rehearsal runs a production Next.js build with external effects
+ * disabled. It is accepted only outside production, with the synthetic flag
+ * and a canonical, matching instance identity pair.
+ */
+export function isSyntheticEmailEnvironment(
+  values: SyntheticIsolationEnvironment = {},
+): boolean {
+  const instanceId = values.VIVIDGEN_SYNTHETIC_INSTANCE_ID;
+  return (
+    values.APP_ENV !== undefined &&
+    values.APP_ENV !== "production" &&
+    values.VIVIDGEN_EXTERNAL_EFFECTS_DISABLED === "true" &&
+    typeof instanceId === "string" &&
+    CANONICAL_UUID.test(instanceId) &&
+    values.VIVIDGEN_EXPECTED_SYNTHETIC_INSTANCE_ID === instanceId
   );
 }
 
@@ -214,11 +240,13 @@ export function createEmailTransport(options: {
   configurationSet?: string;
   logger?: CaptureLogger;
   testEnvironment?: TestIsolationEnvironment;
+  syntheticEnvironment?: SyntheticIsolationEnvironment;
 }): EmailTransport {
   if (options.environment === "production" && options.provider !== "ses") {
     const isolatedCaptureAllowed =
       options.provider === "capture" &&
-      isIsolatedTestEmailEnvironment(options.testEnvironment);
+      (isIsolatedTestEmailEnvironment(options.testEnvironment) ||
+        isSyntheticEmailEnvironment(options.syntheticEnvironment));
     if (!isolatedCaptureAllowed) {
       throw new EmailDeliveryError(
         "Production email delivery must use SES; capture delivery is disabled outside the isolated test runtime",

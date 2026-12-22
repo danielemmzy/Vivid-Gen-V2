@@ -138,6 +138,15 @@ class Settings(BaseSettings):
     moderation_enabled: bool = True
     moderation_blocklist_path: str | None = None
 
+    # --- Synthetic external-effects mode (staging rehearsal only) ---
+    # A staging/development run may exercise the whole pipeline with the fake
+    # provider, local object storage and captured email. It is never allowed in
+    # production, and it requires a matching synthetic identity pair.
+    vividgen_external_effects_disabled: bool = False
+    vividgen_synthetic_instance_id: str = ""
+    vividgen_expected_synthetic_instance_id: str = ""
+    synthetic_storage_dir: str = "/var/lib/vividgen/synthetic-storage"
+
     # Observability
     log_level: str = "INFO"
     log_json: bool = True
@@ -278,30 +287,67 @@ class Settings(BaseSettings):
     # scored down) when a production_id/remaining-budget is known.
     router_max_price_fraction_of_remaining_budget: float = 0.9
 
+    @property
+    def synthetic_external_effects_active(self) -> bool:
+        """True only for the explicitly declared non-production synthetic run."""
+        return (
+            self.vividgen_external_effects_disabled
+            and self.app_env != "production"
+            and self.environment != "production"
+        )
+
     @model_validator(mode="after")
     def validate_production_configuration(self) -> "Settings":
         """Refuse unsafe production startup instead of silently using defaults."""
-        if self.app_env != "production" and self.environment != "production":
+        if self.app_env == "production" or self.environment == "production":
+            missing: list[str] = []
+            if len(self.internal_api_secret) < 32:
+                missing.append("INTERNAL_API_SECRET")
+            if not self.metrics_token:
+                missing.append("METRICS_TOKEN")
+            if not self.backend_public_url.startswith("https://"):
+                missing.append("BACKEND_PUBLIC_URL(https)")
+            if not self.cors_allow_origins or any(not origin.startswith("https://") for origin in self.cors_allow_origins):
+                missing.append("CORS_ALLOW_ORIGINS(https)")
+            if self.generation_provider == "fal":
+                if not self.fal_key:
+                    missing.append("FAL_KEY")
+                if not self.fal_webhook_url.startswith("https://"):
+                    missing.append("FAL_WEBHOOK_URL(https)")
+            if self.generation_provider == "fake":
+                missing.append("GENERATION_PROVIDER(fake)")
+            if (
+                self.vividgen_external_effects_disabled
+                or self.vividgen_synthetic_instance_id
+                or self.vividgen_expected_synthetic_instance_id
+            ):
+                missing.append("SYNTHETIC_MODE(forbidden)")
+            if not self.modal_webhook_secret and self.modal_token_id:
+                missing.append("MODAL_WEBHOOK_SECRET")
+            if missing:
+                raise ValueError("Unsafe production configuration; missing or invalid: " + ", ".join(missing))
             return self
 
-        missing: list[str] = []
-        if len(self.internal_api_secret) < 32:
-            missing.append("INTERNAL_API_SECRET")
-        if not self.metrics_token:
-            missing.append("METRICS_TOKEN")
-        if not self.backend_public_url.startswith("https://"):
-            missing.append("BACKEND_PUBLIC_URL(https)")
-        if not self.cors_allow_origins or any(not origin.startswith("https://") for origin in self.cors_allow_origins):
-            missing.append("CORS_ALLOW_ORIGINS(https)")
-        if self.generation_provider == "fal":
-            if not self.fal_key:
-                missing.append("FAL_KEY")
-            if not self.fal_webhook_url.startswith("https://"):
-                missing.append("FAL_WEBHOOK_URL(https)")
-        if not self.modal_webhook_secret and self.modal_token_id:
-            missing.append("MODAL_WEBHOOK_SECRET")
-        if missing:
-            raise ValueError("Unsafe production configuration; missing or invalid: " + ", ".join(missing))
+        if self.vividgen_external_effects_disabled:
+            from uuid import UUID
+
+            instance_id = self.vividgen_synthetic_instance_id
+            try:
+                canonical = str(UUID(instance_id)) == instance_id
+            except ValueError:
+                canonical = False
+            if (
+                not canonical
+                or self.vividgen_expected_synthetic_instance_id != instance_id
+            ):
+                raise ValueError(
+                    "Synthetic external-effects mode requires a canonical, matching "
+                    "VIVIDGEN_SYNTHETIC_INSTANCE_ID / VIVIDGEN_EXPECTED_SYNTHETIC_INSTANCE_ID pair"
+                )
+            if self.generation_provider != "fake":
+                raise ValueError(
+                    "Synthetic external-effects mode requires GENERATION_PROVIDER=fake"
+                )
         return self
 
 

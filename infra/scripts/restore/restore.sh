@@ -20,12 +20,16 @@ set -a
 # shellcheck source=/dev/null
 . "$RUNTIME_ENV"
 set +a
+: "${POSTGRES_ADMIN_USER:?POSTGRES_ADMIN_USER is required}"
+: "${POSTGRES_MIGRATE_USER:?POSTGRES_MIGRATE_USER is required}"
+: "${POSTGRES_APP_USER:?POSTGRES_APP_USER is required}"
+: "${POSTGRES_AUTH_USER:?POSTGRES_AUTH_USER is required}"
 [ "$TARGET_DB" != "$POSTGRES_DB" ] || { echo "refusing to restore over the deployed database ($POSTGRES_DB)" >&2; exit 1; }
 [ -f "$BACKUP_FILE" ] || { echo "missing backup: $BACKUP_FILE" >&2; exit 1; }
 
 # Positive target identity (instance + run marker + empty schema), shared with the
 # executable regression in infra/scripts/verification/verify-restore-target.sh.
-RESTORE_PSQL="docker compose -f $COMPOSE_FILE --env-file $RUNTIME_ENV exec -T postgres psql -v ON_ERROR_STOP=1 -U $POSTGRES_APP_USER" \
+RESTORE_PSQL="docker compose -f $COMPOSE_FILE --env-file $RUNTIME_ENV exec -T postgres psql -v ON_ERROR_STOP=1 -U $POSTGRES_ADMIN_USER" \
   bash infra/scripts/verification/verify-restore-target.sh
 
 # Backup integrity before touching the target.
@@ -36,11 +40,55 @@ gpg --batch --yes --passphrase "$BACKUP_PASSPHRASE" --decrypt "$BACKUP_FILE" | g
 
 gpg --batch --yes --passphrase "$BACKUP_PASSPHRASE" --decrypt "$BACKUP_FILE" | gunzip \
   | docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-      psql -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$TARGET_DB"
+      psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" -d "$TARGET_DB"
 
-# Verification: schema + row counts must be readable through the application's
-# own table set before anyone claims the restore worked.
+# Post-restore authority: the dump was taken with --no-owner/--no-privileges, so
+# hand schema/table/sequence ownership back to the migrate role and re-grant the
+# scoped runtime roles before verifying through those roles.
 docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
-  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_APP_USER" -d "$TARGET_DB" -c \
-  "SELECT current_database(), (SELECT count(*) FROM core.project) AS projects, (SELECT count(*) FROM core.generation) AS generations;"
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" -d "$TARGET_DB" \
+  -v migrate_user="$POSTGRES_MIGRATE_USER" \
+  -v app_user="$POSTGRES_APP_USER" \
+  -v auth_user="$POSTGRES_AUTH_USER" <<'SQL'
+ALTER SCHEMA core OWNER TO :"migrate_user";
+ALTER SCHEMA auth OWNER TO :"migrate_user";
+REVOKE ALL ON SCHEMA core, auth FROM PUBLIC;
+REVOKE CREATE ON SCHEMA core, auth FROM :"app_user", :"auth_user";
+GRANT USAGE ON SCHEMA core TO :"app_user";
+GRANT USAGE ON SCHEMA auth TO :"auth_user";
+
+SELECT format('ALTER TABLE %I.%I OWNER TO %I', schemaname, tablename, :'migrate_user')
+FROM pg_tables WHERE schemaname IN ('core', 'auth');
+\gexec
+SELECT format('ALTER SEQUENCE %I.%I OWNER TO %I', schemaname, sequencename, :'migrate_user')
+FROM pg_sequences WHERE schemaname IN ('core', 'auth');
+\gexec
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA core TO :"app_user";
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA core TO :"app_user";
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA auth TO :"auth_user";
+GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA auth TO :"auth_user";
+
+-- The API may read id/credits/emailVerified and update credits on auth."user"
+-- only (same minimum as infra/scripts/deployment/grant-runtime-auth-access.sh).
+GRANT USAGE ON SCHEMA auth TO :"app_user";
+GRANT SELECT (id, credits, "emailVerified") ON auth."user" TO :"app_user";
+GRANT UPDATE (credits) ON auth."user" TO :"app_user";
+SQL
+
+# Verification: row counts must be readable THROUGH the scoped runtime roles,
+# on the application's own table set, before anyone claims the restore worked.
+docker compose -f "$COMPOSE_FILE" --env-file "$RUNTIME_ENV" exec -T postgres \
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_ADMIN_USER" -d "$TARGET_DB" \
+  -v app_user="$POSTGRES_APP_USER" \
+  -v auth_user="$POSTGRES_AUTH_USER" <<'SQL'
+SET ROLE :"app_user";
+SELECT current_database() AS database, current_user AS role, count(*) AS projects FROM core.project;
+SELECT count(*) AS generations FROM core.generation;
+SELECT count(*) AS auth_users_visible_to_app FROM auth."user";
+RESET ROLE;
+SET ROLE :"auth_user";
+SELECT current_user AS role, count(*) AS auth_users FROM auth."user";
+RESET ROLE;
+SQL
 echo "RESTORE OK into $TARGET_DB (verify through the application before promoting)"
