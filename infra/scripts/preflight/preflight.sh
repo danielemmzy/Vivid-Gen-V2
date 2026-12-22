@@ -163,9 +163,12 @@ ok "compose valid, no database/Redis port published"
 # /proc/meminfo is absent under Git Bash on Windows, so fall back to the Windows
 # CIM probe. If neither source works, fail honestly instead of guessing.
 probe_available_mb() {
-  if [ -r /proc/meminfo ]; then
-    awk '/MemAvailable/ {printf "%d", $2/1024; found=1} END {exit !found}' /proc/meminfo
-    return
+  # Git Bash exposes a /proc/meminfo without MemAvailable; only use the proc
+  # source when it actually carries the field, otherwise fall through to CIM.
+  if [ -r /proc/meminfo ] \
+     && awk '/MemAvailable/ {found=1} END {exit !found}' /proc/meminfo 2>/dev/null; then
+    awk '/MemAvailable/ {printf "%d", $2/1024}' /proc/meminfo
+    return 0
   fi
   if command -v powershell.exe >/dev/null 2>&1; then
     local kb
