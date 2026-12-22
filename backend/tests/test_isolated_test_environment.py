@@ -13,6 +13,7 @@ def isolated_env():
         "APP_ENV": "test",
         "VIVIDGEN_TEST_INSTANCE_ID": instance,
         "VIVIDGEN_EXPECTED_TEST_INSTANCE_ID": instance,
+        "VIVIDGEN_TEST_COMPOSE_PROJECT": f"vividgen-accept-{instance}",
         "VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED": "true",
         "VIVIDGEN_TEST_POSTGRES_CLUSTER_NAME": f"vividgen-test-{instance}",
         "TEST_DATABASE_URL": "postgresql+asyncpg://vividgen_app:secret@127.0.0.1:55432/vividgen_p0_test",
@@ -33,6 +34,8 @@ def test_accepts_explicit_isolated_test_identity(isolated_env):
     [
         ("APP_ENV", "development"),
         ("VIVIDGEN_EXPECTED_TEST_INSTANCE_ID", "another-instance"),
+        ("VIVIDGEN_TEST_COMPOSE_PROJECT", "vividgen-p0-test"),
+        ("VIVIDGEN_TEST_COMPOSE_PROJECT", "vividgen-accept-another-instance"),
         ("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED", "false"),
         ("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/vividgen"),
         ("TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:55432/vividgen_test"),

@@ -63,6 +63,12 @@ class IsolatedTestTarget:
     database_url: str
     redis_url: str
     postgres_cluster_name: str
+    compose_project: str = ""
+
+
+def expected_compose_project(instance_id: str) -> str:
+    """The exclusive run-specific Compose project name for one test instance."""
+    return f"vividgen-accept-{instance_id}"
 
 
 def _canonical_uuid(value: object) -> bool:
@@ -134,6 +140,7 @@ def validate_isolated_test_environment(
         "APP_ENV",
         "VIVIDGEN_TEST_INSTANCE_ID",
         "VIVIDGEN_EXPECTED_TEST_INSTANCE_ID",
+        "VIVIDGEN_TEST_COMPOSE_PROJECT",
         "TEST_DATABASE_URL",
         "DATABASE_URL",
         "TEST_REDIS_URL",
@@ -149,6 +156,11 @@ def validate_isolated_test_environment(
         raise UnsafeTestEnvironment("The test instance identity must be a canonical UUID")
     if env["APP_ENV"] != "test" or env["VIVIDGEN_EXPECTED_TEST_INSTANCE_ID"] != instance_id:
         raise UnsafeTestEnvironment("The declared application test identity does not match the expected identity")
+    compose_project = expected_compose_project(instance_id)
+    if env["VIVIDGEN_TEST_COMPOSE_PROJECT"] != compose_project:
+        raise UnsafeTestEnvironment(
+            "The run-specific Compose project does not match the declared test instance"
+        )
     if env.get("VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED") != "true":
         raise UnsafeTestEnvironment("External effects must be explicitly disabled for integration tests")
 
@@ -189,6 +201,7 @@ def validate_isolated_test_environment(
         database_url=database_url,
         redis_url=redis_url,
         postgres_cluster_name=cluster_name,
+        compose_project=compose_project,
     )
 
 
@@ -358,8 +371,8 @@ async def verify_live_isolated_test_services(target: IsolatedTestTarget) -> None
 
 
 _SERVICE_SPECS: dict[str, tuple[str | None, str | None]] = {
-    "test-postgres": ("vividgen_p0_test_pgdata", "55432"),
-    "test-redis": ("vividgen_p0_test_redisdata", "56479"),
+    "test-postgres": ("pgdata", "55432"),
+    "test-redis": ("redisdata", "56479"),
     "test-api": (None, "58001"),
     "test-worker": (None, None),
     "test-frontend": (None, "13001"),
@@ -386,7 +399,11 @@ def verify_isolated_test_docker(
             raise UnsafeTestEnvironment("Docker isolation could not be verified") from exc
         return result.stdout.strip()
 
-    project = "vividgen-p0-test"
+    project = target.compose_project
+    if project != expected_compose_project(target.instance_id):
+        raise UnsafeTestEnvironment(
+            "The isolated Docker verification requires the run-specific Compose project"
+        )
     if required_services is None:
         selected_services = ["test-postgres", "test-redis", "test-api", "test-worker"]
         if require_frontend:
@@ -399,9 +416,11 @@ def verify_isolated_test_docker(
         if unknown:
             raise UnsafeTestEnvironment("Unknown isolated Docker service requested: " + ", ".join(unknown))
 
+    network_name = f"{project}_isolated"
     container_ids: dict[str, str] = {}
     for service in selected_services:
-        volume, port = _SERVICE_SPECS[service]
+        volume_suffix, port = _SERVICE_SPECS[service]
+        volume = f"{project}_{volume_suffix}" if volume_suffix else None
         output = run(
             "docker",
             "ps",
@@ -410,6 +429,8 @@ def verify_isolated_test_docker(
             f"label=com.docker.compose.project={project}",
             "--filter",
             f"label=com.docker.compose.service={service}",
+            "--filter",
+            f"label=vividgen.acceptance.run={target.instance_id}",
         )
         ids = [value for value in output.splitlines() if value]
         if len(ids) != 1:
@@ -418,17 +439,28 @@ def verify_isolated_test_docker(
         container_ids[service] = container_id
         record = json.loads(run("docker", "inspect", container_id))[0]
         labels = record["Config"]["Labels"] or {}
-        if labels.get("com.docker.compose.project") != project or labels.get("com.docker.compose.service") != service:
+        if (
+            labels.get("com.docker.compose.project") != project
+            or labels.get("com.docker.compose.service") != service
+            or labels.get("vividgen.acceptance.run") != target.instance_id
+        ):
             raise UnsafeTestEnvironment(f"Docker labels did not identify isolated service: {service}")
         if volume and not any(
-            mount.get("Type") == "volume" and mount.get("Name") == volume
+            mount.get("Type") == "volume"
+            and mount.get("Name") == volume
+            and mount.get("RW") is True
             for mount in record.get("Mounts", [])
         ):
             raise UnsafeTestEnvironment(f"Service is not using its dedicated volume: {service}")
         if volume:
             volume_records = json.loads(run("docker", "volume", "inspect", volume))
-            if len(volume_records) != 1 or (
-                volume_records[0].get("Labels", {}).get("com.docker.compose.project") != project
+            volume_labels = (
+                volume_records[0].get("Labels", {}) if len(volume_records) == 1 else {}
+            )
+            if (
+                len(volume_records) != 1
+                or volume_labels.get("com.docker.compose.project") != project
+                or volume_labels.get("vividgen.acceptance.run") != target.instance_id
             ):
                 raise UnsafeTestEnvironment(f"Dedicated volume ownership could not be verified: {service}")
         if port is not None:
@@ -453,14 +485,18 @@ def verify_isolated_test_docker(
 
         mounts = record.get("Mounts", [])
         if service == "test-postgres":
-            volume_names = [mount.get("Name") for mount in mounts if mount.get("Type") == "volume"]
+            volume_mounts = [mount for mount in mounts if mount.get("Type") == "volume"]
             init_scripts = [
                 mount for mount in mounts
                 if mount.get("Type") == "bind" and mount.get("Destination") ==
                 "/docker-entrypoint-initdb.d/20-test-app-role.sh"
             ]
             if (
-                volume_names != [volume] or len(init_scripts) != 1
+                len(volume_mounts) != 1
+                or volume_mounts[0].get("Name") != volume
+                or volume_mounts[0].get("Destination") != "/var/lib/postgresql/data"
+                or volume_mounts[0].get("RW") is not True
+                or len(init_scripts) != 1
                 or init_scripts[0].get("RW") is not False
                 or not init_scripts[0].get("Source", "").endswith("initialize_test_app_role.sh")
             ):
@@ -468,20 +504,29 @@ def verify_isolated_test_docker(
         if service in {"test-api", "test-worker", "test-frontend"} and mounts:
             raise UnsafeTestEnvironment(f"Application service has unexpected mounted files: {service}")
         if service == "test-redis":
-            volume_names = [mount.get("Name") for mount in mounts if mount.get("Type") == "volume"]
-            bind_sources = [mount.get("Source", "") for mount in mounts if mount.get("Type") == "bind"]
-            if volume_names != [volume] or len(bind_sources) != 1 or not bind_sources[0].endswith(
-                "start_isolated_test_redis.sh"
+            volume_mounts = [mount for mount in mounts if mount.get("Type") == "volume"]
+            bind_mounts = [mount for mount in mounts if mount.get("Type") == "bind"]
+            if (
+                len(volume_mounts) != 1
+                or volume_mounts[0].get("Name") != volume
+                or volume_mounts[0].get("Destination") != "/data"
+                or volume_mounts[0].get("RW") is not True
+                or len(bind_mounts) != 1
+                or bind_mounts[0].get("Destination") != "/usr/local/bin/start-isolated-test-redis.sh"
+                or bind_mounts[0].get("RW") is not False
+                or not bind_mounts[0].get("Source", "").endswith("start_isolated_test_redis.sh")
             ):
                 raise UnsafeTestEnvironment("Redis has unexpected or non-dedicated mounts")
 
-    network = json.loads(run("docker", "network", "inspect", "vividgen-p0-test-isolated"))[0]
+    network = json.loads(run("docker", "network", "inspect", network_name))[0]
+    network_labels = network.get("Labels", {})
     if (
         not network.get("Internal")
-        or network.get("Labels", {}).get("com.docker.compose.project") != project
+        or network_labels.get("com.docker.compose.project") != project
+        or network_labels.get("vividgen.acceptance.run") != target.instance_id
     ):
         raise UnsafeTestEnvironment("The isolated test network permits external routing")
     for record in (json.loads(run("docker", "inspect", cid))[0] for cid in container_ids.values()):
         attached = set(record.get("NetworkSettings", {}).get("Networks", {}))
-        if attached != {"vividgen-p0-test-isolated"}:
+        if attached != {network_name}:
             raise UnsafeTestEnvironment("An isolated test service is attached to an unexpected network")

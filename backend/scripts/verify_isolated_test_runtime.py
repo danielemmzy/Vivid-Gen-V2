@@ -14,6 +14,7 @@ sys.path.insert(0, str(backend_root))
 from app.testing.isolation import (
     IsolatedTestTarget,
     UnsafeTestEnvironment,
+    expected_compose_project,
     verify_isolated_test_docker,
 )
 
@@ -51,11 +52,17 @@ def main() -> int:
     ):
         raise UnsafeTestEnvironment("The host command must declare the isolated test environment")
 
+    compose_project = os.environ.get("VIVIDGEN_TEST_COMPOSE_PROJECT", "")
+    if compose_project != expected_compose_project(instance_id):
+        raise UnsafeTestEnvironment(
+            "The run-specific Compose project does not match the test instance"
+        )
     target = IsolatedTestTarget(
         instance_id=instance_id,
         database_url="",
         redis_url="",
         postgres_cluster_name=f"vividgen-test-{instance_id}",
+        compose_project=compose_project,
     )
     if args.infrastructure_only:
         verify_isolated_test_docker(

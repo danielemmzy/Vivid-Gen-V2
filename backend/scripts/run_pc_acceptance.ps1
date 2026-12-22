@@ -18,8 +18,10 @@
 
 .PARAMETER KeepRuntime
     Leave the isolated Compose project running for inspection. The generated
-    ignored backend/.env.pc-test is retained so `docker compose ... down` can
-    still interpolate its values. Default behavior removes only this project.
+    run-specific env file in the evidence directory is retained so
+    `docker compose ... down` can still interpolate its values. A KeepRuntime
+    run is recorded as PARTIAL, never as a complete acceptance verdict.
+    Default behavior removes only positively identified run-owned resources.
 
 .PARAMETER SkipBrowser
     Run migrations, live identity checks, readbacks and backend recovered
@@ -44,10 +46,15 @@ $script:LastOutput = @()
 $script:ProcessEnvBackup = @{}
 $script:FinalStatus = "failed"
 $script:FinalError = $null
-# Initialized before the try block so a failure at any preflight step can still
-# write a well-formed summary.json under Set-StrictMode.
+# Run identity is created before any Docker call so every resource, receipt and
+# stage belongs to exactly one run even if preflight fails.
 $script:RunId = $null
 $script:RunStartedAt = $null
+$script:ProjectName = $null
+$script:PgVolume = $null
+$script:RedisVolume = $null
+$script:NetworkName = $null
+$script:OwnedContainerIds = @()
 
 function Write-Log {
     param([string]$Message)
@@ -151,6 +158,56 @@ function Invoke-ContainerPsql {
     if ($code -ne 0) {
         throw "Database readback failed [$Label] with exit code $code"
     }
+}
+
+function Invoke-ContainerAppIdentity {
+    <# Live PostgreSQL identity check as the non-superuser application role. #>
+    param([string]$ContainerId, [string]$InstanceId, [string]$Password)
+    $sql = "SELECT current_database() || '|' || current_user || '|' || coalesce(current_setting('cluster_name', true), '') || '|' || (SELECT rolsuper::text FROM pg_roles WHERE rolname = current_user);"
+    $lines = New-Object System.Collections.Generic.List[string]
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $code = 0
+    try {
+        $sql | & $script:DockerExe exec -i -e "PGPASSWORD=$Password" $ContainerId psql -X -v ON_ERROR_STOP=1 -U vividgen_app -d vividgen_p0_test -At -F "|" 2>&1 | ForEach-Object {
+            $text = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { [string]$_ }
+            $lines.Add($text.Trim())
+        }
+        $nativeCode = $LASTEXITCODE
+        if ($null -ne $nativeCode) { $code = [int]$nativeCode }
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Live PostgreSQL application identity check failed with exit code $code" }
+    $observed = @($lines | Where-Object { $_ })
+    $expected = "vividgen_p0_test|vividgen_app|vividgen-test-$InstanceId|false"
+    if ($observed.Count -ne 1 -or $observed[0] -ne $expected) {
+        throw "Live PostgreSQL application identity mismatch: expected '$expected', got '$($observed -join '; ')'"
+    }
+    Write-Log "Live PostgreSQL application identity confirmed: $expected"
+}
+
+function Invoke-ContainerRedisIdentity {
+    <# Live Redis identity check for this run's instance marker. #>
+    param([string]$ContainerId, [string]$InstanceId, [string]$Password)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    $code = 0
+    try {
+        $output = @(& $script:DockerExe exec -e "REDISCLI_AUTH=$Password" $ContainerId redis-cli -n 15 GET vividgen:test-instance-id 2>&1)
+        $nativeCode = $LASTEXITCODE
+        if ($null -ne $nativeCode) { $code = [int]$nativeCode }
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Live Redis identity check failed with exit code $code" }
+    $values = @($output | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($values.Count -ne 1 -or $values[0] -ne $InstanceId) {
+        throw "Live Redis instance identity mismatch: expected '$InstanceId', got '$($values -join '; ')'"
+    }
+    Write-Log "Live Redis identity confirmed: $InstanceId"
 }
 
 function Get-ProjectContainerId {
@@ -319,8 +376,10 @@ function Read-PlaywrightVerdict {
     # launcher cannot drift from the tested policy.
     $verdictArgs = @("-m", "app.testing.acceptance_verdict", "--playwright", $JsonPath,
         "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
+        "--required-project", "chromium",
         "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"),
-        "--pytest-executed", (Join-Path $evidenceDir "pytest-executed.txt"))
+        "--pytest-results", (Join-Path $evidenceDir "pytest-results-recovered.json"),
+        "--pytest-results", (Join-Path $evidenceDir "pytest-results-unit.json"))
     Push-Location (Join-Path $repoRoot "backend")
     try {
         Invoke-Checked "acceptance verdict policy" $pythonExe $verdictArgs
@@ -339,18 +398,14 @@ function Read-PlaywrightVerdict {
     return $verdict
 }
 
-function Write-EvidenceSummary {
-    <#
-      Build and persist summary.json from the current run state. Called before
-      receipt reconciliation (which reads the summary) and again afterwards so
-      the on-disk verdict can never claim "complete" for a failing run.
-    #>
-    $verdictValue = if ($script:FinalStatus -eq "passed") { "complete" }
-                    elseif ($script:FinalStatus -eq "partial") { "partial" }
+function New-EvidenceSummaryObject {
+    param([string]$StatusValue)
+    $verdictValue = if ($StatusValue -eq "passed") { "complete" }
+                    elseif ($StatusValue -eq "partial") { "partial" }
                     else { "incomplete" }
-    $summary = [ordered]@{
+    return [ordered]@{
         generated_at_utc = (Get-Date).ToUniversalTime().ToString("o")
-        status = $script:FinalStatus
+        status = $StatusValue
         run_id = $script:RunId
         error = $script:FinalError
         evidence_directory = $evidenceDir
@@ -364,22 +419,15 @@ function Write-EvidenceSummary {
         phases = @($script:PhaseResults)
         cleanup_notes = @($script:CleanupNotes)
         # `verdict` is only ever "complete" when every mandatory cohort ran
-        # with asserted accounting and reconciliation; anything else is not.
+        # with asserted accounting, structured results and validated receipts.
         verdict = $verdictValue
-        mandatory_complete = ($script:FinalStatus -eq "passed")
+        mandatory_complete = ($StatusValue -eq "passed")
         test_accounting = @($script:TestTotals)
         browser_verdict = $script:BrowserVerdict
         browser_phase = (-not $SkipBrowser)
         kept_runtime = [bool]$KeepRuntime
         generated_env_file = $(if ($KeepRuntime -and $envFileCreated) { $envFile } else { $null })
     }
-    $summaryPath = Join-Path $evidenceDir "summary.json"
-    [System.IO.File]::WriteAllText(
-        $summaryPath,
-        ($summary | ConvertTo-Json -Depth 8),
-        (New-Object System.Text.UTF8Encoding($false))
-    )
-    return $summaryPath
 }
 
 function Get-PytestCollectedIds {
@@ -393,22 +441,108 @@ function Get-PytestCollectedIds {
     return @($ids | Sort-Object -Unique)
 }
 
-function Get-PytestExecutedIds {
-    <# Extract executed node ids from `pytest -v --color=no` result lines. #>
-    param([string[]]$Lines)
-    $ids = New-Object System.Collections.Generic.List[string]
-    foreach ($line in @($Lines)) {
-        $text = ([string]$line).Trim()
-        $match = [regex]::Match($text, '^(tests/\S+\.py::.+?)\s+(?:PASSED|FAILED|SKIPPED|ERROR|XFAIL|XPASS)\s+\[\s*\d+%\]\s*$')
-        if ($match.Success) { $ids.Add($match.Groups[1].Value) }
+function Get-ContainerOwnershipState {
+    <#
+      Positively identify one container: Compose project label, run label,
+      run instance id in the container environment, and creation after this
+      run started. Any missing or mismatched field means NOT owned.
+    #>
+    param([string]$ContainerId, [string]$Stage)
+    if (-not $script:RunStartedAt) {
+        throw "Run start time is not recorded; ownership cannot be proven during [$Stage]"
     }
-    return @($ids)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $labels = (& $script:DockerExe inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "vividgen.acceptance.run"}}' $ContainerId 2>&1 | Select-Object -First 1)
+        $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $ContainerId 2>&1)
+        $created = (& $script:DockerExe inspect --format "{{.Created}}" $ContainerId 2>&1 | Select-Object -First 1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) {
+        throw "Could not inspect container $ContainerId during [$Stage]"
+    }
+    $labelText = ([string]$labels).Trim()
+    $labelParts = $labelText -split "\|", 2
+    $projectLabel = if ($labelParts.Count -ge 1) { $labelParts[0] } else { "" }
+    $runLabel = if ($labelParts.Count -ge 2) { $labelParts[1] } else { "" }
+    if ($projectLabel -ne $script:ProjectName) {
+        return @{ Owned = $false; Reason = "container $ContainerId has project label '$projectLabel', not '$($script:ProjectName)'" }
+    }
+    if ($runLabel -ne $instanceId) {
+        return @{ Owned = $false; Reason = "container $ContainerId has run label '$runLabel', not '$instanceId'" }
+    }
+    $hasRunId = @($envDump | Where-Object { ([string]$_).Trim() -eq "VIVIDGEN_TEST_INSTANCE_ID=$instanceId" })
+    if ($hasRunId.Count -ne 1) {
+        return @{ Owned = $false; Reason = "container $ContainerId does not carry this run's instance id in its environment" }
+    }
+    $createdAt = [datetime]::MinValue
+    if (-not [datetime]::TryParse(([string]$created).Trim(), [ref]$createdAt)) {
+        return @{ Owned = $false; Reason = "container $ContainerId has an unreadable creation time" }
+    }
+    if ($createdAt.ToUniversalTime() -lt $script:RunStartedAt.AddSeconds(-5)) {
+        return @{ Owned = $false; Reason = "container $ContainerId predates this run" }
+    }
+    return @{ Owned = $true; Reason = "" }
+}
+
+function Test-RunVolumeOwnershipState {
+    param([string]$VolumeName, [string]$Stage)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $labels = (& $script:DockerExe volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $VolumeName 2>&1 | Select-Object -First 1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) {
+        return @{ Exists = $false; Owned = $false; Reason = "volume $VolumeName is absent during [$Stage]" }
+    }
+    $labelParts = (([string]$labels).Trim()) -split "\|", 2
+    $projectLabel = if ($labelParts.Count -ge 1) { $labelParts[0] } else { "" }
+    $runLabel = if ($labelParts.Count -ge 2) { $labelParts[1] } else { "" }
+    $owned = ($projectLabel -eq $script:ProjectName) -and ($runLabel -eq $instanceId)
+    return @{
+        Exists = $true
+        Owned = $owned
+        Reason = $(if ($owned) { "" } else { "volume $VolumeName labels project='$projectLabel' run='$runLabel' do not match this run" })
+    }
+}
+
+function Test-RunNetworkOwnershipState {
+    param([string]$Stage)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $info = (& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $script:NetworkName 2>&1 | Select-Object -First 1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) {
+        return @{ Exists = $false; Owned = $false; Reason = "network $($script:NetworkName) is absent during [$Stage]" }
+    }
+    $parts = (([string]$info).Trim()) -split "\|", 3
+    $internal = if ($parts.Count -ge 1) { $parts[0] } else { "" }
+    $projectLabel = if ($parts.Count -ge 2) { $parts[1] } else { "" }
+    $runLabel = if ($parts.Count -ge 3) { $parts[2] } else { "" }
+    $owned = ($internal -eq "true") -and ($projectLabel -eq $script:ProjectName) -and ($runLabel -eq $instanceId)
+    return @{
+        Exists = $true
+        Owned = $owned
+        Reason = $(if ($owned) { "" } else { "network $($script:NetworkName) internal='$internal' labels project='$projectLabel' run='$runLabel' do not match this run" })
+    }
 }
 
 function Register-OwnedContainers {
     <#
-      Record containers proven to belong to THIS run (project label, this run's
-      instance id in the environment, created after this run started). Called
+      Record containers positively identified as belonging to THIS run. Called
       after each startup and again before cleanup so an early failure can still
       remove exactly what this run created; foreign containers are never added.
     #>
@@ -428,22 +562,8 @@ function Register-OwnedContainers {
     foreach ($raw in @($ids)) {
         $id = ([string]$raw).Trim()
         if (-not $id -or ($script:OwnedContainerIds -contains $id)) { continue }
-        $previousPreference = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $id 2>&1)
-            $created = (& $script:DockerExe inspect --format "{{.Created}}" $id 2>&1 | Select-Object -First 1)
-            $code = $LASTEXITCODE
-        }
-        finally {
-            $ErrorActionPreference = $previousPreference
-        }
-        if ($code -ne 0) { throw "Could not inspect container $id during [$Stage]" }
-        $hasRunId = @($envDump | Where-Object { ([string]$_).Trim() -eq "VIVIDGEN_TEST_INSTANCE_ID=$instanceId" })
-        if ($hasRunId.Count -ne 1) { continue }
-        $createdAt = [datetime]::MinValue
-        if (-not [datetime]::TryParse([string]$created, [ref]$createdAt)) { continue }
-        if ($createdAt.ToUniversalTime() -lt $script:RunStartedAt.AddSeconds(-5)) { continue }
+        $state = Get-ContainerOwnershipState $id $Stage
+        if (-not $state.Owned) { continue }
         $script:OwnedContainerIds += $id
         $added++
     }
@@ -454,10 +574,9 @@ function Register-OwnedContainers {
 
 function Assert-RunResourceOwnership {
     <#
-      Prove every container wearing this Compose project label was created by
-      THIS run: each one must carry the run's instance id in its environment and
-      must have been created after the run started. A compose name, a loopback
-      address or a fresh container id alone is not ownership.
+      Prove every container wearing this run's Compose project label belongs
+      to THIS run, and that both named volumes and the internal network carry
+      this run's labels. A container id or Compose name alone is not ownership.
     #>
     param([string]$Stage)
     if (-not $script:RunStartedAt) { throw "Run start time is not recorded; ownership cannot be proven" }
@@ -474,39 +593,29 @@ function Assert-RunResourceOwnership {
     $containerIds = @($ids | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
     if ($containerIds.Count -eq 0) { throw "No containers found during [$Stage]; ownership cannot be proven" }
     foreach ($id in $containerIds) {
-        $previousPreference = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $id 2>&1)
-            $created = (& $script:DockerExe inspect --format "{{.Created}}" $id 2>&1 | Select-Object -First 1)
-            $code = $LASTEXITCODE
-        }
-        finally {
-            $ErrorActionPreference = $previousPreference
-        }
-        if ($code -ne 0) { throw "Could not inspect container $id during [$Stage]" }
-        $hasRunId = @($envDump | Where-Object { ([string]$_).Trim() -eq "VIVIDGEN_TEST_INSTANCE_ID=$($instanceId)" })
-        if ($hasRunId.Count -ne 1) {
-            throw "Container $id does not carry this run's instance id; refusing [$Stage]"
-        }
-        $createdAt = [datetime]::MinValue
-        if (-not [datetime]::TryParse([string]$created, [ref]$createdAt)) {
-            throw "Container $id has an unreadable creation time; refusing [$Stage]"
-        }
-        if ($createdAt.ToUniversalTime() -lt $script:RunStartedAt.AddSeconds(-5)) {
-            throw "Container $id predates this run; refusing [$Stage]"
+        $state = Get-ContainerOwnershipState $id $Stage
+        if (-not $state.Owned) {
+            throw "Refusing [$Stage]: $($state.Reason)"
         }
     }
+    foreach ($volumeName in @($script:PgVolume, $script:RedisVolume)) {
+        $volume = Test-RunVolumeOwnershipState $volumeName $Stage
+        if (-not $volume.Exists -or -not $volume.Owned) {
+            throw "Refusing [$Stage]: $($volume.Reason)"
+        }
+    }
+    $network = Test-RunNetworkOwnershipState $Stage
+    if (-not $network.Exists -or -not $network.Owned) {
+        throw "Refusing [$Stage]: $($network.Reason)"
+    }
     $script:VerifiedContainerIds = $containerIds
-    Write-Log "OWNERSHIP [$Stage]: $($containerIds.Count) container(s) proven to belong to run $($instanceId)"
+    Write-Log "OWNERSHIP [$Stage]: $($containerIds.Count) container(s), 2 volume(s), 1 network proven for run $instanceId"
 }
 
 function Assert-CleanupOwnership {
     <#
-      Prove every container carrying this project label was created by this run
-      before any removal happens. A container id we did not record can only mean
-      another run (or a manually started stack) is using the same project name,
-      so removal would delete foreign resources.
+      Prove every project-labelled container, named volume and the network were
+      positively identified as belonging to THIS run before any removal.
     #>
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
@@ -521,50 +630,59 @@ function Assert-CleanupOwnership {
         throw "Could not verify cleanup ownership for project $($script:ProjectName)"
     }
     $currentIds = @($current | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
-    if ($script:OwnedContainerIds.Count -eq 0) {
-        # Nothing was recorded as owned. Any project-labelled container is
-        # therefore foreign and must not be removed; if none exist, only the
-        # dedicated resources that preflight verified absent may have been
-        # created by this run's Compose invocation and may be removed.
-        if ($currentIds.Count -gt 0) {
-            throw "Refusing cleanup: $($currentIds.Count) container(s) with project label $($script:ProjectName) are not recorded as owned by this run ($($currentIds -join ', '))"
-        }
-        $leftovers = @()
-        foreach ($volumeName in @("vividgen_p0_test_pgdata", "vividgen_p0_test_redisdata")) {
-            $previousPreference = $ErrorActionPreference
-            $ErrorActionPreference = "Continue"
-            try {
-                & $script:DockerExe volume inspect $volumeName *> $null
-                $volumeExists = ($LASTEXITCODE -eq 0)
-            }
-            finally {
-                $ErrorActionPreference = $previousPreference
-            }
-            if ($volumeExists) { $leftovers += "volume:$volumeName" }
-        }
-        $previousPreference = $ErrorActionPreference
-        $ErrorActionPreference = "Continue"
-        try {
-            & $script:DockerExe network inspect "vividgen-p0-test-isolated" *> $null
-            $networkExists = ($LASTEXITCODE -eq 0)
-        }
-        finally {
-            $ErrorActionPreference = $previousPreference
-        }
-        if ($networkExists) { $leftovers += "network:vividgen-p0-test-isolated" }
-        if ($leftovers.Count -eq 0) {
-            Write-Log "CLEANUP: this run created no containers or project resources; nothing to remove"
-            return $false
-        }
-        Write-Log "CLEANUP: removing project resource(s) verified absent at preflight: $($leftovers -join ', ')"
-        return $true
-    }
     $foreign = @($currentIds | Where-Object { $script:OwnedContainerIds -notcontains $_ })
     if ($foreign.Count -gt 0) {
-        throw "Refusing cleanup: $($foreign.Count) container(s) with project label $($script:ProjectName) were not created by this run ($($foreign -join ', '))"
+        throw "Refusing cleanup: $($foreign.Count) container(s) with project label $($script:ProjectName) were not recorded as owned by this run ($($foreign -join ', '))"
     }
-    Write-Log "CLEANUP: all $($currentIds.Count) container(s) belong to this run"
+    foreach ($id in $currentIds) {
+        $state = Get-ContainerOwnershipState $id "before cleanup"
+        if (-not $state.Owned) {
+            throw "Refusing cleanup: $($state.Reason)"
+        }
+    }
+    $leftovers = @()
+    foreach ($volumeName in @($script:PgVolume, $script:RedisVolume)) {
+        $volume = Test-RunVolumeOwnershipState $volumeName "before cleanup"
+        if ($volume.Exists) {
+            if (-not $volume.Owned) { throw "Refusing cleanup: $($volume.Reason)" }
+            $leftovers += "volume:$volumeName"
+        }
+    }
+    $network = Test-RunNetworkOwnershipState "before cleanup"
+    if ($network.Exists) {
+        if (-not $network.Owned) { throw "Refusing cleanup: $($network.Reason)" }
+        $leftovers += "network:$($script:NetworkName)"
+    }
+    if ($currentIds.Count -eq 0 -and $leftovers.Count -eq 0) {
+        Write-Log "CLEANUP: this run created no containers or project resources; nothing to remove"
+        return $false
+    }
+    Write-Log "CLEANUP: all $($currentIds.Count) container(s), $($leftovers.Count) project resource(s) positively identified for run $instanceId"
     return $true
+}
+
+function Assert-RunResourcesRemoved {
+    param([string]$Stage)
+    $previousPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        $ids = @(& $script:DockerExe ps -a -q --filter "label=com.docker.compose.project=$($script:ProjectName)" 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    if ($code -ne 0) { throw "Could not verify cleanup completion during [$Stage]" }
+    $remaining = @($ids | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($remaining.Count -gt 0) {
+        throw "Cleanup left $($remaining.Count) project container(s) behind: $($remaining -join ', ')"
+    }
+    foreach ($volumeName in @($script:PgVolume, $script:RedisVolume)) {
+        $volume = Test-RunVolumeOwnershipState $volumeName $Stage
+        if ($volume.Exists) { throw "Cleanup left volume $volumeName behind" }
+    }
+    $network = Test-RunNetworkOwnershipState $Stage
+    if ($network.Exists) { throw "Cleanup left network $($script:NetworkName) behind" }
 }
 
 function New-HexSecret {
@@ -580,10 +698,73 @@ function New-HexSecret {
     return ([BitConverter]::ToString($bytes)).Replace("-", "").ToLowerInvariant()
 }
 
-$script:ProjectName = "vividgen-p0-test"
-# Container ids created by *this* run. Cleanup may only remove these; anything
-# else wearing the project label belongs to another run and must be refused.
-$script:OwnedContainerIds = @()
+function Write-JsonAtomically {
+    <#
+      Write JSON to a temp file, flush it, then replace/move it atomically.
+      A failed write never leaves a partial target file.
+    #>
+    param([string]$Path, $Payload)
+    $json = $Payload | ConvertTo-Json -Depth 12
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $temp = "$Path.tmp-$([guid]::NewGuid().ToString('n'))"
+    $stream = [System.IO.File]::Open($temp, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try {
+        $bytes = $utf8.GetBytes($json)
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    }
+    finally {
+        $stream.Dispose()
+    }
+    try {
+        if (Test-Path -LiteralPath $Path) {
+            [System.IO.File]::Replace($temp, $Path, $null)
+        }
+        else {
+            [System.IO.File]::Move($temp, $Path)
+        }
+    }
+    catch {
+        Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
+        throw
+    }
+    return $Path
+}
+
+function Write-CredentialFileExclusive {
+    <# Create the run-specific env file exclusively before any Compose call. #>
+    param([string]$Path, [string[]]$Lines)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    try {
+        $bytes = $utf8.GetBytes((($Lines -join "`r`n") + "`r`n"))
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Flush($true)
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
+function Write-StageReceipt {
+    <# One stage receipt bound to this candidate SHA and run id. #>
+    param([string]$Stage)
+    if (-not $script:RunId -or -not $headSha) {
+        throw "Cannot write stage receipt [$Stage] before candidate and run identity are known"
+    }
+    $payload = [ordered]@{
+        receipt_type = "stage"
+        stage = $Stage
+        candidate_sha = $headSha
+        run_id = $script:RunId
+        status = "passed"
+        recorded_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+    }
+    $path = Join-Path $evidenceDir ("stage-" + $Stage + ".json")
+    [void](Write-JsonAtomically $path $payload)
+    Write-Log "Stage receipt written: $Stage"
+}
+
 $script:DockerExe = Resolve-Executable "docker"
 $pythonExe = Resolve-Executable "python"
 $nodeExe = Resolve-Executable "node"
@@ -596,7 +777,6 @@ $repoRoot = Split-Path -Parent $backendDir
 $frontendDir = Join-Path $repoRoot "frontend"
 $composeFile = Join-Path $backendDir "docker-compose.test.yml"
 $verifierPath = Join-Path $backendDir "scripts\verify_isolated_test_runtime.py"
-$envFile = Join-Path $backendDir ".env.pc-test"
 $seedScript = Join-Path $frontendDir "e2e\seed-editor.mjs"
 
 if (-not $EvidenceRoot) {
@@ -609,6 +789,17 @@ $script:LogFile = Join-Path $evidenceDir "runner.log"
 Write-Log "Windows PC acceptance runner started"
 Write-Log "Evidence directory: $evidenceDir"
 
+# Exclusive run identity: run-specific Compose project, env file, volumes and network.
+$instanceId = [guid]::NewGuid().ToString("d")
+$script:RunId = $instanceId
+$script:RunStartedAt = (Get-Date).ToUniversalTime()
+$script:ProjectName = "vividgen-accept-$instanceId"
+$script:PgVolume = "$($script:ProjectName)_pgdata"
+$script:RedisVolume = "$($script:ProjectName)_redisdata"
+$script:NetworkName = "$($script:ProjectName)_isolated"
+$envFile = Join-Path $evidenceDir "runtime.env"
+Write-Log "Run identity: $instanceId (Compose project $($script:ProjectName))"
+
 $envFileCreated = $false
 $fixtureSeedAttempted = $false
 $fixtureCleanSucceeded = $false
@@ -616,10 +807,14 @@ $branch = $null
 $headSha = $null
 $remoteSha = $null
 $tools = [ordered]@{}
-$instanceId = $null
-$executedTestIds = @()
 
 try {
+    if (Test-Path -LiteralPath $envFile) {
+        throw "Run-specific env file already exists: $envFile"
+    }
+    if (Test-Path -LiteralPath (Join-Path $evidenceDir "summary.json")) {
+        throw "Evidence directory already has a final summary; refusing to overwrite"
+    }
     Write-Log "PHASE preflight"
 
     if (-not (Test-Path -LiteralPath $composeFile)) { throw "Missing compose file: $composeFile" }
@@ -677,7 +872,7 @@ try {
     if (@($existing | Where-Object { $_.ToString().Trim() }).Count -ne 0) {
         throw "Pre-existing containers belong to $($script:ProjectName); refusing to reuse or delete them"
     }
-    foreach ($volumeName in @("vividgen_p0_test_pgdata", "vividgen_p0_test_redisdata")) {
+    foreach ($volumeName in @($script:PgVolume, $script:RedisVolume)) {
         $previousPreference = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
         try {
@@ -688,20 +883,20 @@ try {
             $ErrorActionPreference = $previousPreference
         }
         if ($exists) {
-            throw "Pre-existing dedicated test volume exists: $volumeName; refusing to reuse or delete it"
+            throw "Run-specific volume already exists: $volumeName; refusing to reuse or delete it"
         }
     }
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & $script:DockerExe network inspect "vividgen-p0-test-isolated" *> $null
+        & $script:DockerExe network inspect $script:NetworkName *> $null
         $networkExists = ($LASTEXITCODE -eq 0)
     }
     finally {
         $ErrorActionPreference = $previousPreference
     }
     if ($networkExists) {
-        throw "Pre-existing isolated test network exists; refusing to reuse or delete it"
+        throw "Run-specific isolated test network already exists: $($script:NetworkName); refusing to reuse or delete it"
     }
     $reservedPorts = @(55432, 56479, 58001, 13001)
     $tcpCommand = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
@@ -724,11 +919,6 @@ try {
         }
     }
 
-    $instanceId = [guid]::NewGuid().ToString("d")
-    # One acceptance run identity, written into every receipt so evidence from a
-    # different run can never be reconciled into this verdict.
-    $script:RunId = $instanceId
-    $script:RunStartedAt = (Get-Date).ToUniversalTime()
     $passwords = @{
         postgres = New-HexSecret 32
         app = New-HexSecret 32
@@ -740,14 +930,15 @@ try {
     }
     $envLines = @(
         "VIVIDGEN_TEST_INSTANCE_ID=$instanceId",
+        "VIVIDGEN_TEST_COMPOSE_PROJECT=$($script:ProjectName)",
         "VIVIDGEN_TEST_DB_PASSWORD=$($passwords.postgres)",
         "VIVIDGEN_TEST_APP_PASSWORD=$($passwords.app)",
         "VIVIDGEN_TEST_MIGRATE_PASSWORD=$($passwords.migrate)",
         "VIVIDGEN_TEST_REDIS_PASSWORD=$($passwords.redis)"
     )
-    [System.IO.File]::WriteAllLines($envFile, $envLines, (New-Object System.Text.UTF8Encoding($false)))
+    Write-CredentialFileExclusive $envFile $envLines
     $envFileCreated = $true
-    Write-Log "Generated ignored synthetic runtime env: $envFile"
+    Write-Log "Reserved run-specific synthetic runtime env: $envFile"
 
     # Override any stale host VIVIDGEN_TEST_* values so Compose interpolation
     # and host verification use the same freshly generated synthetic secrets.
@@ -758,6 +949,7 @@ try {
     Set-HostEnv "APP_ENV" "test"
     Set-HostEnv "VIVIDGEN_TEST_INSTANCE_ID" $instanceId
     Set-HostEnv "VIVIDGEN_EXPECTED_TEST_INSTANCE_ID" $instanceId
+    Set-HostEnv "VIVIDGEN_TEST_COMPOSE_PROJECT" $script:ProjectName
     Set-HostEnv "VIVIDGEN_TEST_EXTERNAL_EFFECTS_DISABLED" "true"
     Set-HostEnv "VIVIDGEN_TEST_PYTHON" $pythonExe
     Set-HostEnv "PLAYWRIGHT_BASE_URL" "http://127.0.0.1:13001"
@@ -768,9 +960,11 @@ try {
 
     $composeBase = @("compose", "-p", $script:ProjectName, "-f", $composeFile, "--env-file", $envFile, "--profile", "test-runner")
     Invoke-Checked "compose config validation" $script:DockerExe ($composeBase + @("config", "--quiet"))
+    Write-StageReceipt "preflight"
 
     Write-Log "PHASE build production/test images"
     Invoke-Checked "build backend and frontend production-mode images" $script:DockerExe ($composeBase + @("build", "test-api", "test-migrate-auth", "test-frontend"))
+    Write-StageReceipt "build"
 
     Write-Log "PHASE start isolated infrastructure"
     Invoke-Checked "start supervised postgres/redis" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "test-postgres", "test-redis"))
@@ -785,6 +979,11 @@ try {
     # database write. Migrations run in `docker compose run` against the database
     # this run created, so the identity check gates them.
     Assert-RunResourceOwnership "before migrations"
+    $postgresId = Get-ProjectContainerId "test-postgres"
+    $redisId = Get-ProjectContainerId "test-redis"
+    Invoke-ContainerAppIdentity $postgresId $instanceId $passwords.app
+    Invoke-ContainerRedisIdentity $redisId $instanceId $passwords.redis
+    Write-StageReceipt "infrastructure"
 
     Write-Log "PHASE migrations and authority readback"
     Invoke-Checked "apply Alembic core migrations" $script:DockerExe ($composeBase + @("run", "--rm", "--no-deps", "test-migrate-core"))
@@ -832,6 +1031,7 @@ try {
     if ([int]$prismaRows[0] -le 0) { throw "No Prisma auth migrations were recorded" }
     Assert-Readback "prisma failed migrations" $prismaRows[1] "0"
     Assert-Readback "auth.user exists" $prismaRows[2] "true"
+    Write-StageReceipt "migrations"
 
     Write-Log "PHASE start production-mode app runtime"
     Invoke-Checked "start api/worker/frontend" $script:DockerExe ($composeBase + @("up", "-d", "--no-build", "--no-deps", "test-api", "test-worker", "test-frontend"))
@@ -864,6 +1064,7 @@ try {
     Write-Log "Frontend/backend live database isolation identity confirmed"
 
     Assert-RunResourceOwnership "before application writes"
+    Write-StageReceipt "runtime"
 
     Write-Log "PHASE recovered backend tests"
     # The complete maintained inventory, not a hand-picked subset: recovered
@@ -878,26 +1079,31 @@ try {
         "tests/test_dubbing_admission_refusal.py",
         "tests/test_isolated_test_environment.py"
     )
-    $runnerCommand = @("run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified", "test-runner", "python", "-m", "pytest", "-v", "--color=no") + $runnerTestArgs
+    $recoveredResultsPath = Join-Path $evidenceDir "pytest-results-recovered.json"
+    $evidenceMount = ($evidenceDir -replace '\\', '/') + ':/evidence'
+    $runnerCommand = @("run", "--rm", "--no-deps", "-v", $evidenceMount,
+        "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
+        "-e", "VIVIDGEN_PYTEST_RESULTS_JSON=/evidence/pytest-results-recovered.json",
+        "test-runner", "python", "-m", "pytest", "-p", "app.testing.pytest_result_recorder", "-v", "--color=no") + $runnerTestArgs
     Invoke-Checked "isolated backend recovered tests" $script:DockerExe ($composeBase + $runnerCommand)
     [void](Assert-PytestSummary "isolated backend recovered tests")
-    $executedTestIds = @(Get-PytestExecutedIds -Lines $script:LastOutput)
-    if ($executedTestIds.Count -eq 0) {
-        throw "Recovered backend test run emitted no parseable executed test identifiers"
+    if (-not (Test-Path -LiteralPath $recoveredResultsPath)) {
+        throw "Recovered backend test run emitted no structured pytest results"
     }
 
     Write-Log "PHASE backend unit tests"
+    $unitResultsPath = Join-Path $evidenceDir "pytest-results-unit.json"
     $unitTestArgs = @(
-        "run", "--rm", "--no-deps", "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
-        "test-runner", "python", "-m", "pytest", "-v", "--color=no",
+        "run", "--rm", "--no-deps", "-v", $evidenceMount,
+        "-e", "VIVIDGEN_TEST_DOCKER_PREFLIGHT=host-verified",
+        "-e", "VIVIDGEN_PYTEST_RESULTS_JSON=/evidence/pytest-results-unit.json",
+        "test-runner", "python", "-m", "pytest", "-p", "app.testing.pytest_result_recorder", "-v", "--color=no",
         "tests", "--ignore=tests/integration", "--ignore=tests/integration_recovered"
     )
     Invoke-Checked "isolated backend unit tests" $script:DockerExe ($composeBase + $unitTestArgs)
     [void](Assert-PytestSummary "isolated backend unit tests")
-    $executedTestIds += @(Get-PytestExecutedIds -Lines $script:LastOutput)
-    $executedTestIds = @($executedTestIds | Sort-Object -Unique)
-    if ($executedTestIds.Count -eq 0) {
-        throw "Backend unit test run emitted no parseable executed test identifiers"
+    if (-not (Test-Path -LiteralPath $unitResultsPath)) {
+        throw "Backend unit test run emitted no structured pytest results"
     }
 
     # Exact-inventory proof: a positive pass count does not show *which* tests
@@ -914,12 +1120,12 @@ try {
     [System.IO.File]::WriteAllLines($collectedPath, $collectedTestIds, (New-Object System.Text.UTF8Encoding($false)))
     Write-Log "Mandatory pytest inventory recorded ($($collectedTestIds.Count) identifier(s)): $collectedPath"
     if (-not (Test-Path -LiteralPath $collectedPath)) { throw "Mandatory pytest inventory receipt was not saved" }
-    # Executed identifiers from the actual verbose run output, reconciled
-    # against the collected inventory by the verdict policy.
-    $executedPath = Join-Path $evidenceDir "pytest-executed.txt"
-    [System.IO.File]::WriteAllLines($executedPath, $executedTestIds, (New-Object System.Text.UTF8Encoding($false)))
-    Write-Log "Executed pytest identifiers recorded ($($executedTestIds.Count) identifier(s)): $executedPath"
-    if (-not (Test-Path -LiteralPath $executedPath)) { throw "Executed pytest identifier receipt was not saved" }
+    $recoveredReport = Join-Path $evidenceDir "pytest-results-recovered.json"
+    $unitReport = Join-Path $evidenceDir "pytest-results-unit.json"
+    if (-not (Test-Path -LiteralPath $recoveredReport) -or -not (Test-Path -LiteralPath $unitReport)) {
+        throw "Structured pytest result receipts were not saved"
+    }
+    Write-StageReceipt "backend-tests"
 
     if (-not $SkipBrowser) {
         Write-Log "PHASE seed editor browser fixture"
@@ -938,6 +1144,7 @@ try {
             Pop-Location
         }
         [void](Read-PlaywrightVerdict $playwrightJson)
+        Write-StageReceipt "browser"
     }
     else {
         Write-Log "Browser phase skipped by -SkipBrowser: this run is PARTIAL, not acceptance"
@@ -947,6 +1154,10 @@ try {
         # A diagnostic run must never present itself as a complete verdict.
         $script:FinalStatus = "partial"
         Write-Log "Acceptance runner finished as PARTIAL (browser phase skipped)"
+    }
+    elseif ($KeepRuntime) {
+        $script:FinalStatus = "partial"
+        Write-Log "Acceptance runner finished as PARTIAL (-KeepRuntime left the isolated runtime running)"
     }
     else {
         $script:FinalStatus = "passed"
@@ -972,6 +1183,7 @@ finally {
         }
     }
 
+    $cleanupSucceeded = $false
     if ($envFileCreated -and -not $KeepRuntime) {
         $composeBase = @("compose", "-p", $script:ProjectName, "-f", $composeFile, "--env-file", $envFile, "--profile", "test-runner")
         try {
@@ -985,10 +1197,17 @@ finally {
             else {
                 $script:CleanupNotes += "no run-owned containers to remove"
             }
+            Assert-RunResourcesRemoved "after cleanup"
+            $cleanupSucceeded = $true
+            if ($script:FinalStatus -eq "passed") {
+                Write-StageReceipt "cleanup"
+            }
         }
         catch {
             $script:CleanupNotes += ("runtime cleanup refused/failed: " + $_.Exception.Message)
             Write-Log ("CLEANUP WARNING: " + $_.Exception.Message)
+            $script:FinalStatus = "failed"
+            $script:FinalError = "cleanup failure: " + $_.Exception.Message
         }
     }
     elseif ($KeepRuntime) {
@@ -1001,51 +1220,66 @@ finally {
         Remove-Item -LiteralPath $envFile -Force -ErrorAction SilentlyContinue
     }
 
+    $summaryPath = Join-Path $evidenceDir "summary.json"
+    $stagingPath = Join-Path $evidenceDir "summary.staging.json"
+    $recoveredReport = Join-Path $evidenceDir "pytest-results-recovered.json"
+    $unitReport = Join-Path $evidenceDir "pytest-results-unit.json"
     try {
-        # Write the summary before reconciliation because require_receipts reads
-        # it; rewrite it afterwards so the final on-disk verdict always matches
-        # the real outcome (a failed reconciliation must never leave
-        # status=passed / verdict=complete on disk).
-        $summaryPath = Write-EvidenceSummary
-        Write-Log "Evidence summary written: $summaryPath"
-
-        if (-not $SkipBrowser -and $script:FinalStatus -eq "passed") {
-            # Last gate: every mandatory receipt must exist, be readable and
-            # belong to this run and candidate, or the run is not a verdict.
+        if ($script:FinalStatus -eq "passed" -and -not $SkipBrowser -and -not $KeepRuntime -and $cleanupSucceeded) {
+            # Stage the claim. Only the tested policy validates every mandatory
+            # receipt (including structured pytest results and all stage
+            # receipts) and then atomically publishes summary.json.
+            $stagingPayload = New-EvidenceSummaryObject "passed"
+            [void](Write-JsonAtomically $stagingPath $stagingPayload)
+            Write-Log "Staging summary written: $stagingPath"
             $receiptArgs = @("-m", "app.testing.acceptance_verdict",
                 "--playwright", (Join-Path $evidenceDir "playwright-report.json"),
                 "--required-spec", "editor.spec.ts", "--required-spec", "library.spec.ts",
+                "--required-project", "chromium",
                 "--pytest-inventory", (Join-Path $evidenceDir "pytest-collected.txt"),
-                "--pytest-executed", (Join-Path $evidenceDir "pytest-executed.txt"),
+                "--pytest-results", $recoveredReport,
+                "--pytest-results", $unitReport,
                 "--receipts-dir", $evidenceDir,
-                "--candidate", $headSha, "--run-id", $script:RunId)
+                "--candidate", $headSha, "--run-id", $script:RunId,
+                "--publish-complete")
             Push-Location (Join-Path $repoRoot "backend")
             try {
-                Invoke-Checked "final evidence receipt reconciliation" $pythonExe $receiptArgs
+                Invoke-Checked "final evidence receipt validation and atomic publication" $pythonExe $receiptArgs
             }
             finally {
                 Pop-Location
             }
+            if (-not (Test-Path -LiteralPath $summaryPath)) {
+                throw "Final acceptance receipt was not atomically published"
+            }
+            if (Test-Path -LiteralPath $stagingPath) {
+                throw "Staging receipt remained after publication"
+            }
+            Write-Log "Final evidence summary published: $summaryPath"
+        }
+        else {
+            $nonCompleteStatus = if ($script:FinalStatus -eq "passed") { "partial" } else { $script:FinalStatus }
+            $payload = New-EvidenceSummaryObject $nonCompleteStatus
+            [void](Write-JsonAtomically $summaryPath $payload)
+            Write-Log "Non-complete evidence summary written: $summaryPath"
         }
     }
     catch {
         # Evidence is mandatory: a failed or unverifiable receipt can never be
-        # reported as acceptance. This failure must survive cleanup and produce a
-        # non-zero exit code.
+        # reported as acceptance. Never leave a staging complete claim behind.
         $script:FinalStatus = "failed"
         $script:FinalError = "evidence failure: " + $_.Exception.Message
         Write-Host ("Failed to write/validate mandatory evidence: " + $_.Exception.Message)
         Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
-    }
-    try {
-        $summaryPath = Write-EvidenceSummary
-        Write-Log "Final evidence summary written: $summaryPath"
-    }
-    catch {
-        $script:FinalStatus = "failed"
-        $script:FinalError = "evidence failure: " + $_.Exception.Message
-        Write-Host ("Failed to persist final evidence summary: " + $_.Exception.Message)
-        Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
+        try {
+            Remove-Item -LiteralPath $stagingPath -Force -ErrorAction SilentlyContinue
+            [void](Write-JsonAtomically $summaryPath (New-EvidenceSummaryObject "failed"))
+            Write-Log "Failed evidence summary written: $summaryPath"
+        }
+        catch {
+            Write-Host ("Failed to persist failed evidence summary: " + $_.Exception.Message)
+            Write-Log ("EVIDENCE FAILURE: " + $_.Exception.Message)
+        }
     }
 }
 

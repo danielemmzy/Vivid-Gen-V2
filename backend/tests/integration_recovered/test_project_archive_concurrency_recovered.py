@@ -34,6 +34,7 @@ from app.services.movie.service import (
     unarchive_project,
 )
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 pytestmark = pytest.mark.asyncio
 
@@ -565,4 +566,246 @@ async def test_repeated_restore_returns_success_without_mutation(db_engine):
         )
         archived_at, status = stamp.one()
         assert archived_at is None and status == "generating"
+        await _cleanup(check, user_id)
+
+
+# --- deterministic production-service lock ordering (both directions) --------
+#
+# These tests pause the *first* real service transaction at its commit while it
+# still holds the owner-scoped advisory lock, start the competing real service
+# call, prove that call is waiting on the advisory lock, then release the first
+# transaction. The transaction order is therefore controlled (not left to
+# asyncio scheduling) and the exact persisted outcome is asserted in both
+# directions. PD-77 is a restore rule only: creation and planning are never
+# capped or auto-archived.
+
+
+class _GatedSession(AsyncSession):
+    """AsyncSession subclass that can pause at commit while holding its locks."""
+
+    async def commit(self):  # type: ignore[override]
+        entered = self.info.get("commit_gate_entered")
+        gate = self.info.get("commit_gate")
+        if entered is not None:
+            entered.set()
+        if gate is not None:
+            await gate.wait()
+        return await super().commit()
+
+
+def _gated_factory(db_engine):
+    return async_sessionmaker(db_engine, class_=_GatedSession, expire_on_commit=False)
+
+
+async def _wait_for_advisory_waiter(db_engine, *, timeout: float = 5.0) -> None:
+    """Prove a competing transaction is actually blocked on the owner lock."""
+    factory = _factory(db_engine)
+    deadline = asyncio.get_running_loop().time() + timeout
+    while asyncio.get_running_loop().time() < deadline:
+        async with factory() as check:
+            count = (
+                await check.execute(
+                    text(
+                        "SELECT count(*) FROM pg_locks "
+                        "WHERE locktype = 'advisory' AND NOT granted"
+                    )
+                )
+            ).scalar_one()
+        if count > 0:
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("competing transaction never waited on the owner-scoped advisory lock")
+
+
+async def _gated_create(db_engine, user_id: str, title: str, gate, entered) -> str:
+    from app.services.movie.service import MovieService as Service
+
+    factory = _gated_factory(db_engine)
+    async with factory() as session:
+        session.info["commit_gate"] = gate
+        session.info["commit_gate_entered"] = entered
+        project = await Service(session).create_project(user_id, title, None, "16:9", "720p")
+        return project.id
+
+
+async def _gated_plan(db_engine, user_id: str, project_id: str, gate, entered) -> str:
+    from app.repository.projects import ProjectRepository as Repo
+    from app.services.planning import PlanRequest, start_planning_job
+
+    factory = _gated_factory(db_engine)
+    async with factory() as session:
+        session.info["commit_gate"] = gate
+        session.info["commit_gate_entered"] = entered
+        project = await Repo(session).get_owned(project_id, user_id)
+        await start_planning_job(
+            session,
+            user_id=user_id,
+            project=project,
+            request=PlanRequest(prompt="A lighthouse at dusk", duration_seconds=30),
+        )
+        return "planned"
+
+
+async def _gated_restore(db_engine, user_id: str, project_id: str, gate, entered) -> str:
+    from app.services.movie.service import unarchive_project as restore_service
+
+    factory = _gated_factory(db_engine)
+    async with factory() as session:
+        session.info["commit_gate"] = gate
+        session.info["commit_gate_entered"] = entered
+        try:
+            await restore_service(session, user_id=user_id, project_id=project_id)
+            return "restored"
+        except ProjectArchiveConflictError:
+            return "conflict"
+
+
+async def _cleanup_planning_jobs(db_engine, user_id: str) -> None:
+    factory = _factory(db_engine)
+    async with factory() as check:
+        await check.execute(
+            text("DELETE FROM core.planning_job WHERE user_id = :u"), {"u": user_id}
+        )
+        await check.commit()
+
+
+async def test_deterministic_restore_then_real_project_creation(db_engine):
+    """Restore commits first while holding the lock; creation succeeds after."""
+    user_id = _new_id("user_detrc")
+    factory = _factory(db_engine)
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+    restore_task = asyncio.create_task(
+        _gated_restore(db_engine, user_id, archived.id, gate, entered)
+    )
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    create_task = asyncio.create_task(
+        _real_create(db_engine, user_id, "Creation after restore")
+    )
+    try:
+        await _wait_for_advisory_waiter(db_engine)
+        assert not create_task.done(), "creation must wait for the restore transaction"
+    finally:
+        gate.set()
+    restore_outcome = await restore_task
+    created_id = await create_task
+    assert restore_outcome == "restored"
+    assert created_id.startswith("proj_")
+    async with factory() as check:
+        stamp = await check.execute(
+            text("SELECT archived_at FROM core.project WHERE id = :id"),
+            {"id": archived.id},
+        )
+        assert stamp.scalar_one() is None
+        await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
+        await _cleanup(check, user_id)
+
+
+async def test_deterministic_real_project_creation_then_restore(db_engine):
+    """Creation commits first; the restore must observe it and conflict."""
+    user_id = _new_id("user_detcr")
+    factory = _factory(db_engine)
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+    create_task = asyncio.create_task(
+        _gated_create(db_engine, user_id, "Creation first", gate, entered)
+    )
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    restore_task = asyncio.create_task(_restore(db_engine, user_id, archived.id))
+    try:
+        await _wait_for_advisory_waiter(db_engine)
+        assert not restore_task.done(), "restore must wait for the creation transaction"
+    finally:
+        gate.set()
+    created_id = await create_task
+    restore_outcome = await restore_task
+    assert created_id.startswith("proj_")
+    assert restore_outcome == "conflict"
+    async with factory() as check:
+        stamp = await check.execute(
+            text("SELECT archived_at FROM core.project WHERE id = :id"),
+            {"id": archived.id},
+        )
+        assert stamp.scalar_one() is not None
+        await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
+        await _cleanup(check, user_id)
+
+
+async def test_deterministic_restore_then_real_director_planning(db_engine):
+    """Restore commits first; Director planning then activates its project."""
+    user_id = _new_id("user_detrp")
+    factory = _factory(db_engine)
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+        draft = await _make_project(setup, user_id=user_id, status="draft", archived=False)
+
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+    restore_task = asyncio.create_task(
+        _gated_restore(db_engine, user_id, archived.id, gate, entered)
+    )
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    plan_task = asyncio.create_task(_real_plan(db_engine, user_id, draft.id))
+    try:
+        await _wait_for_advisory_waiter(db_engine)
+        assert not plan_task.done(), "planning must wait for the restore transaction"
+    finally:
+        gate.set()
+    assert await restore_task == "restored"
+    assert await plan_task == "planned"
+    async with factory() as check:
+        stamp = await check.execute(
+            text("SELECT archived_at FROM core.project WHERE id = :id"),
+            {"id": archived.id},
+        )
+        assert stamp.scalar_one() is None
+        await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
+        await _cleanup_planning_jobs(db_engine, user_id)
+        await _cleanup(check, user_id)
+
+
+async def test_deterministic_real_director_planning_then_restore(db_engine):
+    """Planning commits first; the restore must observe it and conflict."""
+    user_id = _new_id("user_detpr2")
+    factory = _factory(db_engine)
+    async with factory() as setup:
+        archived = await _make_project(
+            setup, user_id=user_id, status="generating", archived=True
+        )
+        draft = await _make_project(setup, user_id=user_id, status="draft", archived=False)
+
+    gate = asyncio.Event()
+    entered = asyncio.Event()
+    plan_task = asyncio.create_task(
+        _gated_plan(db_engine, user_id, draft.id, gate, entered)
+    )
+    await asyncio.wait_for(entered.wait(), timeout=5)
+    restore_task = asyncio.create_task(_restore(db_engine, user_id, archived.id))
+    try:
+        await _wait_for_advisory_waiter(db_engine)
+        assert not restore_task.done(), "restore must wait for the planning transaction"
+    finally:
+        gate.set()
+    assert await plan_task == "planned"
+    assert await restore_task == "conflict"
+    async with factory() as check:
+        stamp = await check.execute(
+            text("SELECT archived_at FROM core.project WHERE id = :id"),
+            {"id": archived.id},
+        )
+        assert stamp.scalar_one() is not None
+        await _assert_product_policy_holds(db_engine, user_id, archived_ids=[archived.id])
+        await _cleanup_planning_jobs(db_engine, user_id)
         await _cleanup(check, user_id)
