@@ -248,10 +248,11 @@ function Wait-ServiceHealthy {
             $previousPreference = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $status = (& $script:DockerExe inspect `
+                $statusRaw = @(& $script:DockerExe inspect `
                     --format "{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}" `
-                    $containerId 2>$null | Select-Object -First 1)
+                    $containerId 2>$null)
                 $statusCode = $LASTEXITCODE
+                $status = if ($statusRaw.Count -gt 0) { [string]$statusRaw[0] } else { $null }
             }
             finally {
                 $ErrorActionPreference = $previousPreference
@@ -284,8 +285,9 @@ function Wait-ServiceRunning {
             $previousPreference = $ErrorActionPreference
             $ErrorActionPreference = "Continue"
             try {
-                $running = (& $script:DockerExe inspect --format "{{.State.Running}}" $containerId 2>$null | Select-Object -First 1)
+                $runningRaw = @(& $script:DockerExe inspect --format "{{.State.Running}}" $containerId 2>$null)
                 $code = $LASTEXITCODE
+                $running = if ($runningRaw.Count -gt 0) { [string]$runningRaw[0] } else { $null }
             }
             finally {
                 $ErrorActionPreference = $previousPreference
@@ -628,8 +630,10 @@ try {
     Invoke-Checked "git version" $gitExe @("--version")
     $tools["git"] = ($script:LastOutput -join " ").Trim()
 
-    $branch = (& $gitExe -C $repoRoot rev-parse --abbrev-ref HEAD 2>&1 | Select-Object -First 1).ToString().Trim()
-    if ($LASTEXITCODE -ne 0 -or -not $branch -or $branch -eq "HEAD") {
+    $branchRaw = @(& $gitExe -C $repoRoot rev-parse --abbrev-ref HEAD 2>&1)
+    $branchCode = $LASTEXITCODE
+    $branch = if ($branchRaw.Count -gt 0) { ([string]$branchRaw[0]).Trim() } else { "" }
+    if ($branchCode -ne 0 -or -not $branch -or $branch -eq "HEAD") {
         throw "Acceptance must run from a named git branch"
     }
     $dirty = @(& $gitExe -C $repoRoot status --porcelain 2>&1)
@@ -637,8 +641,10 @@ try {
     if (@($dirty | Where-Object { $_.ToString().Trim() }).Count -ne 0) {
         throw "Candidate worktree has uncommitted/untracked changes; commit and publish before PC acceptance"
     }
-    $headSha = (& $gitExe -C $repoRoot rev-parse HEAD 2>&1 | Select-Object -First 1).ToString().Trim()
-    if ($LASTEXITCODE -ne 0 -or $headSha -notmatch "^[0-9a-f]{40}$") {
+    $headRaw = @(& $gitExe -C $repoRoot rev-parse HEAD 2>&1)
+    $headCode = $LASTEXITCODE
+    $headSha = if ($headRaw.Count -gt 0) { ([string]$headRaw[0]).Trim() } else { "" }
+    if ($headCode -ne 0 -or $headSha -notmatch "^[0-9a-f]{40}$") {
         throw "Could not resolve candidate HEAD SHA"
     }
     $remoteOutput = @(& $gitExe -C $repoRoot ls-remote --heads origin $branch 2>&1)

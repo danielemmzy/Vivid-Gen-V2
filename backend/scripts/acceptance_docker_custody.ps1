@@ -57,11 +57,11 @@ function Get-ContainerOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $labels = (& $script:DockerExe inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "vividgen.acceptance.run"}}' $ContainerId 2>&1 | Select-Object -First 1)
+        $labelRaw = @(& $script:DockerExe inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "vividgen.acceptance.run"}}' $ContainerId 2>&1)
         $labelsCode = $LASTEXITCODE
         $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $ContainerId 2>&1)
         $envCode = $LASTEXITCODE
-        $created = (& $script:DockerExe inspect --format "{{.Created}}" $ContainerId 2>&1 | Select-Object -First 1)
+        $createdRaw = @(& $script:DockerExe inspect --format "{{.Created}}" $ContainerId 2>&1)
         $createdCode = $LASTEXITCODE
     }
     finally {
@@ -70,6 +70,8 @@ function Get-ContainerOwnershipState {
     if ($null -eq $labelsCode -or $null -eq $envCode -or $null -eq $createdCode -or $labelsCode -ne 0 -or $envCode -ne 0 -or $createdCode -ne 0) {
         throw "Docker container inspect failed for $ContainerId during [$Stage]; ownership or cleanup state cannot be proven"
     }
+    $labels = if ($labelRaw.Count -gt 0) { [string]$labelRaw[0] } else { "" }
+    $created = if ($createdRaw.Count -gt 0) { [string]$createdRaw[0] } else { "" }
     $labelText = ([string]$labels).Trim()
     $labelParts = $labelText -split "\|", 2
     $projectLabel = if ($labelParts.Count -ge 1) { $labelParts[0] } else { "" }
@@ -109,7 +111,7 @@ function Test-RunVolumeOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $labels = (& $script:DockerExe volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $VolumeName 2>&1 | Select-Object -First 1)
+        $labelRaw = @(& $script:DockerExe volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $VolumeName 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
@@ -118,6 +120,7 @@ function Test-RunVolumeOwnershipState {
     if ($null -eq $code -or $code -ne 0) {
         throw "Docker volume inspect failed for $VolumeName during [$Stage]; cannot interpret inspection failure as absence or ownership"
     }
+    $labels = if ($labelRaw.Count -gt 0) { [string]$labelRaw[0] } else { "" }
     $labelParts = (([string]$labels).Trim()) -split "\|", 2
     $projectLabel = if ($labelParts.Count -ge 1) { $labelParts[0] } else { "" }
     $runLabel = if ($labelParts.Count -ge 2) { $labelParts[1] } else { "" }
@@ -143,7 +146,7 @@ function Test-RunNetworkOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $info = (& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $script:NetworkName 2>&1 | Select-Object -First 1)
+        $infoRaw = @(& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $script:NetworkName 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
@@ -152,6 +155,7 @@ function Test-RunNetworkOwnershipState {
     if ($null -eq $code -or $code -ne 0) {
         throw "Docker network inspect failed for $($script:NetworkName) during [$Stage]; cannot interpret inspection failure as absence or ownership"
     }
+    $info = if ($infoRaw.Count -gt 0) { [string]$infoRaw[0] } else { "" }
     $parts = (([string]$info).Trim()) -split "\|", 3
     $internal = if ($parts.Count -ge 1) { $parts[0] } else { "" }
     $projectLabel = if ($parts.Count -ge 2) { $parts[1] } else { "" }
