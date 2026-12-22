@@ -157,24 +157,32 @@ jobs:
       - name: Compose configuration validity
         # runtime.env is gitignored (it carries real values). The compose file
         # requires it, so this step writes a synthetic one for validation only.
+        # It mirrors the four-role PostgreSQL contract and every per-service
+        # connection variable the production compose file requires.
         run: |
           set -euo pipefail
+          trap 'rm -f infra/docker/runtime.env' EXIT
           cat > infra/docker/runtime.env <<'ENV'
-            APP_ENV=ci-validation
+          APP_ENV=ci-validation
           POSTGRES_DB=vividgen
-          POSTGRES_APP_USER=vividgen
-          POSTGRES_APP_PASSWORD=«FREEPI_SECRET:SECRET_116»
-          REDIS_PASSWORD=«FREEPI_SECRET:SECRET_116»
+          POSTGRES_ADMIN_USER=postgres
+          POSTGRES_ADMIN_PASSWORD=compose-placeholder
+          POSTGRES_MIGRATE_USER=vividgen_migrate
+          POSTGRES_MIGRATE_PASSWORD=compose-placeholder
+          POSTGRES_APP_USER=vividgen_app
+          POSTGRES_APP_PASSWORD=compose-placeholder
+          POSTGRES_AUTH_USER=vividgen_auth
+          POSTGRES_AUTH_PASSWORD=compose-placeholder
+          REDIS_PASSWORD=compose-placeholder
+          BACKEND_DATABASE_URL=postgresql+asyncpg://vividgen_app:compose-placeholder@postgres:5432/vividgen
+          BACKEND_MIGRATION_DATABASE_URL=postgresql+asyncpg://vividgen_migrate:compose-placeholder@postgres:5432/vividgen
+          AUTH_DATABASE_URL=postgresql://vividgen_auth:compose-placeholder@postgres:5432/vividgen?schema=auth
+          AUTH_MIGRATION_DATABASE_URL=postgresql://vividgen_migrate:compose-placeholder@postgres:5432/vividgen?schema=auth
           ENV
-          docker compose -f infra/docker/compose.production.yml config --quiet
-          rm -f infra/docker/runtime.env
+          docker compose -f infra/docker/compose.production.yml --env-file infra/docker/runtime.env config --quiet
         env:
           API_IMAGE: example@sha256:0000000000000000000000000000000000000000000000000000000000000000
           FRONTEND_IMAGE: example@sha256:1111111111111111111111111111111111111111111111111111111111111111
-          POSTGRES_DB: vividgen
-          POSTGRES_APP_USER: vividgen
-          POSTGRES_APP_PASSWORD: compose-placeholder
-          REDIS_PASSWORD: compose-placeholder
 
   prisma-image-execution:
     # Proves the verification/migration pair can actually EXECUTE inside the real
