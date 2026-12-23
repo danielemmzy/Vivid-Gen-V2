@@ -73,16 +73,17 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     CHECKPOINT_DISABLE=1
 RUN groupadd --system nextjs && useradd --system --gid nextjs --home-dir /app nextjs
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/next.config.js ./next.config.js
-COPY --from=builder /app/tsconfig.json ./tsconfig.json
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/generated ./generated
-COPY --from=builder /app/.next ./.next
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/src/env.js ./src/env.js
-RUN chown -R nextjs:nextjs /app
+COPY --chown=nextjs:nextjs --from=builder /app/package.json ./package.json
+COPY --chown=nextjs:nextjs --from=builder /app/next.config.js ./next.config.js
+COPY --chown=nextjs:nextjs --from=builder /app/tsconfig.json ./tsconfig.json
+COPY --chown=nextjs:nextjs --from=builder /app/node_modules ./node_modules
+COPY --chown=nextjs:nextjs --from=builder /app/generated ./generated
+COPY --chown=nextjs:nextjs --from=builder /app/.next ./.next
+COPY --chown=nextjs:nextjs --from=builder /app/public ./public
+COPY --chown=nextjs:nextjs --from=builder /app/prisma ./prisma
+COPY --chown=nextjs:nextjs --from=builder /app/src/env.js ./src/env.js
+# Apply ownership while copying; a recursive chown on Windows Docker is very slow.
+RUN chown nextjs:nextjs /app
 USER nextjs
 EXPOSE 3000
 CMD ["./node_modules/.bin/next", "start", "-H", "0.0.0.0", "-p", "3000"]
