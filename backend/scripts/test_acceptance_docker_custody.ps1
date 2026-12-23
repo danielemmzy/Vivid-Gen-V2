@@ -143,6 +143,26 @@ try {
     )
     Expect-Throws { Test-RunVolumeOwnershipState $script:PgVolume "preflight" } "Docker inventory failed"
 
+    # 11. Regression: Windows PowerShell 5.1 drops raw double quotes when it
+    # builds the command line for a native executable, so a Go template such as
+    # '{{index .Config.Labels "name"}}' reaches docker mangled and `docker
+    # inspect` exits 64. The ownership proof then fails closed on a healthy
+    # container. Every single-quoted inspect template must keep its quotes
+    # escaped so the daemon receives a parseable template.
+    $custodySource = Get-Content -LiteralPath (Join-Path $scriptDir "acceptance_docker_custody.ps1") -Raw
+    $templateLines = @($custodySource -split "`n" | Where-Object { $_ -match "inspect\s+--format" })
+    if ($templateLines.Count -eq 0) {
+        throw "No inspect --format template lines were found in acceptance_docker_custody.ps1"
+    }
+    foreach ($line in $templateLines) {
+        foreach ($literal in [regex]::Matches($line, "'[^']*'")) {
+            $value = $literal.Value
+            if ($value.Contains('"') -and -not $value.Contains('\"')) {
+                throw "Unescaped double quotes in a PowerShell single-quoted docker template: $value"
+            }
+        }
+    }
+
     Write-Output "DOCKER_CUSTODY_TESTS_PASS"
 }
 finally {

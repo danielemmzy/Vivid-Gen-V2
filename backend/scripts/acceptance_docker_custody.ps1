@@ -57,7 +57,10 @@ function Get-ContainerOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $labelRaw = @(& $script:DockerExe inspect --format '{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "vividgen.acceptance.run"}}' $ContainerId 2>&1)
+        # Inner quotes are escaped: Windows PowerShell 5.1 strips raw double
+        # quotes when it builds a native command line, which would make docker
+        # reject the template and break the ownership proof.
+        $labelRaw = @(& $script:DockerExe inspect --format '{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"vividgen.acceptance.run\"}}' $ContainerId 2>&1)
         $labelsCode = $LASTEXITCODE
         $envDump = @(& $script:DockerExe inspect --format "{{range .Config.Env}}{{println .}}{{end}}" $ContainerId 2>&1)
         $envCode = $LASTEXITCODE
@@ -111,7 +114,7 @@ function Test-RunVolumeOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $labelRaw = @(& $script:DockerExe volume inspect --format '{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $VolumeName 2>&1)
+        $labelRaw = @(& $script:DockerExe volume inspect --format '{{index .Labels \"com.docker.compose.project\"}}|{{index .Labels \"vividgen.acceptance.run\"}}' $VolumeName 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
@@ -146,7 +149,7 @@ function Test-RunNetworkOwnershipState {
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $infoRaw = @(& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels "com.docker.compose.project"}}|{{index .Labels "vividgen.acceptance.run"}}' $script:NetworkName 2>&1)
+        $infoRaw = @(& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels \"com.docker.compose.project\"}}|{{index .Labels \"vividgen.acceptance.run\"}}' $script:NetworkName 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
