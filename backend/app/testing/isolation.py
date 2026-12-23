@@ -371,12 +371,18 @@ async def verify_live_isolated_test_services(target: IsolatedTestTarget) -> None
 
 
 _SERVICE_SPECS: dict[str, tuple[str | None, str | None]] = {
-    "test-postgres": ("pgdata", "55432"),
-    "test-redis": ("redisdata", "56479"),
+    "test-postgres": ("pgdata", None),
+    "test-redis": ("redisdata", None),
     "test-api": (None, "58001"),
     "test-worker": (None, None),
     "test-frontend": (None, "13001"),
 }
+
+# Services the Windows host must reach. Only these attach to the run-owned
+# host-facing network; the database, Redis and worker stay internal-only.
+# Docker Desktop cannot publish loopback ports from an `internal` network, so
+# this edge network is what makes the approved loopback ports provable there.
+_HOST_REACHABLE_SERVICES = frozenset({"test-api", "test-frontend"})
 
 
 def verify_isolated_test_docker(
@@ -526,7 +532,24 @@ def verify_isolated_test_docker(
         or network_labels.get("vividgen.acceptance.run") != target.instance_id
     ):
         raise UnsafeTestEnvironment("The isolated test network permits external routing")
-    for record in (json.loads(run("docker", "inspect", cid))[0] for cid in container_ids.values()):
+    edge_name = f"{project}_edge"
+    if any(service in _HOST_REACHABLE_SERVICES for service in container_ids):
+        edge_network = json.loads(run("docker", "network", "inspect", edge_name))[0]
+        edge_labels = edge_network.get("Labels", {})
+        if (
+            edge_labels.get("com.docker.compose.project") != project
+            or edge_labels.get("vividgen.acceptance.run") != target.instance_id
+        ):
+            raise UnsafeTestEnvironment(
+                "The host-facing acceptance network is not owned by this test run"
+            )
+    for service, cid in container_ids.items():
+        record = json.loads(run("docker", "inspect", cid))[0]
         attached = set(record.get("NetworkSettings", {}).get("Networks", {}))
-        if attached != {network_name}:
-            raise UnsafeTestEnvironment("An isolated test service is attached to an unexpected network")
+        expected = {network_name}
+        if service in _HOST_REACHABLE_SERVICES:
+            expected = expected | {edge_name}
+        if attached != expected:
+            raise UnsafeTestEnvironment(
+                "An isolated test service is attached to an unexpected network"
+            )

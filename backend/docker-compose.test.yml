@@ -61,8 +61,10 @@ services:
       - postgres
       - -c
       - cluster_name=vividgen-test-${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
-    ports:
-      - "127.0.0.1:55432:5432"
+    # No host publication: the database is reachable only from the internal
+    # `isolated` network. Host tooling uses `docker exec` psql instead. An
+    # internal network cannot publish loopback ports on Docker Desktop, so a
+    # published port here would make the runtime unverifiable on Windows.
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./scripts/initialize_test_app_role.sh:/docker-entrypoint-initdb.d/20-test-app-role.sh:ro
@@ -81,8 +83,7 @@ services:
       REDIS_TEST_PASSWORD: ${VIVIDGEN_TEST_REDIS_PASSWORD:?Set a generated VIVIDGEN_TEST_REDIS_PASSWORD}
       VIVIDGEN_TEST_INSTANCE_ID: ${VIVIDGEN_TEST_INSTANCE_ID:?Set a unique VIVIDGEN_TEST_INSTANCE_ID}
     entrypoint: ["/bin/sh", "/usr/local/bin/start-isolated-test-redis.sh"]
-    ports:
-      - "127.0.0.1:56479:6379"
+    # No host publication: Redis is reachable only from the internal network.
     volumes:
       - redisdata:/data
       - ./scripts/start_isolated_test_redis.sh:/usr/local/bin/start-isolated-test-redis.sh:ro
@@ -143,7 +144,9 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
     ports:
       - "127.0.0.1:58001:8000"
-    networks: [isolated]
+    # The host-facing API needs a routable network to publish its loopback
+    # port; the data network stays internal-only.
+    networks: [isolated, edge]
     depends_on:
       test-postgres:
         condition: service_healthy
@@ -227,7 +230,8 @@ services:
       NEXT_PUBLIC_LARGE_CREDIT_ID: test-large-credit-pack
     ports:
       - "127.0.0.1:13001:3000"
-    networks: [isolated]
+    # Published loopback port for the host browser journey.
+    networks: [isolated, edge]
     depends_on:
       test-migrate-auth:
         condition: service_completed_successfully
@@ -244,6 +248,10 @@ networks:
   isolated:
     labels: *run-labels
     internal: true
+  # Host-facing network for the two services the Windows host must reach.
+  # Everything else stays on `isolated` only, which permits no external routing.
+  edge:
+    labels: *run-labels
 
 volumes:
   pgdata:
