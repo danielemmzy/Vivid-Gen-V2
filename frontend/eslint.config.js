@@ -41,5 +41,13 @@ export default tseslint.config(
 				projectService: true
 			}
 		}
-	}
+	},
+	{
+		// node:test registers top-level tests with a promise; awaiting every
+		// registration is not valid test-runner usage.
+		files: ['**/*.test.ts'],
+		rules: {
+			'@typescript-eslint/no-floating-promises': 'off',
+		},
+	},
 )
