@@ -101,6 +101,45 @@ try {
         throw "An invalid candidate SHA was accepted into evidence identity"
     }
 
+    # Pytest accounting comes only from the closing summary line.
+    $misleading = @(
+        'tests/test_acceptance_verdict.py::test_incomplete_pytest_cohorts_are_refused[3 passed, 1 failed in 2.00s] PASSED [  1%]',
+        'tests/test_acceptance_verdict.py::test_incomplete_pytest_cohorts_are_refused[5 skipped in 1.00s] PASSED [  2%]',
+        '======================= 779 passed in 52.34s ======================='
+    )
+    $real = Get-PytestSummaryAccounting -Lines $misleading
+    if (-not $real.Complete -or $real.Passed -ne 779 -or $real.Skipped -ne 0 -or $real.Failed -ne 0 -or $real.Errors -ne 0) {
+        throw "A misleading parametrized id was mistaken for cohort accounting: passed=$($real.Passed) skipped=$($real.Skipped) failed=$($real.Failed) errors=$($real.Errors)"
+    }
+
+    # Interrupted / truncated output has no summary line and is incomplete.
+    $interrupted = @(
+        'tests/test_something.py::test_one PASSED [ 50%]',
+        '!!! KeyboardInterrupt !!!'
+    )
+    $noSummary = Get-PytestSummaryAccounting -Lines $interrupted
+    if ($noSummary.Complete) { throw "Output with no summary line was accepted as complete" }
+
+    # Ambiguous: two different summary lines cannot both be authority.
+    $ambiguous = @(
+        '======================= 3 passed in 1.00s =======================',
+        '======================= 779 passed in 52.34s ======================='
+    )
+    $conflict = Get-PytestSummaryAccounting -Lines $ambiguous
+    if ($conflict.Complete) { throw "Conflicting summary lines were accepted as complete evidence" }
+
+    # A summary reporting deselection is not the whole collected inventory.
+    $deselected = @('================ 12 passed, 3 deselected in 1.00s ================')
+    $partial = Get-PytestSummaryAccounting -Lines $deselected
+    if ($partial.Complete) { throw "A summary with deselected tests was accepted as the full cohort" }
+
+    # A failing summary is parsed exactly and is not silently rounded.
+    $failing = @('================= 12 failed, 302 passed in 154.34s =================')
+    $parsed = Get-PytestSummaryAccounting -Lines $failing
+    if (-not $parsed.Complete -or $parsed.Passed -ne 302 -or $parsed.Failed -ne 12) {
+        throw "A failing summary was not parsed exactly: passed=$($parsed.Passed) failed=$($parsed.Failed)"
+    }
+
     Write-Output "EVIDENCE_RESERVATION_TESTS_PASS"
 }
 finally {

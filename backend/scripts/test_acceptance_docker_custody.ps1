@@ -18,6 +18,7 @@ $instanceId = "run"
 $script:PgVolume = "vividgen-accept-run_pgdata"
 $script:RedisVolume = "vividgen-accept-run_redisdata"
 $script:NetworkName = "vividgen-accept-run_isolated"
+$script:EdgeNetworkName = "vividgen-accept-run_edge"
 $script:RunStartedAt = (Get-Date).ToUniversalTime()
 $script:OwnedContainerIds = @()
 $script:VerifiedContainerIds = @()
@@ -162,6 +163,46 @@ try {
             }
         }
     }
+
+    # 12. The host-facing edge network carries its own custody proof: a
+    #     non-internal network with this run's labels is owned.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="network" if "%2"=="ls" (echo vividgen-accept-run_edge & exit /b 0)',
+        'if "%1"=="network" if "%2"=="inspect" (echo false^|vividgen-accept-run^|run & exit /b 0)',
+        'exit /b 1'
+    )
+    $edge = Test-RunNetworkOwnershipState "test" -Name $script:EdgeNetworkName -ExpectInternal $false
+    if (-not $edge.Exists -or -not $edge.Owned) {
+        throw "edge network ownership should be accepted: $($edge.Reason)"
+    }
+
+    # 13. An edge network that is internal (or foreign) is not accepted.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="network" if "%2"=="ls" (echo vividgen-accept-run_edge & exit /b 0)',
+        'if "%1"=="network" if "%2"=="inspect" (echo true^|vividgen-accept-run^|run & exit /b 0)',
+        'exit /b 1'
+    )
+    $edgeWrong = Test-RunNetworkOwnershipState "test" -Name $script:EdgeNetworkName -ExpectInternal $false
+    if ($edgeWrong.Owned) { throw "an internal edge network must not count as owned" }
+
+    # 14. Both run-owned networks are tracked for custody.
+    $tracked = @(Get-RunNetworkNames)
+    if ($tracked.Count -ne 2 -or ($tracked -notcontains $script:EdgeNetworkName) -or ($tracked -notcontains $script:NetworkName)) {
+        throw "Expected both run networks to be tracked, got: $($tracked -join ', ')"
+    }
+
+    # 15. A leftover edge network is caught by post-cleanup verification.
+    Set-FakeDocker @(
+        '@echo off',
+        'if "%1"=="ps" exit /b 0',
+        'if "%1"=="volume" if "%2"=="ls" exit /b 0',
+        'if "%1"=="network" if "%2"=="ls" (echo vividgen-accept-run_edge & exit /b 0)',
+        'if "%1"=="network" if "%2"=="inspect" (echo false^|vividgen-accept-run^|run & exit /b 0)',
+        'exit /b 1'
+    )
+    Expect-Throws { Assert-RunResourcesRemoved "after cleanup" } "Cleanup left network vividgen-accept-run_edge behind"
 
     Write-Output "DOCKER_CUSTODY_TESTS_PASS"
 }

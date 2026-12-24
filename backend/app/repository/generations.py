@@ -10,6 +10,10 @@ from sqlalchemy.orm import load_only
 
 from app.models.generation import Generation
 
+# One bounded reconciliation page. `list_stuck` reads at most this many rows so a
+# post-incident backlog is worked off over successive sweeps.
+STUCK_GENERATION_PAGE_LIMIT = 200
+
 
 class GenerationRepository:
     def __init__(self, session: AsyncSession):
@@ -154,7 +158,7 @@ class GenerationRepository:
                 Generation.created_at < cutoff,
             )
             .order_by(Generation.created_at, Generation.id)
-            .limit(200)
+            .limit(STUCK_GENERATION_PAGE_LIMIT)
         )
         if cursor is not None:
             created_at, generation_id = cursor
@@ -175,7 +179,7 @@ class GenerationRepository:
                     Generation.created_at < cutoff,
                 )
                 .order_by(Generation.created_at, Generation.id)
-                .limit(200)
+                .limit(STUCK_GENERATION_PAGE_LIMIT)
             )).scalars().all())
         return rows
 

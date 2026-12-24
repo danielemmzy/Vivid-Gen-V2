@@ -133,3 +133,57 @@ function Get-FileSha256Hex {
     $hash = Get-FileHash -LiteralPath $Path -Algorithm SHA256
     return $hash.Hash.ToLowerInvariant()
 }
+
+
+function Get-PytestSummaryAccounting {
+    <#
+      Parse a pytest run's own closing summary line. The whole captured output
+      is never authority: a parametrized test id can contain the literal text
+      "3 passed, 1 failed in 2.00s" and would otherwise be read as this
+      cohort's accounting.
+
+      Fail closed, i.e. return Incomplete = $true, when:
+        * no summary line exists (interrupted or truncated output),
+        * several distinct summary lines exist (ambiguous outcome),
+        * the summary reports deselection, which means the cohort was not the
+          whole collected inventory.
+    #>
+    param([string[]]$Lines = @())
+    $result = [ordered]@{
+        Complete = $false
+        Passed = 0
+        Skipped = 0
+        Failed = 0
+        Errors = 0
+        Summary = ""
+        Reason = ""
+    }
+    $summaryCandidates = @()
+    foreach ($line in @($Lines)) {
+        $text = if ($null -eq $line) { "" } else { [string]$line }
+        if ($text -match '^\s*=+.*\b(passed|failed|errors?|skipped|deselected)\b.*=+\s*$') {
+            $summaryCandidates += $text.Trim()
+        }
+    }
+    if ($summaryCandidates.Count -eq 0) {
+        $result.Reason = "no pytest summary line was emitted (interrupted or truncated output)"
+        return [pscustomobject]$result
+    }
+    $distinct = @($summaryCandidates | Sort-Object -Unique)
+    if ($distinct.Count -ne 1) {
+        $result.Reason = "$($distinct.Count) conflicting pytest summary lines were emitted"
+        return [pscustomobject]$result
+    }
+    $summary = [string]$distinct[0]
+    $result.Summary = $summary
+    if ($summary -match '\bdeselected\b') {
+        $result.Reason = "the summary reports deselected tests, so the cohort was not the collected inventory"
+        return [pscustomobject]$result
+    }
+    if ($summary -match '(\d+) passed') { $result.Passed = [int]$Matches[1] }
+    if ($summary -match '(\d+) skipped') { $result.Skipped = [int]$Matches[1] }
+    if ($summary -match '(\d+) failed') { $result.Failed = [int]$Matches[1] }
+    if ($summary -match '(\d+) error') { $result.Errors = [int]$Matches[1] }
+    $result.Complete = $true
+    return [pscustomobject]$result
+}

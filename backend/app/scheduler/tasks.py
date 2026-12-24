@@ -46,7 +46,7 @@ from app.models.webhook_event import WebhookEvent
 from app.models.scheduler_checkpoint import SchedulerCheckpoint
 from app.models.generation import Generation
 from app.repository.ai_models import AIModelRepository
-from app.repository.generations import GenerationRepository
+from app.repository.generations import STUCK_GENERATION_PAGE_LIMIT, GenerationRepository
 from app.models.production_task import ProductionTask
 from app.models.project import Shot
 from app.services.generation.service import GenerationService
@@ -82,6 +82,18 @@ async def _save_stuck_generation_cursor(session, row) -> None:
         session.add(checkpoint)
     checkpoint.cursor_created_at = row.created_at
     checkpoint.cursor_id = row.id
+
+
+async def _clear_stuck_generation_cursor(session) -> None:
+    """Drop the cursor once a sweep has seen the whole remaining backlog."""
+    checkpoint = await session.get(
+        SchedulerCheckpoint,
+        _STUCK_GENERATION_CHECKPOINT_KEY,
+        with_for_update=True,
+    )
+    if checkpoint is not None:
+        checkpoint.cursor_created_at = None
+        checkpoint.cursor_id = None
 
 
 async def _recover_completed_generation_progressions(session) -> int:
@@ -750,8 +762,18 @@ async def sweep_stuck_generations() -> dict[str, int]:
             # idempotent, and no unvisited suffix is skipped. A record whose
             # unresolved disposition could not be durably recorded keeps the
             # cursor before it so it stays eligible for a later sweep.
+            #
+            # A page shorter than the scan limit is the end of the backlog, so
+            # the cursor is cleared (the next sweep starts from the beginning).
+            # Keeping it would make `created_at = cursor AND id < cursor_id`
+            # unreachable until an empty page happened to wrap: a row written
+            # at the same instant as the cursor row would silently never be
+            # reconciled, which is a skipped stuck generation, not fairness.
             if cursor_blocker is None:
-                await _save_stuck_generation_cursor(session, stuck[-1])
+                if len(stuck) < STUCK_GENERATION_PAGE_LIMIT:
+                    await _clear_stuck_generation_cursor(session)
+                else:
+                    await _save_stuck_generation_cursor(session, stuck[-1])
             elif cursor_blocker > 0:
                 await _save_stuck_generation_cursor(session, stuck[cursor_blocker - 1])
             await session.commit()

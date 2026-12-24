@@ -61,6 +61,7 @@ $script:ProjectName = $null
 $script:PgVolume = $null
 $script:RedisVolume = $null
 $script:NetworkName = $null
+$script:EdgeNetworkName = $null
 $script:OwnedContainerIds = @()
 
 function Write-Log {
@@ -318,23 +319,18 @@ function Assert-PytestSummary {
       configurations, which would let a partial run look like acceptance.
     #>
     param([string]$Label)
-    # Only the run's own ``=== N passed ... ===`` summary line is authority.
-    # Matching the whole output let a parametrized test id such as
-    # ``...[3 passed, 1 failed in 2.00s]`` be read as this cohort's accounting.
-    $summaryLine = @(
-        $script:LastOutput | Where-Object {
-            ([string]$_) -match "^\s*=+.*\b(passed|failed|errors?|skipped)\b.*=+\s*$"
-        }
-    ) | Select-Object -Last 1
-    $text = if ($summaryLine) { [string]$summaryLine } else { ($script:LastOutput -join "`n") }
-    $passed = 0
-    $skipped = 0
-    $failed = 0
-    $errors = 0
-    if ($text -match "(\d+) passed") { $passed = [int]$Matches[1] }
-    if ($text -match "(\d+) skipped") { $skipped = [int]$Matches[1] }
-    if ($text -match "(\d+) failed") { $failed = [int]$Matches[1] }
-    if ($text -match "(\d+) error") { $errors = [int]$Matches[1] }
+    # Only the run's own closing ``=== N passed ... ===`` summary line is
+    # authority, and only when exactly one unambiguous one exists. There is no
+    # whole-output fallback: an interrupted, truncated or ambiguous cohort is
+    # incomplete evidence, never a pass.
+    $accounting = Get-PytestSummaryAccounting -Lines @($script:LastOutput | ForEach-Object { [string]$_ })
+    if (-not $accounting.Complete) {
+        throw "[$Label] pytest accounting is INCOMPLETE: $($accounting.Reason)"
+    }
+    $passed = [int]$accounting.Passed
+    $skipped = [int]$accounting.Skipped
+    $failed = [int]$accounting.Failed
+    $errors = [int]$accounting.Errors
     $record = [pscustomobject]@{
         label    = $Label
         passed   = $passed
@@ -588,6 +584,9 @@ $script:ProjectName = "vividgen-accept-$instanceId"
 $script:PgVolume = "$($script:ProjectName)_pgdata"
 $script:RedisVolume = "$($script:ProjectName)_redisdata"
 $script:NetworkName = "$($script:ProjectName)_isolated"
+# The host-facing network that carries the approved loopback publications.
+# It is a second run-owned network and needs its own custody proof.
+$script:EdgeNetworkName = "$($script:ProjectName)_edge"
 $script:LogFile = Join-Path $evidenceDir "runner.log"
 $envFile = Join-Path $evidenceDir "runtime.env"
 Write-Log "Windows PC acceptance runner started"
@@ -677,9 +676,12 @@ try {
             throw "Run-specific volume already exists: $volumeName; refusing to reuse or delete it"
         }
     }
-    $networkState = Test-RunNetworkOwnershipState "preflight"
-    if ($networkState.Exists) {
-        throw "Run-specific isolated test network already exists: $($script:NetworkName); refusing to reuse or delete it"
+    foreach ($networkName in @(Get-RunNetworkNames)) {
+        $expectInternal = ($networkName -eq $script:NetworkName)
+        $networkState = Test-RunNetworkOwnershipState "preflight" -Name $networkName -ExpectInternal $expectInternal
+        if ($networkState.Exists) {
+            throw "Run-specific test network already exists: $networkName; refusing to reuse or delete it"
+        }
     }
     $reservedPorts = @(55432, 56479, 58001, 13001)
     $tcpCommand = Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue
