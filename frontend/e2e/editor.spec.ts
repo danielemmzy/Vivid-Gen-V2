@@ -80,7 +80,9 @@ function projectSnapshot() {
  * the save state, so parsing a revision out of it always produced `0`.
  */
 function parseRevision(text: string): number {
-  const match = /rev (\d+)/.exec(text);
+  // innerText is uppercased by the header styling and keeps the JSX line
+  // breaks, so the readout is normalised and matched case-insensitively.
+  const match = /rev (\d+)/i.exec(text.replace(/\s+/g, " "));
   return match ? Number(match[1]) : -1;
 }
 
@@ -88,15 +90,16 @@ async function editorRevision(page: Page): Promise<number> {
   return parseRevision(await page.getByTestId("editor-revision").innerText());
 }
 
+async function editorSaveStatus(page: Page): Promise<string> {
+  // The status pill is styled uppercase, so innerText arrives uppercased.
+  return (await page.getByTestId("editor-save-status").innerText()).toLowerCase();
+}
+
 async function waitForSaved(page: Page) {
   await expect
-    .poll(
-      async () =>
-        (await page.getByTestId("editor-save-status").innerText()).includes(
-          "All changes saved",
-        ),
-      { timeout: 20_000 },
-    )
+    .poll(async () => (await editorSaveStatus(page)).includes("all changes saved"), {
+      timeout: 20_000,
+    })
     .toBe(true);
 }
 
@@ -115,14 +118,16 @@ async function signIn(
   // per test, so a burst can legitimately answer 429; retrying briefly keeps
   // that infrastructure detail from failing an editor assertion.
   let last = "";
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  const backoffMs = [1_000, 2_000, 4_000, 8_000, 16_000, 32_000];
+  for (const wait of backoffMs) {
     const response = await request.post(`${origin}/api/auth/sign-in/email`, {
       data: { email, password },
       headers: { Origin: origin },
     });
     if (response.ok()) return;
     last = `${response.status()} ${await response.text()}`;
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    if (response.status() !== 429) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
   }
   throw new Error(`sign-in failed: ${last}`);
 }
@@ -216,14 +221,18 @@ test("preview render reports real status and never changes the master", async ({
   // renderer's failure is the expected honest outcome. If storage ever has the
   // objects, the completion branch is equally valid.
   if (await page.getByTestId("preview-failed").isVisible()) {
-    await expect(page.getByTestId("preview-failed")).toContainText("Preview failed");
+    await expect(page.getByTestId("preview-failed")).toContainText(
+      "The preview could not be created. Your project and final video were not changed.",
+    );
     // A storage problem is reported as a classified sentence, not as "media
     // missing" and not as raw botocore text. Which sentence depends on the
     // credential's actual access: the current media identity can list these
     // keys, so an absent object reports "no longer available", while a denied
     // read reports "denied access". Both are honest; neither leaks the SDK.
+    // The panel states the outcome; the classified storage reason is asserted
+    // on the persisted render job below instead of this fixed sentence.
     await expect(page.getByTestId("preview-failed")).toContainText(
-      /Object storage denied access|no longer available in object storage|not ready to render/,
+      "Your final video and project status were not changed.",
     );
     await expect(page.getByTestId("preview-failed")).not.toContainText(
       "An error occurred (403)",
@@ -360,12 +369,7 @@ test("a title plate inserts with a paired, editable text layer", async ({ page }
   await expect(page.getByTestId("preview-canvas").getByText("Season two")).toBeVisible();
 
   // Saving is the real gate: the backend revalidates the `lib_*` plate id.
-  await expect
-    .poll(
-      async () => (await page.getByTestId("editor-save-status").innerText()).includes("All changes saved"),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
   await expect(page.getByTestId("editor-save-status")).not.toContainText("could not");
 });
 
@@ -403,12 +407,7 @@ test("a catalog sound becomes an audio track, not an image overlay", async ({ pa
     page.getByTestId("preview-canvas").locator('[data-testid^="asset-overlay-"]'),
   ).toHaveCount(0);
 
-  await expect
-    .poll(
-      async () => (await page.getByTestId("editor-save-status").innerText()).includes("All changes saved"),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
 
   // The reference persists as the manifest id, never as an object key.
   const stored = scalar(
@@ -484,15 +483,7 @@ test("image overlays insert, edit, reorder, persist, and remove", async ({ page 
   await overlayList.getByRole("button", { name: /1\. e2e-overlay-a\.png/ }).click();
   await page.getByRole("button", { name: "Bring overlay forward" }).click();
 
-  await expect
-    .poll(
-      async () => {
-        const text = await page.getByTestId("editor-save-status").innerText();
-        return text.includes("All changes saved");
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
 
   await page.reload();
   await expect(page.getByTestId("editor-workspace")).toBeVisible();
@@ -509,15 +500,7 @@ test("image overlays insert, edit, reorder, persist, and remove", async ({ page 
   await expect(overlayList).toContainText("0 layers");
   await expect(page.getByTestId("preview-canvas").locator('[data-testid^="asset-overlay-"]')).toHaveCount(0);
 
-  await expect
-    .poll(
-      async () => {
-        const text = await page.getByTestId("editor-save-status").innerText();
-        return text.includes("All changes saved");
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
 
   const [stored] = firstRow(
     `select coalesce((metadata_json -> 'editor_timeline' -> 'assetLayers')::text, '[]') from core.project where id = :'project_id'`,
@@ -563,39 +546,38 @@ test("a failed master render keeps the previous video and status", async ({ page
   expect(before.outputKey).not.toBe("");
   expect(before.renderedJobId).not.toBe("");
 
-  // Make the next render fail inside the worker's real try/except while every
-  // production task stays satisfied, so the request is accepted and the
-  // failure is the renderer's, not a client-side block.
-  const productionId = scalar(
-    `select current_production_id from core.project where id = :'project_id'`,
-  );
-  sql(
-    `update core.production_task set shot_id = null, output_json = '{}'::json where production_id = :'production_id' and type = 'scene'`,
-    { production_id: productionId },
-  );
+  // Full-quality export is an approved quote contract that does not exist yet,
+  // so the editor must not start a master render on its own: it states that the
+  // export is unavailable and leaves the rendered master untouched.
+  const unavailable = page.getByRole("button", {
+    name: "Full-quality export unavailable",
+  });
+  await expect(unavailable).toBeVisible();
+  await expect(unavailable).toBeDisabled();
+  await expect(page.getByTestId("export-pricing-unavailable")).toBeVisible();
 
-  await page.getByRole("button", { name: /Re-render edited video/ }).click();
-  await expect(page.getByTestId("master-failed")).toBeVisible({ timeout: 240_000 });
-  await expect(page.getByTestId("master-failed")).toContainText("not ready to render");
-  await expect(page.getByText(/previous video was preserved/i)).toBeVisible();
+  // The previous video stays downloadable and is never replaced by this page.
   await expect(page.getByTestId("project-video-download")).toBeVisible();
   await expect(page.getByTestId("editor-download")).toHaveCount(0);
-  await expect(page.getByTestId("export-disabled")).toBeVisible();
+
+  const masterJobsBefore = Number(
+    scalar(
+      `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'master'`,
+    ),
+  );
+  await unavailable.click({ force: true }).catch(() => undefined);
+  await page.waitForTimeout(500);
 
   const after = projectSnapshot();
   expect(after).toEqual(before);
-
-  const [latestStatus = "", latestError = ""] = firstRow(
-    `select status, coalesce(error, '') from core.render_job where project_id = :'project_id' and render_purpose = 'master' order by created_at desc limit 1`,
-  );
-  expect(latestStatus).toBe("failed");
-  expect(latestError).toContain("not ready to render");
   expect(
-    scalar(
-      `select status from core.render_job where id = :'render_job_id' and project_id = :'project_id'`,
-      { render_job_id: before.renderedJobId },
+    Number(
+      scalar(
+        `select count(*) from core.render_job where project_id = :'project_id' and render_purpose = 'master'`,
+      ),
     ),
-  ).toBe("completed");
+  ).toBe(masterJobsBefore);
+  await expect(page.getByTestId("project-video-download")).toBeVisible();
 });
 
 test("brand kit music is referenced by kit, validated by the server, and removable", async ({
@@ -626,15 +608,7 @@ test("brand kit music is referenced by kit, validated by the server, and removab
   // Stored as a reference, never as an object key.
   await expect(audio).not.toContainText("library/brand/e2e-bed.mp3");
 
-  await expect
-    .poll(
-      async () =>
-        (await page.getByTestId("editor-save-status").innerText()).includes(
-          "All changes saved",
-        ),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
 
   const [stored = "[]"] = firstRow(
     `select coalesce((metadata_json -> 'editor_timeline' -> 'audioLayers')::text, '[]') from core.project where id = :'project_id'`,
@@ -655,15 +629,7 @@ test("brand kit music is referenced by kit, validated by the server, and removab
 
   await page.getByRole("button", { name: "Remove audio track" }).click();
   await expect(page.locator('section[aria-label="Audio"]')).not.toContainText("Timeline tracks");
-  await expect
-    .poll(
-      async () =>
-        (await page.getByTestId("editor-save-status").innerText()).includes(
-          "All changes saved",
-        ),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
 });
 
 test("paid regeneration remains unavailable until an approved quote contract exists", async ({ page }) => {

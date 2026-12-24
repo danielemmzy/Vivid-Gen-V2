@@ -267,6 +267,12 @@ async def update_project(
         project.description = (description or "").strip() or None
 
     await session.commit()
+    # `set_config(..., true)` is transaction-local, and this refresh opens a new
+    # transaction: without re-applying the owner context the row-level security
+    # policy hides the row and refresh raises (production 500 on every rename).
+    await session.execute(
+        text("SELECT set_config('app.current_user_id', :uid, true)"), {"uid": user_id}
+    )
     await session.refresh(project)
     return _project_dict(project)
 
