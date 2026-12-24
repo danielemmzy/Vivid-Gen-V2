@@ -592,7 +592,9 @@ def verify_isolated_test_docker(
                     )
                 continue
             expected_id = expected_container_ids.get(endpoint_service)
-            if expected_id is not None and str(endpoint_id) != expected_id:
+            if expected_id is not None and (
+                str(endpoint_id)[:12] != str(expected_id)[:12]
+            ):
                 raise UnsafeTestEnvironment(
                     f"The {name} endpoint for {endpoint_service} is not the container this run resolved"
                 )
