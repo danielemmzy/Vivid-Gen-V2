@@ -209,7 +209,9 @@ async def test_changed_provider_bytes_are_rejected_and_the_generation_refunds(
     async with _factory(db_engine)() as session:
         await as_system(session)
         row = await session.get(Generation, fixture.generation_id)
-        assert row.status == "failed"
+        # A media finalization failure refunds the reservation, so the terminal
+        # status is the refunded one (same contract as the other refund tests).
+        assert row.status == "refunded"
         assert row.output_s3_key is None
         refunded = (await session.execute(
             text(

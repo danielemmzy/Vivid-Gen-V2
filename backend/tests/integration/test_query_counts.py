@@ -147,14 +147,18 @@ async def _seed_storyboard(
 
 @pytest.mark.asyncio
 async def test_project_list_query_count_does_not_grow_with_project_count(
-    db_session, model_id
+    db_session, model_id, as_user
 ):
     small_user, large_user = _user(), _user()
     await _seed_projects(db_session, small_user, 5)
     await _seed_projects(db_session, large_user, 25)
 
+    # The library list is a user-scoped read: without the matching RLS owner
+    # context every row is invisible and the page is empty for the wrong reason.
+    await as_user(db_session, small_user)
     with capture_queries(db_session) as small_log:
         small = await list_projects(limit=50, offset=0, q=None, status=None, user_id=small_user, session=db_session)
+    await as_user(db_session, large_user)
     with capture_queries(db_session) as large_log:
         large = await list_projects(limit=50, offset=0, q=None, status=None, user_id=large_user, session=db_session)
 

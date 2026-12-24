@@ -25,6 +25,9 @@ async def test_project_cursor_survives_ties_newer_insert_and_loaded_row_deletion
                 id=project_id, user_id=owner, title="Launch project", status="ready", created_at=created_at,
             ) for project_id in ids])
             await session.commit()
+            # A commit returns the connection to the pool, so the session-level
+            # RLS context must be re-applied before the next read.
+            await as_system(session)
             first = await list_projects(
                 limit=2, offset=0, q="Launch", status=None, user_id=owner, session=session,
             )

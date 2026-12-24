@@ -165,6 +165,13 @@ async def _prepare_published_output(
     publication = _publication_from_metadata(row.metadata_json)
     if publication and await asyncio.to_thread(_stored_output_matches, publication):
         published = {**publication, "status": "published"}
+        # Adopting an interrupted publication is still a publication: persist
+        # the terminal marker so the row no longer claims only a validated
+        # identity that no later reader would recognise as published.
+        if (dict(row.metadata_json or {}).get("result_publication") or {}).get("status") != "published":
+            row.metadata_json = {**dict(row.metadata_json or {}), "result_publication": published}
+            await session.commit()
+            await _ensure_system_context(session)
         thumbnail = (
             await _recover_thumbnail(published, tmpdir, generation_id=row.id) if is_video else None
         )

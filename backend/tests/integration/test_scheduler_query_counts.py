@@ -291,8 +291,9 @@ async def test_scene_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # tasks, UPDATE the newly-ready task, UPDATE the enqueued task, and one
     # bounded "did anything fail?" probe. Nothing may return a row per task.
     # Durable dispatch adds a locked refresh, a prepared-intent commit, and a
-    # post-admission refresh/commit. The count remains independent of DAG size.
-    assert small.total == large.total == 9, f"{small.summary()}\n{large.summary()}"
+    # post-admission refresh/commit. Terminal DAG handoff recovery adds the two
+    # bounded recovery reads. The count remains independent of DAG size.
+    assert small.total == large.total == 11, f"{small.summary()}\n{large.summary()}"
     assert small.total_rows == large.total_rows == 10, (
         f"completion rows touched grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
@@ -318,8 +319,9 @@ async def test_voice_completion_query_shape_does_not_grow(db_session: AsyncSessi
     enqueued.clear()
     large, _ = await _complete_voice(db_session, large_seed)
 
-    # Durable dispatch adds the same fixed two-query handoff on completion.
-    assert small.total == large.total == 9, f"{small.summary()}\n{large.summary()}"
+    # Durable dispatch adds the same fixed two-query handoff on completion, and
+    # terminal handoff recovery the same two bounded recovery reads.
+    assert small.total == large.total == 11, f"{small.summary()}\n{large.summary()}"
     assert small.total_rows == large.total_rows == 10, f"{small.summary()}\n{large.summary()}"
     # CAPTIONS unlocks; RENDER still has the (READY, not terminal) CAPTIONS
     # outstanding, so exactly one task is dispatched.
@@ -365,7 +367,7 @@ async def test_failure_propagation_and_finalization(db_session: AsyncSession, en
     # id/status projection, the rows to fail, one UPDATE per failed task (3),
     # then finalization: production, non-terminal count, failed projection,
     # project, and the two final UPDATEs. Nothing here is per-task-in-the-DAG.
-    assert log.total == 16, log.summary()
+    assert log.total == 18, log.summary()
 
 
 async def test_failure_statement_count_does_not_grow(db_session: AsyncSession):
@@ -377,7 +379,7 @@ async def test_failure_statement_count_does_not_grow(db_session: AsyncSession):
     small, _ = await _fail_scene(db_session, small_seed)
     large, _ = await _fail_scene(db_session, large_seed)
 
-    assert small.total == large.total == 16, (
+    assert small.total == large.total == 18, (
         f"failure handling statement count grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
     )
@@ -531,4 +533,4 @@ async def test_render_completion_finalizes_production(db_session: AsyncSession):
     assert project.status == "ready"  # a clean render does not flip the project
     # load the render task, its (empty) downstream, the production, the
     # non-terminal count, the failed-task projection, and the production UPDATE.
-    assert log.total == 6, log.summary()
+    assert log.total == 8, log.summary()
