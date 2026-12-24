@@ -29,7 +29,7 @@ async def test_project_cursor_survives_ties_newer_insert_and_loaded_row_deletion
             # RLS context must be re-applied before the next read.
             await as_system(session)
             first = await list_projects(
-                limit=2, offset=0, q="Launch", status=None, user_id=owner, session=session,
+                limit=2, offset=0, q="Launch", status=None, archived=False, user_id=owner, session=session,
             )
         assert [p["id"] for p in first["projects"]] == ids[:2]
         assert first["next_cursor"]
@@ -48,10 +48,10 @@ async def test_project_cursor_survives_ties_newer_insert_and_loaded_row_deletion
         async with factory() as session:
             await as_system(session)
             second = await list_projects(
-                limit=2, offset=0, q="Launch", status=None, cursor=first["next_cursor"], user_id=owner, session=session,
+                limit=2, offset=0, q="Launch", status=None, archived=False, cursor=first["next_cursor"], user_id=owner, session=session,
             )
             third = await list_projects(
-                limit=2, offset=0, q="Launch", status=None, cursor=second["next_cursor"], user_id=owner, session=session,
+                limit=2, offset=0, q="Launch", status=None, archived=False, cursor=second["next_cursor"], user_id=owner, session=session,
             )
         assert [p["id"] for p in second["projects"]] == ids[2:4]
         assert [p["id"] for p in third["projects"]] == ids[4:]

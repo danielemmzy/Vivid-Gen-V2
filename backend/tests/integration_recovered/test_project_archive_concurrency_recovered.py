@@ -749,7 +749,10 @@ async def test_deterministic_restore_then_real_director_planning(db_engine):
         archived = await _make_project(
             setup, user_id=user_id, status="generating", archived=True
         )
-        draft = await _make_project(setup, user_id=user_id, status="draft", archived=False)
+        # PD-77: a DRAFT project occupies the single active slot and would block
+        # the restore this test needs to commit first. A FAILED project is still
+        # plannable without holding the slot.
+        draft = await _make_project(setup, user_id=user_id, status="failed", archived=False)
 
     gate = asyncio.Event()
     entered = asyncio.Event()

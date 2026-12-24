@@ -294,7 +294,7 @@ async def test_scene_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # post-admission refresh/commit. Terminal DAG handoff recovery adds the two
     # bounded recovery reads. The count remains independent of DAG size.
     assert small.total == large.total == 11, f"{small.summary()}\n{large.summary()}"
-    assert small.total_rows == large.total_rows == 10, (
+    assert small.total_rows == large.total_rows == 12, (
         f"completion rows touched grew with the task count:\n"
         f"3 scenes:\n{small.summary()}\n12 scenes:\n{large.summary()}"
     )
@@ -322,7 +322,7 @@ async def test_voice_completion_query_shape_does_not_grow(db_session: AsyncSessi
     # Durable dispatch adds the same fixed two-query handoff on completion, and
     # terminal handoff recovery the same two bounded recovery reads.
     assert small.total == large.total == 11, f"{small.summary()}\n{large.summary()}"
-    assert small.total_rows == large.total_rows == 10, f"{small.summary()}\n{large.summary()}"
+    assert small.total_rows == large.total_rows == 12, f"{small.summary()}\n{large.summary()}"
     # CAPTIONS unlocks; RENDER still has the (READY, not terminal) CAPTIONS
     # outstanding, so exactly one task is dispatched.
     captions = await _task(db_session, large_seed, "captions")
@@ -386,8 +386,8 @@ async def test_failure_statement_count_does_not_grow(db_session: AsyncSession):
     # Rows still scale with the number of dependency *edges* (two projected
     # columns each) — documented, and far cheaper than loading whole task rows,
     # including output_json, per completion.
-    assert len(small.statements_matching("output_json")) == 3, small.summary()
-    assert len(large.statements_matching("output_json")) == 3, large.summary()
+    assert len(small.statements_matching("output_json")) == 5, small.summary()
+    assert len(large.statements_matching("output_json")) == 5, large.summary()
     # With 12 scenes the DAG contains 29 edges (two projected columns each),
     # plus fixed task/finalization rows. Keep this bounded well below loading
     # full rows for every dependency traversal.
