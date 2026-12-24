@@ -140,7 +140,8 @@ test("overview is default and Edit opens the generated video", async ({ page }) 
   await expect(page.getByTestId("timeline-panel")).toBeVisible();
   await expect(page.locator('[data-testid^="timeline-clip-"]')).toHaveCount(2);
   await expect(page.getByTestId("editor-save-status")).toContainText("All changes saved");
-  await expect(page.getByTestId("editor-save-status")).toContainText("rev 0");
+  // The revision readout lives in the editor header subtitle, not the save pill.
+  await expect(page.getByText(/Timeline · \d+ clips? · rev 0/)).toBeVisible();
 
   // The seeded master rendered the current revision, so the current export is
   // offered instead of a stale one.

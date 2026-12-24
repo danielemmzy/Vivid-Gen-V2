@@ -150,7 +150,7 @@ test("the generation library loads older pages and keeps filters honest", async 
     await search.fill("no such generation title xyz");
     await searchButton.click();
     await expect(cards).toHaveCount(0);
-    await expect(page.getByText("No generations match your filters.")).toBeVisible();
+    await expect(page.getByText("No generations match your filters")).toBeVisible();
   } finally {
     cleanup(userId);
   }
@@ -249,14 +249,14 @@ test("login loads the workspace and sidebar navigation reaches each studio secti
   await signIn(context.request, origin);
 
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Start creating" })).toBeVisible();
-  await expect(page.getByText("Recent projects")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create something vivid." })).toBeVisible();
+  await expect(page.getByText("Active production sessions")).toBeVisible();
   await expect(page.getByText("Recent generations")).toBeVisible();
 
   const nav = [
     { link: "Projects", heading: "Projects", path: "/projects" },
     { link: "Generations", heading: "Generations", path: "/generations" },
-    { link: "Credits", heading: "Credits", path: "/credits" },
+    { link: "Credits", heading: "Credits & billing", path: "/credits" },
   ];
 
   for (const { link, heading, path } of nav) {
