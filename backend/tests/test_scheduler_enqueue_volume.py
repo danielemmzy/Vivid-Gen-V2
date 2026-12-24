@@ -127,6 +127,26 @@ def bench(monkeypatch):
     return state
 
 
+class _CheckpointResult:
+    def __init__(self, value) -> None:
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+def _checkpoint_key(statement):
+    """The checkpoint key a seed-or-lock statement is about."""
+    try:
+        params = statement.compile().params
+    except Exception:  # noqa: BLE001 - the fake only needs the key
+        return None
+    for value in params.values():
+        if isinstance(value, str) and value.endswith("scan:v1"):
+            return value
+    return None
+
+
 class _Session:
     def __init__(self, harness) -> None:
         self._harness = harness
@@ -136,6 +156,16 @@ class _Session:
         if model.__name__ != "SchedulerCheckpoint":
             return None
         return self._harness.checkpoints.get(key)
+
+    async def execute(self, statement, *args, **kwargs):
+        """The sweep seeds its singleton checkpoint with insert-or-ignore."""
+        from app.models.scheduler_checkpoint import SchedulerCheckpoint
+
+        key = _checkpoint_key(statement)
+        if key is None:
+            return _CheckpointResult(None)
+        self._harness.checkpoints.setdefault(key, SchedulerCheckpoint(checkpoint_key=key))
+        return _CheckpointResult(self._harness.checkpoints[key])
 
     def add(self, checkpoint) -> None:
         self._harness.checkpoints[checkpoint.checkpoint_key] = checkpoint

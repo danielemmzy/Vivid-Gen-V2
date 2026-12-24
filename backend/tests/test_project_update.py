@@ -58,12 +58,19 @@ class FakeSession:
     def __init__(self) -> None:
         self.commits = 0
         self.refreshed: list[object] = []
+        self.statements: list[object] = []
 
     async def commit(self) -> None:
         self.commits += 1
 
     async def refresh(self, row) -> None:
         self.refreshed.append(row)
+
+    async def execute(self, statement, *args, **kwargs):
+        # The update re-applies the transaction-local RLS owner context before
+        # the refresh; the fake records the statement instead of running it.
+        self.statements.append(statement)
+        return None
 
 
 @pytest.fixture()
