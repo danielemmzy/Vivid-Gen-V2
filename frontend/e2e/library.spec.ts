@@ -254,7 +254,7 @@ test("login loads the workspace and sidebar navigation reaches each studio secti
   await expect(page.getByText("Recent generations")).toBeVisible();
 
   const nav = [
-    { link: "Projects", heading: "Projects", path: "/projects" },
+    { link: "Projects", heading: "Projects library", path: "/projects" },
     { link: "Generations", heading: "Generations", path: "/generations" },
     { link: "Credits", heading: "Credits & billing", path: "/credits" },
   ];
@@ -275,7 +275,7 @@ test("core pages render real punctuation instead of escape sequences", async ({
   await signIn(context.request, origin);
 
   const pages: Array<{ path: string; heading: string }> = [
-    { path: "/credits", heading: "Credits" },
+    { path: "/credits", heading: "Credits & billing" },
     { path: "/create/youtube", heading: "YouTube" },
     { path: "/create/shorts", heading: "Video → Shorts" },
     { path: "/create/text-to-image", heading: "Text → Image" },

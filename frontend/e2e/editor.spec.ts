@@ -72,30 +72,38 @@ function projectSnapshot() {
   return { status, outputKey, renderedJobId, renderedRevision, credits };
 }
 
+/**
+ * The single authoritative place the editor's revision number is read.
+ *
+ * The revision renders in the editor header subtitle (`editor-revision`) next
+ * to the clip count; the save pill (`editor-save-status`) only ever carries
+ * the save state, so parsing a revision out of it always produced `0`.
+ */
+function parseRevision(text: string): number {
+  const match = /rev (\d+)/.exec(text);
+  return match ? Number(match[1]) : -1;
+}
+
+async function editorRevision(page: Page): Promise<number> {
+  return parseRevision(await page.getByTestId("editor-revision").innerText());
+}
+
+async function waitForSaved(page: Page) {
+  await expect
+    .poll(
+      async () =>
+        (await page.getByTestId("editor-save-status").innerText()).includes(
+          "All changes saved",
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
+
 async function waitForSavedBeyond(page: Page, previous: number) {
-  const status = page.getByTestId("editor-save-status");
+  await waitForSaved(page);
   await expect
-    .poll(
-      async () => {
-        const text = await status.innerText();
-        const match = /rev (\d+)/.exec(text);
-        return {
-          saved: text.includes("All changes saved"),
-          revision: match ? Number(match[1]) : -1,
-        };
-      },
-      { timeout: 20_000 },
-    )
-    .toMatchObject({ saved: true });
-  await expect
-    .poll(
-      async () => {
-        const text = await status.innerText();
-        const match = /rev (\d+)/.exec(text);
-        return match ? Number(match[1]) : -1;
-      },
-      { timeout: 20_000 },
-    )
+    .poll(async () => await editorRevision(page), { timeout: 20_000 })
     .toBeGreaterThan(previous);
 }
 
@@ -140,8 +148,8 @@ test("overview is default and Edit opens the generated video", async ({ page }) 
   await expect(page.getByTestId("timeline-panel")).toBeVisible();
   await expect(page.locator('[data-testid^="timeline-clip-"]')).toHaveCount(2);
   await expect(page.getByTestId("editor-save-status")).toContainText("All changes saved");
-  // The revision readout lives in the editor header subtitle, not the save pill.
-  await expect(page.getByText(/Timeline · \d+ clips? · rev 0/)).toBeVisible();
+  await expect(page.getByTestId("editor-revision")).toHaveText(/rev 0$/);
+  expect(await editorRevision(page)).toBe(0);
 
   // The seeded master rendered the current revision, so the current export is
   // offered instead of a stale one.
@@ -153,9 +161,7 @@ test("edits autosave and survive a reload", async ({ page }) => {
   await expect(page.getByTestId("editor-workspace")).toBeVisible();
   await expect(page.locator('[data-testid^="timeline-clip-"]')).toHaveCount(2);
 
-  const before = Number(
-    (/rev (\d+)/.exec(await page.getByTestId("editor-save-status").innerText()) ?? [])[1] ?? 0,
-  );
+  const before = await editorRevision(page);
 
   const firstClip = page.locator('[data-testid^="timeline-clip-"]').first();
   await firstClip.click();
@@ -170,19 +176,10 @@ test("edits autosave and survive a reload", async ({ page }) => {
   await expect(textInput).toBeVisible();
   await textInput.fill("Launch day");
 
-  await expect
-    .poll(
-      async () => {
-        const text = await page.getByTestId("editor-save-status").innerText();
-        return text.includes("All changes saved");
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  await waitForSaved(page);
   await expect(page.getByTestId("preview-canvas").getByText("Launch day")).toBeVisible();
 
-  const savedText = await page.getByTestId("editor-save-status").innerText();
-  const savedRevision = Number((/rev (\d+)/.exec(savedText) ?? [])[1] ?? -1);
+  const savedRevision = await editorRevision(page);
   expect(savedRevision).toBeGreaterThan(before);
 
   await page.reload();
@@ -191,7 +188,7 @@ test("edits autosave and survive a reload", async ({ page }) => {
   await page.locator('[data-testid^="timeline-clip-"]').first().click();
   await expect(page.locator("#clip-title")).toHaveValue("Opening shot edited");
   await expect(page.locator('section[aria-label="Text and captions"]')).toContainText("Launch day");
-  await expect(page.getByTestId("editor-save-status")).toContainText(`rev ${savedRevision}`);
+  await expect(page.getByTestId("editor-revision")).toContainText(`rev ${savedRevision}`);
 });
 
 test("preview render reports real status and never changes the master", async ({ page }) => {
@@ -732,9 +729,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
       await route.continue();
     });
 
-    const before = Number(
-      (/rev (\d+)/.exec(await pageA.getByTestId("editor-save-status").innerText()) ?? [])[1] ?? 0,
-    );
+    const before = await editorRevision(pageA);
 
     await pageA.locator('[data-testid^="timeline-clip-"]').first().click();
     await pageA.locator("#clip-title").fill("Saved by the first editor");
@@ -765,7 +760,7 @@ test("two editing contexts cannot silently overwrite each other", async ({
     await banner.getByRole("button", { name: "Load latest" }).click();
     await expect(banner).toHaveCount(0);
     await expect(pageB.locator("#clip-title")).toHaveValue("Saved by the first editor");
-    await expect(pageB.getByTestId("editor-save-status")).toContainText(
+    await expect(pageB.getByTestId("editor-revision")).toContainText(
       `rev ${before + 1}`,
     );
   } finally {

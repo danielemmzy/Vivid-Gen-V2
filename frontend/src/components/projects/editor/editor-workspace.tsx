@@ -1183,7 +1183,7 @@ export function EditorWorkspace({ project: initialProject }: { project: EditorPr
             <h1 className="font-display truncate text-lg leading-[22px] font-semibold tracking-tight normal-case">
               {project.title}
             </h1>
-            <span className="studio-group-sub">
+            <span className="studio-group-sub" data-testid="editor-revision">
               Timeline · {timeline.clips.length} clip
               {timeline.clips.length === 1 ? "" : "s"} · rev {revision}
             </span>

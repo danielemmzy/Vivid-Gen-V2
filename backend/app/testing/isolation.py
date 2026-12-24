@@ -527,22 +527,65 @@ def verify_isolated_test_docker(
     network = json.loads(run("docker", "network", "inspect", network_name))[0]
     network_labels = network.get("Labels", {})
     if (
-        not network.get("Internal")
+        network.get("Internal") is not True
         or network_labels.get("com.docker.compose.project") != project
         or network_labels.get("vividgen.acceptance.run") != target.instance_id
     ):
         raise UnsafeTestEnvironment("The isolated test network permits external routing")
+
+    def assert_run_owned_endpoints(
+        inspected: Mapping[str, object], name: str, allowed_services: frozenset[str] | None
+    ) -> None:
+        """Every endpoint on a run network must be a run-owned service.
+
+        A network's endpoint table is the authoritative answer to "who is
+        attached", so a foreign container - or the temporary test-runner
+        outside its own execution phase - is refused rather than ignored.
+        """
+        endpoints = inspected.get("Containers")
+        if not isinstance(endpoints, Mapping):
+            raise UnsafeTestEnvironment(
+                f"Network {name} endpoint inventory is not readable"
+            )
+        for endpoint_id in endpoints:
+            endpoint = json.loads(run("docker", "inspect", str(endpoint_id)))[0]
+            endpoint_labels = endpoint.get("Config", {}).get("Labels") or {}
+            if (
+                endpoint_labels.get("com.docker.compose.project") != project
+                or endpoint_labels.get("vividgen.acceptance.run") != target.instance_id
+            ):
+                raise UnsafeTestEnvironment(
+                    f"Foreign container endpoint attached to the run network {name}"
+                )
+            endpoint_service = endpoint_labels.get("com.docker.compose.service")
+            if endpoint_service == "test-runner":
+                # The one-shot pytest runner joins the data network only while
+                # that execution phase is actually in progress.
+                if endpoint.get("State", {}).get("Running") is not True:
+                    raise UnsafeTestEnvironment(
+                        "The acceptance test runner is attached outside its execution phase"
+                    )
+                continue
+            if allowed_services is not None and endpoint_service not in allowed_services:
+                raise UnsafeTestEnvironment(
+                    f"An unauthorised service is attached to the run network {name}"
+                )
+
+    assert_run_owned_endpoints(network, network_name, None)
+
     edge_name = f"{project}_edge"
     if any(service in _HOST_REACHABLE_SERVICES for service in container_ids):
         edge_network = json.loads(run("docker", "network", "inspect", edge_name))[0]
         edge_labels = edge_network.get("Labels", {})
         if (
-            edge_labels.get("com.docker.compose.project") != project
+            edge_network.get("Internal") is not False
+            or edge_labels.get("com.docker.compose.project") != project
             or edge_labels.get("vividgen.acceptance.run") != target.instance_id
         ):
             raise UnsafeTestEnvironment(
                 "The host-facing acceptance network is not owned by this test run"
             )
+        assert_run_owned_endpoints(edge_network, edge_name, _HOST_REACHABLE_SERVICES)
     for service, cid in container_ids.items():
         record = json.loads(run("docker", "inspect", cid))[0]
         attached = set(record.get("NetworkSettings", {}).get("Networks", {}))
