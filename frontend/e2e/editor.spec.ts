@@ -126,17 +126,14 @@ test.beforeEach(async ({ context, baseURL }) => {
 test("overview is default and Edit opens the generated video", async ({ page }) => {
   await page.goto(`/projects/${projectId}`);
   await expect(page.getByRole("heading", { name: "E2E editor project" })).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "Project views" }).getByRole("link", { name: "Overview" }),
-  ).toHaveAttribute("aria-current", "page");
+  // The storyboard overview is the default project view; the editor is
+  // reached through the Timeline tab of the same workspace.
+  await expect(page.locator(".studio-workspace-tab.is-active")).toHaveText("Storyboard");
   await expect(page.getByTestId("editor-workspace")).toHaveCount(0);
   // The Overview tab plays the generated master before any editing starts.
   await expect(page.locator("video[controls]")).toBeVisible();
 
-  await page
-    .getByRole("navigation", { name: "Project views" })
-    .getByRole("link", { name: "Edit", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Timeline", exact: true }).click();
 
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}\\?view=edit`));
   await expect(page.getByTestId("editor-workspace")).toBeVisible();

@@ -141,11 +141,14 @@ test("the generation library loads older pages and keeps filters honest", async 
     // Filters apply to the loaded documents, and the empty state says so
     // instead of claiming the library is empty.
     const search = page.getByLabel("Search generations");
+    const searchButton = page.getByRole("button", { name: "Search", exact: true });
     await search.fill("E2E paged generation 54");
+    await searchButton.click();
     await expect(cards).toHaveCount(1);
     await expect(page.getByText("E2E paged generation 54")).toBeVisible();
 
     await search.fill("no such generation title xyz");
+    await searchButton.click();
     await expect(cards).toHaveCount(0);
     await expect(page.getByText("No generations match your filters.")).toBeVisible();
   } finally {
@@ -222,11 +225,14 @@ test("the project library loads older pages without hiding the cap", async ({
     await expect(loadMore).toHaveCount(0);
 
     const search = page.getByLabel("Search projects");
+    const searchButton = page.getByRole("button", { name: "Search", exact: true });
     await search.fill("E2E paged project 54");
+    await searchButton.click();
     await expect(cards).toHaveCount(1);
     await expect(page.getByText("E2E paged project 54")).toBeVisible();
 
     await search.fill("no such project title xyz");
+    await searchButton.click();
     await expect(cards).toHaveCount(0);
     await expect(page.getByText("No projects match those filters.")).toBeVisible();
   } finally {
