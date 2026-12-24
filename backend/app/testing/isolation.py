@@ -533,14 +533,33 @@ def verify_isolated_test_docker(
     ):
         raise UnsafeTestEnvironment("The isolated test network permits external routing")
 
+    # Every service this run's Compose file attaches to the internal network.
+    # The check is an explicit allow-list, never "any label from this run".
+    internal_network_services = frozenset({
+        "test-postgres",
+        "test-redis",
+        "test-migrate-core",
+        "test-migrate-auth",
+        "test-api",
+        "test-worker",
+        "test-frontend",
+    })
+
     def assert_run_owned_endpoints(
-        inspected: Mapping[str, object], name: str, allowed_services: frozenset[str] | None
+        inspected: Mapping[str, object],
+        name: str,
+        allowed_services: frozenset[str],
+        expected_container_ids: Mapping[str, str],
+        *,
+        runner_allowed: bool,
     ) -> None:
-        """Every endpoint on a run network must be a run-owned service.
+        """Every endpoint on a run network must be an authorised container.
 
         A network's endpoint table is the authoritative answer to "who is
-        attached", so a foreign container - or the temporary test-runner
-        outside its own execution phase - is refused rather than ignored.
+        attached": the container identity must be the one this run resolved (or
+        a run-labelled one-off), the service must be in this network's
+        allow-list, and the pytest runner may only appear on the internal
+        network while its execution phase is actually running.
         """
         endpoints = inspected.get("Containers")
         if not isinstance(endpoints, Mapping):
@@ -558,20 +577,33 @@ def verify_isolated_test_docker(
                     f"Foreign container endpoint attached to the run network {name}"
                 )
             endpoint_service = endpoint_labels.get("com.docker.compose.service")
+            if endpoint_service not in allowed_services:
+                raise UnsafeTestEnvironment(
+                    f"An unauthorised service is attached to the run network {name}"
+                )
             if endpoint_service == "test-runner":
-                # The one-shot pytest runner joins the data network only while
-                # that execution phase is actually in progress.
+                if not runner_allowed:
+                    raise UnsafeTestEnvironment(
+                        "The acceptance test runner is attached to a network it is not authorised for"
+                    )
                 if endpoint.get("State", {}).get("Running") is not True:
                     raise UnsafeTestEnvironment(
                         "The acceptance test runner is attached outside its execution phase"
                     )
                 continue
-            if allowed_services is not None and endpoint_service not in allowed_services:
+            expected_id = expected_container_ids.get(endpoint_service)
+            if expected_id is not None and str(endpoint_id) != expected_id:
                 raise UnsafeTestEnvironment(
-                    f"An unauthorised service is attached to the run network {name}"
+                    f"The {name} endpoint for {endpoint_service} is not the container this run resolved"
                 )
 
-    assert_run_owned_endpoints(network, network_name, None)
+    assert_run_owned_endpoints(
+        network,
+        network_name,
+        internal_network_services,
+        container_ids,
+        runner_allowed=True,
+    )
 
     edge_name = f"{project}_edge"
     if any(service in _HOST_REACHABLE_SERVICES for service in container_ids):
@@ -585,7 +617,13 @@ def verify_isolated_test_docker(
             raise UnsafeTestEnvironment(
                 "The host-facing acceptance network is not owned by this test run"
             )
-        assert_run_owned_endpoints(edge_network, edge_name, _HOST_REACHABLE_SERVICES)
+        assert_run_owned_endpoints(
+            edge_network,
+            edge_name,
+            _HOST_REACHABLE_SERVICES,
+            container_ids,
+            runner_allowed=False,
+        )
     for service, cid in container_ids.items():
         record = json.loads(run("docker", "inspect", cid))[0]
         attached = set(record.get("NetworkSettings", {}).get("Networks", {}))

@@ -55,7 +55,22 @@ class _Clock:
         return FIXED_NOW
 
 
+class _ScalarResult:
+    def __init__(self, value) -> None:
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
 class _Session:
+    """Fake session for the sweep's SQL.
+
+    The scheduler seeds its singleton checkpoint with an insert-or-ignore and
+    then locks the row, so `execute` has to model that: the checkpoint exists
+    after the call exactly as the real table row would.
+    """
+
     def __init__(self, harness: Harness) -> None:
         self._harness = harness
 
@@ -64,6 +79,15 @@ class _Session:
 
     async def rollback(self) -> None:
         self._harness.rollbacks += 1
+
+    async def execute(self, _statement, *_args, **_kwargs):
+        if self._harness.checkpoint is None:
+            from app.models.scheduler_checkpoint import SchedulerCheckpoint
+
+            self._harness.checkpoint = SchedulerCheckpoint(
+                checkpoint_key="scheduler-checkpoint"
+            )
+        return _ScalarResult(self._harness.checkpoint)
 
     async def get(self, _model, _key, **_kwargs):
         return self._harness.checkpoint

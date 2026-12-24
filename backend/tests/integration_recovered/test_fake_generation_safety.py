@@ -9,7 +9,7 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.core.constants import CreditTransactionType, GenerationStatus
@@ -121,7 +121,16 @@ async def test_fake_submission_records_request_and_duplicate_completion_is_idemp
     service = GenerationService(db_session)
     await service.submit_queued(result.id)
     await db_session.rollback()
-    row = await db_session.get(Generation, result.id)
+    # Authoritative read: a cached identity-map instance from before the
+    # submission would report the pre-submission `queued` state, which is ORM
+    # residue, not persisted state.
+    row = (
+        await db_session.execute(
+            select(Generation)
+            .where(Generation.id == result.id)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     assert row is not None
     assert row.status == GenerationStatus.PROCESSING
     assert row.provider_request_id and row.provider_request_id.startswith("fake_")

@@ -7,6 +7,14 @@ from app.scheduler import tasks
 from tests.test_scheduler_sweep import Harness, _Session, _install, _row
 
 
+def _no_cursor(harness) -> bool:
+    """No cursor is claimed: the checkpoint row may exist with both columns empty."""
+    checkpoint = harness.checkpoint
+    if checkpoint is None:
+        return True
+    return checkpoint.cursor_created_at is None and checkpoint.cursor_id is None
+
+
 async def test_refused_refund_is_rolled_back_reviewed_and_does_not_abort_page(monkeypatch):
     invalid = _row(GenerationStatus.RESERVING_CREDITS, row_id="bad-budget")
     valid = _row(GenerationStatus.RESERVING_CREDITS, row_id="valid-budget")
@@ -40,7 +48,7 @@ async def test_refused_refund_is_rolled_back_reviewed_and_does_not_abort_page(mo
     # The page covered the whole backlog, so the cursor is released rather
     # than left on the last row: a record written at that same instant would
     # otherwise be skipped by the next scan.
-    assert harness.checkpoint is None
+    assert _no_cursor(harness)
     await tasks.sweep_stuck_generations()
     assert [row[1] for row in harness.refunds] == [valid.id]
 
@@ -78,7 +86,7 @@ async def test_review_persistence_failure_keeps_unresolved_record_eligible_and_c
     assert valid.status == GenerationStatus.REFUNDED
     assert [row[1] for row in harness.refunds] == [valid.id]
     assert harness.rollbacks >= 1
-    assert harness.checkpoint is None
+    assert _no_cursor(harness)
     assert "reconciliation_financial_refusal_review_failed" in logged
     assert "secret-detail" not in logged
 
@@ -96,4 +104,4 @@ async def test_review_persistence_failure_keeps_unresolved_record_eligible_and_c
     assert invalid.status == GenerationStatus.REFUNDED
     assert [row[1] for row in harness.refunds] == [valid.id, invalid.id]
     # Nothing remains unresolved, so the completed sweep leaves no cursor.
-    assert harness.checkpoint is None
+    assert _no_cursor(harness)

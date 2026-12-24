@@ -35,6 +35,7 @@ from uuid import uuid4
 
 import fal_client
 from sqlalchemy import and_, exists, or_, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.config import settings
 from app.core.constants import GenerationStatus
@@ -64,6 +65,30 @@ _STUCK_GENERATION_CHECKPOINT_KEY = "stuck-generation-scan:v1"
 _GENERATION_PROGRESSION_CHECKPOINT_KEY = "generation-progression-scan:v1"
 
 
+async def _locked_checkpoint(session, key: str) -> SchedulerCheckpoint | None:
+    """Lock this scheduler's singleton checkpoint row, creating it safely.
+
+    `SELECT ... FOR UPDATE` cannot lock a row that does not exist yet: two
+    concurrent sweeps both observed the checkpoint absent and both inserted the
+    same primary key, so one of them died with a unique violation. Create the
+    singleton with an insert-or-ignore first, then take the row lock so the
+    caller reads and advances exactly one authoritative cursor.
+    """
+    await session.execute(
+        pg_insert(SchedulerCheckpoint)
+        .values(checkpoint_key=key)
+        .on_conflict_do_nothing(index_elements=[SchedulerCheckpoint.checkpoint_key])
+    )
+    return (
+        await session.execute(
+            select(SchedulerCheckpoint)
+            .where(SchedulerCheckpoint.checkpoint_key == key)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+
+
 async def _load_stuck_generation_cursor(session):
     checkpoint = await session.get(SchedulerCheckpoint, _STUCK_GENERATION_CHECKPOINT_KEY)
     if not checkpoint or checkpoint.cursor_created_at is None or checkpoint.cursor_id is None:
@@ -72,25 +97,16 @@ async def _load_stuck_generation_cursor(session):
 
 
 async def _save_stuck_generation_cursor(session, row) -> None:
-    checkpoint = await session.get(
-        SchedulerCheckpoint,
-        _STUCK_GENERATION_CHECKPOINT_KEY,
-        with_for_update=True,
-    )
+    checkpoint = await _locked_checkpoint(session, _STUCK_GENERATION_CHECKPOINT_KEY)
     if checkpoint is None:
-        checkpoint = SchedulerCheckpoint(checkpoint_key=_STUCK_GENERATION_CHECKPOINT_KEY)
-        session.add(checkpoint)
+        raise RuntimeError("The stuck-generation checkpoint could not be locked")
     checkpoint.cursor_created_at = row.created_at
     checkpoint.cursor_id = row.id
 
 
 async def _clear_stuck_generation_cursor(session) -> None:
     """Drop the cursor once a sweep has seen the whole remaining backlog."""
-    checkpoint = await session.get(
-        SchedulerCheckpoint,
-        _STUCK_GENERATION_CHECKPOINT_KEY,
-        with_for_update=True,
-    )
+    checkpoint = await _locked_checkpoint(session, _STUCK_GENERATION_CHECKPOINT_KEY)
     if checkpoint is not None:
         checkpoint.cursor_created_at = None
         checkpoint.cursor_id = None
@@ -187,16 +203,9 @@ async def _recover_completed_generation_progressions(session) -> int:
                 error_type=type(exc).__name__,
             )
 
-    checkpoint = await session.get(
-        SchedulerCheckpoint,
-        _GENERATION_PROGRESSION_CHECKPOINT_KEY,
-        with_for_update=True,
-    )
+    checkpoint = await _locked_checkpoint(session, _GENERATION_PROGRESSION_CHECKPOINT_KEY)
     if checkpoint is None:
-        checkpoint = SchedulerCheckpoint(
-            checkpoint_key=_GENERATION_PROGRESSION_CHECKPOINT_KEY,
-        )
-        session.add(checkpoint)
+        raise RuntimeError("The generation-progression checkpoint could not be locked")
     checkpoint.cursor_created_at = rows[-1].created_at
     checkpoint.cursor_id = rows[-1].id
     await session.commit()
