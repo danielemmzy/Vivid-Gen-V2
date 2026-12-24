@@ -37,7 +37,10 @@ async def test_refused_refund_is_rolled_back_reviewed_and_does_not_abort_page(mo
     assert [row[1] for row in harness.refunds] == [valid.id]
     rollback.assert_awaited_once()
     assert reviewed == [(invalid.id, "ProductionBudgetNotFoundError")]
-    assert harness.checkpoint.cursor_id == valid.id
+    # The page covered the whole backlog, so the cursor is released rather
+    # than left on the last row: a record written at that same instant would
+    # otherwise be skipped by the next scan.
+    assert harness.checkpoint is None
     await tasks.sweep_stuck_generations()
     assert [row[1] for row in harness.refunds] == [valid.id]
 
@@ -92,5 +95,5 @@ async def test_review_persistence_failure_keeps_unresolved_record_eligible_and_c
     assert third["repaired"] == 1
     assert invalid.status == GenerationStatus.REFUNDED
     assert [row[1] for row in harness.refunds] == [valid.id, invalid.id]
-    assert harness.checkpoint is not None
-    assert harness.checkpoint.cursor_id == valid.id
+    # Nothing remains unresolved, so the completed sweep leaves no cursor.
+    assert harness.checkpoint is None
