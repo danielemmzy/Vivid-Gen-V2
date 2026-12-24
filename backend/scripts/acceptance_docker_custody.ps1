@@ -149,27 +149,31 @@ function Get-RunNetworkNames {
 
 function Test-RunNetworkOwnershipState {
     param([string]$Stage, [string]$Name = "", [bool]$ExpectInternal = $true)
-    $networkName = if ($Name) { $Name } else { $script:NetworkName }
-    if (-not $networkName) { throw "Network name is not recorded during [$Stage]" }
+    # Deliberately not named `$networkName`: PowerShell variable names are
+    # case-insensitive, so a local named `$networkName` is the same variable as
+    # the script-scope `$NetworkName` in dynamic scope, which silently retargets
+    # every later custody check at the last network inspected.
+    $targetNetwork = if ($Name) { $Name } else { $script:NetworkName }
+    if (-not $targetNetwork) { throw "Network name is not recorded during [$Stage]" }
     $listed = @(Invoke-DockerInventoryLines -Arguments @("network", "ls", "--format", "{{.Name}}") -Description "network list ($Stage)")
-    if ($listed -notcontains $networkName) {
+    if ($listed -notcontains $targetNetwork) {
         return @{
             Exists = $false
             Owned = $false
-            Reason = "network $networkName is confirmed absent by successful Docker network inventory during [$Stage]"
+            Reason = "network $targetNetwork is confirmed absent by successful Docker network inventory during [$Stage]"
         }
     }
     $previousPreference = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        $infoRaw = @(& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels \"com.docker.compose.project\"}}|{{index .Labels \"vividgen.acceptance.run\"}}' $networkName 2>&1)
+        $infoRaw = @(& $script:DockerExe network inspect --format '{{.Internal}}|{{index .Labels \"com.docker.compose.project\"}}|{{index .Labels \"vividgen.acceptance.run\"}}' $targetNetwork 2>&1)
         $code = $LASTEXITCODE
     }
     finally {
         $ErrorActionPreference = $previousPreference
     }
     if ($null -eq $code -or $code -ne 0) {
-        throw "Docker network inspect failed for $networkName during [$Stage]; cannot interpret inspection failure as absence or ownership"
+        throw "Docker network inspect failed for $targetNetwork during [$Stage]; cannot interpret inspection failure as absence or ownership"
     }
     $info = if ($infoRaw.Count -gt 0) { [string]$infoRaw[0] } else { "" }
     $parts = (([string]$info).Trim()) -split "\|", 3
@@ -181,7 +185,7 @@ function Test-RunNetworkOwnershipState {
     return @{
         Exists = $true
         Owned = $owned
-        Reason = $(if ($owned) { "" } else { "network $networkName internal='$internal' (expected internal=$ExpectInternal) labels project='$projectLabel' run='$runLabel' do not match this run" })
+        Reason = $(if ($owned) { "" } else { "network $targetNetwork internal='$internal' (expected internal=$ExpectInternal) labels project='$projectLabel' run='$runLabel' do not match this run" })
     }
 }
 
@@ -214,7 +218,7 @@ function Assert-RunResourceOwnership {
       to THIS run, and that both named volumes and the internal network carry
       this run's labels. A container id or Compose name alone is not ownership.
     #>
-    param([string]$Stage)
+    param([string]$Stage, [switch]$RequireEdge)
     if (-not $script:RunStartedAt) { throw "Run start time is not recorded; ownership cannot be proven" }
     $ids = @(Invoke-DockerInventoryLines -Arguments @("ps", "-a", "-q", "--filter", "label=com.docker.compose.project=$($script:ProjectName)") -Description "run container inventory ($Stage)")
     $containerIds = @($ids | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
@@ -231,9 +235,18 @@ function Assert-RunResourceOwnership {
             throw "Refusing [$Stage]: $($volume.Reason)"
         }
     }
-    foreach ($networkName in @(Get-RunNetworkNames)) {
-        $expectInternal = ($networkName -eq $script:NetworkName)
-        $network = Test-RunNetworkOwnershipState $Stage -Name $networkName -ExpectInternal $expectInternal
+    foreach ($runNetwork in @(Get-RunNetworkNames)) {
+        $isEdgeNetwork = ($runNetwork -eq $script:EdgeNetworkName)
+        $expectInternal = -not $isEdgeNetwork
+        $network = Test-RunNetworkOwnershipState $Stage -Name $runNetwork -ExpectInternal $expectInternal
+        if ($isEdgeNetwork -and -not $RequireEdge) {
+            # The host-facing network only exists once the API and frontend
+            # have started; before that it must be absent or correctly owned.
+            if ($network.Exists -and -not $network.Owned) {
+                throw "Refusing [$Stage]: $($network.Reason)"
+            }
+            continue
+        }
         if (-not $network.Exists -or -not $network.Owned) {
             throw "Refusing [$Stage]: $($network.Reason)"
         }
@@ -268,12 +281,12 @@ function Assert-CleanupOwnership {
             $leftovers += "volume:$volumeName"
         }
     }
-    foreach ($networkName in @(Get-RunNetworkNames)) {
-        $expectInternal = ($networkName -eq $script:NetworkName)
-        $network = Test-RunNetworkOwnershipState "before cleanup" -Name $networkName -ExpectInternal $expectInternal
+    foreach ($runNetwork in @(Get-RunNetworkNames)) {
+        $expectInternal = ($runNetwork -ne $script:EdgeNetworkName)
+        $network = Test-RunNetworkOwnershipState "before cleanup" -Name $runNetwork -ExpectInternal $expectInternal
         if ($network.Exists) {
             if (-not $network.Owned) { throw "Refusing cleanup: $($network.Reason)" }
-            $leftovers += "network:$networkName"
+            $leftovers += "network:$runNetwork"
         }
     }
     if ($currentIds.Count -eq 0 -and $leftovers.Count -eq 0) {
@@ -297,10 +310,10 @@ function Assert-RunResourcesRemoved {
         $volume = Test-RunVolumeOwnershipState $volumeName $Stage
         if ($volume.Exists) { throw "Cleanup left volume $volumeName behind" }
     }
-    foreach ($networkName in @(Get-RunNetworkNames)) {
-        $expectInternal = ($networkName -eq $script:NetworkName)
-        $network = Test-RunNetworkOwnershipState $Stage -Name $networkName -ExpectInternal $expectInternal
-        if ($network.Exists) { throw "Cleanup left network $networkName behind" }
+    foreach ($runNetwork in @(Get-RunNetworkNames)) {
+        $expectInternal = ($runNetwork -ne $script:EdgeNetworkName)
+        $network = Test-RunNetworkOwnershipState $Stage -Name $runNetwork -ExpectInternal $expectInternal
+        if ($network.Exists) { throw "Cleanup left network $runNetwork behind" }
     }
     Write-Log "CLEANUP VERIFIED [$Stage]: successful Docker inventory confirms 0 project containers, 0 project volumes, 0 project networks remain ($(@(Get-RunNetworkNames) -join ', '))"
 }

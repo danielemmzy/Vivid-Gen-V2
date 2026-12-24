@@ -676,11 +676,11 @@ try {
             throw "Run-specific volume already exists: $volumeName; refusing to reuse or delete it"
         }
     }
-    foreach ($networkName in @(Get-RunNetworkNames)) {
-        $expectInternal = ($networkName -eq $script:NetworkName)
-        $networkState = Test-RunNetworkOwnershipState "preflight" -Name $networkName -ExpectInternal $expectInternal
+    foreach ($runNetwork in @(Get-RunNetworkNames)) {
+        $expectInternal = ($runNetwork -ne $script:EdgeNetworkName)
+        $networkState = Test-RunNetworkOwnershipState "preflight" -Name $runNetwork -ExpectInternal $expectInternal
         if ($networkState.Exists) {
-            throw "Run-specific test network already exists: $networkName; refusing to reuse or delete it"
+            throw "Run-specific test network already exists: $runNetwork; refusing to reuse or delete it"
         }
     }
     $reservedPorts = @(55432, 56479, 58001, 13001)
@@ -852,7 +852,7 @@ try {
     $script:PhaseResults += [pscustomobject]@{ label = "live isolation endpoint identity"; exit_code = 0 }
     Write-Log "Frontend/backend live database isolation identity confirmed"
 
-    Assert-RunResourceOwnership "before application writes"
+    Assert-RunResourceOwnership "before application writes" -RequireEdge
     Write-StageReceipt "runtime"
 
     Write-Log "PHASE recovered backend tests"
