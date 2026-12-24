@@ -318,7 +318,15 @@ function Assert-PytestSummary {
       configurations, which would let a partial run look like acceptance.
     #>
     param([string]$Label)
-    $text = ($script:LastOutput -join "`n")
+    # Only the run's own ``=== N passed ... ===`` summary line is authority.
+    # Matching the whole output let a parametrized test id such as
+    # ``...[3 passed, 1 failed in 2.00s]`` be read as this cohort's accounting.
+    $summaryLine = @(
+        $script:LastOutput | Where-Object {
+            ([string]$_) -match "^\s*=+.*\b(passed|failed|errors?|skipped)\b.*=+\s*$"
+        }
+    ) | Select-Object -Last 1
+    $text = if ($summaryLine) { [string]$summaryLine } else { ($script:LastOutput -join "`n") }
     $passed = 0
     $skipped = 0
     $failed = 0
